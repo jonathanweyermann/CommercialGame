@@ -27,7 +27,8 @@ const Skier = (() => {
   const uppers = [0, 1].map(() => limb('upper', '#e5301c')), fores = [0, 1].map(() => limb('fore', '#e5301c'));
   const gloves = [0, 1].map(() => part('hand', '#1546d8')); gloves[0].scale.set(-1.45, 1.45, 1.45); gloves[1].scale.setScalar(1.45);
   const poles = [0, 1].map(() => part('pole'));
-  const head = new T.Group(); rig.add(head); part('head', '#f2b48c', head); part('face', null, head); part('skihelmet', '#ffffff', head); part('goggles', null, head);
+  const head = new T.Group(); rig.add(head); const face0 = part('head', '#f2b48c', head), shell = part('skihelmet', '#ffffff', head); part('face', null, head); part('goggles', null, head);
+  { const d = (list, n) => c => list.forEach((m, i) => { m.geometry = Forge.dye(n[i % n.length], c); }), top = d([torso, ...uppers, ...fores], ['torso', 'upper', 'upper', 'fore', 'fore']), legs = d([...thighs, ...shins, hips], ['thigh', 'thigh', 'shin', 'shin', 'pelvis']); Forge.wear(w => { top(w.top); legs(w.legs); face0.geometry = Forge.dye('head', w.skin); shell.geometry = Forge.dye('skihelmet', w.hat); M.jacket.color.set(w.top); }); }
   const pom = add(new T.SphereGeometry(0.06, 8, 6), M.jacket, head); pom.position.y = 0.25;
 
   // Scarf, a ribbon that streams behind

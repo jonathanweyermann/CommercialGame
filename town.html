@@ -35,6 +35,10 @@
   <p>Hang out with other players, explore from the ski lodge to the pier, watch live runs on the big screens, and walk through a door to play.</p>
   <form class="rider"><label for="wname">What should people call you?</label><div><input id="wname" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nickname"><button>Walk in</button></div><small>Everyone in town can see it.</small></form>
 </section>
+<section id="moved" role="alertdialog" aria-labelledby="movedh" hidden>
+  <h2 id="movedh">You are in town in another tab</h2>
+  <button>Come back here</button>
+</section>
 <div id="watch" hidden><p></p><button id="wnext">Next rider</button><button id="wplay">Play this game</button><button id="wclose">Back to town</button></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
 <script src="js/arcade.js"></script>

@@ -74,11 +74,31 @@ const Town = (() => {
     boardT.needsUpdate = true;
   }
   const floor = Kit.props(box(1.02, 0.16, 1.02), new T.MeshBasicMaterial(), 49, false), FX = 18, FZ = 18, NEON = ['#ff5a7a', '#ffd61f', '#00c2b5', '#1f6bff', '#8a5cff', '#ff8a1f'].map(c => new T.Color(c)), tone = new T.Color(), deep = new T.Color('#1d1438'); scene.add(floor.mesh); { const m = new T.Mesh(box(8.2, 0.14, 8.2), new T.MeshLambertMaterial({ color: '#1d1438' })); m.position.set(FX, 0.07, FZ); m.rotation.y = Math.PI / 4; m.receiveShadow = true; scene.add(m); }
-  const fire = new T.PointLight('#ff9a3c', 0, 18, 1.5); fire.position.set(-18, 1.3, 18); scene.add(fire); const square = new T.PointLight('#ffe2a6', 0, 40, 1.2); square.position.set(0, 7, 0); scene.add(square); glowing.push([square, 70]); const door = new T.PointLight('#ffffff', 0, 28, 1.3); scene.add(door); glowing.push([door, 80]); const camp = new T.PointLight('#ff9a3c', 0, 18, 1.5), campAt = [Land.CAMP[0] + 3.4, 0, Land.CAMP[1] + 1]; campAt[1] = Land.ground(campAt[0], campAt[2]); camp.position.set(campAt[0], campAt[1] + 1.3, campAt[2]); scene.add(camp);
-  const fx = Kit.particles(scene, 700);
+  const [FIX, FIZ] = Land.FIRE, FIY = Land.ground(FIX, FIZ), fire = new T.PointLight('#ff8a30', 0, 46, 1.35); fire.position.set(FIX, FIY + 3.6, FIZ); scene.add(fire); const square = new T.PointLight('#ffe2a6', 0, 40, 1.2); square.position.set(0, 7, 0); scene.add(square); glowing.push([square, 70]); const door = new T.PointLight('#ffffff', 0, 28, 1.3); scene.add(door); glowing.push([door, 80]); const camp = new T.PointLight('#ff9a3c', 0, 18, 1.5), campAt = [Land.CAMP[0] + 3.4, 0, Land.CAMP[1] + 1]; campAt[1] = Land.ground(campAt[0], campAt[2]); camp.position.set(campAt[0], campAt[1] + 1.3, campAt[2]); scene.add(camp);
+  const fx = Kit.particles(scene, 800);
+  // Flames: a few upright cards that always face you, with the fire drawn on them by a small shader. [x, y, z, width, height, seed]
+  const flames = (() => {
+    const list = [[FIX, FIY, FIZ, 7.4, 12, 0.1], [FIX - 0.9, FIY, FIZ + 0.7, 5, 8.4, 0.45], [FIX + 1, FIY, FIZ - 0.5, 4.8, 7.4, 0.8], [...campAt, 1.7, 2.3, 0.3]], g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); q.translate(0, 0.5, 0); g.index = q.index; g.attributes.position = q.attributes.position; g.instanceCount = list.length;
+    g.setAttribute('at', new T.InstancedBufferAttribute(new Float32Array(list.flatMap(a => a.slice(0, 3))), 3)); g.setAttribute('size', new T.InstancedBufferAttribute(new Float32Array(list.flatMap(a => a.slice(3))), 3));
+    const u = { t: { value: 0 }, flare: { value: 0 }, c0: { value: new T.Color('#e02a12') }, c1: { value: new T.Color('#ff7414') }, c2: { value: new T.Color('#ffc21f') }, c3: { value: new T.Color('#fff6c2') } };
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: u,
+      vertexShader: 'attribute vec3 at, size; uniform float flare; varying vec3 v; void main(){ v=vec3(position.x*2.,position.y,size.z); vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); vec3 p=at+r*position.x*size.x+vec3(0.,position.y*size.y*(1.+flare),0.); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }',
+      fragmentShader: `uniform float t; uniform vec3 c0,c1,c2,c3; varying vec3 v;
+        float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+        float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+        void main(){ float y=v.y, s=v.z*37., T=mod(t,600.); float big=n(vec2(v.x*1.3+s,y*2.2-T*1.5)), mid=n(vec2(v.x*3.2-s,y*4.6-T*2.7)), low=n(vec2(v.x*7.+s,y*9.-T*4.4));
+          float x=v.x+(big-.5)*1.15*y; float w=.74*pow(max(0.,1.-y),.75)*smoothstep(-.16,.17,y); float f=w-abs(x)+((mid-.5)*.62+(low-.5)*.26)*(.3+y*1.05)-y*y*.1;
+          float a=smoothstep(0.,.05,f)*smoothstep(0.,.05,y)*smoothstep(1.,.86,y); if(a<.01) discard; float k=f*1.75-y*.28+(low-.5)*.12;
+          vec3 c=mix(c0,c1,smoothstep(.02,.12,k)); c=mix(c,c2,smoothstep(.26,.4,k)); c=mix(c,c3,smoothstep(.62,.85,k)); gl_FragColor=vec4(c,a*.94);
+          #include <colorspace_fragment>
+        }` })); m.frustumCulled = false; m.renderOrder = 3; scene.add(m);
+    // Its light on the ground and in the air
+    const soft = canvas(128, 128, g2 => { const r = g2.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#ffffffff'); r.addColorStop(0.35, '#ffffff66'); r.addColorStop(1, '#ffffff00'); g2.fillStyle = r; g2.fillRect(0, 0, 128, 128); }), air = new T.Sprite(new T.SpriteMaterial({ map: soft, color: '#ff8426', transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false })); air.position.set(FIX, FIY + 3.6, FIZ); air.scale.set(20, 20, 1); scene.add(air);
+    return (clock, night, flick, flare) => { u.t.value = calm ? clock * 0.35 : clock; u.flare.value = flare * 0.28; air.material.opacity = (0.1 + 0.34 * night) * flick * (1 + flare * 0.5); };
+  })();
 
   // ---------- walking ----------
-  const people = People.make(scene, Land.floor), saved = (() => { try { return JSON.parse(sessionStorage.town || 'null'); } catch { return null; } })(), MINE = 'me';
+  const people = People.make(scene, Land.floor), saved = (() => { try { return JSON.parse(sessionStorage.town || 'null') || store.get('spot', null); } catch { return null; } })(), MINE = 'me';
   let mine = null, yaw = 0, pitch = 0.16, away = 0, armed = false, leaving = false, big = null, clock = 0;
   const held = new Set(), stick = { id: null, x: 0, y: 0, dx: 0, dy: 0 }, drag = { id: null, x: 0, y: 0, moved: 0 }, KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ShiftLeft: 'run', ShiftRight: 'run' };
   const along = (p, x, z) => x * p.nx + z * p.nz, across = (p, x, z) => -x * p.nz + z * p.nx;
@@ -86,9 +106,23 @@ const Town = (() => {
     land.free(o, radius);
     for (const p of PLACES) { const a = along(p, o.x, o.z), c = across(p, o.x, o.z), W2 = 9.05 + radius; if (Math.abs(c) >= W2 || a < p.f - 0.15 - radius || a > p.f + 5.5 + radius) continue; if (Math.abs(c) < 1.75 && a < p.f + 0.7) continue; const f = a - (p.f - 0.15 - radius), b = p.f + 5.5 + radius - a, s = W2 - Math.abs(c); if (Math.abs(c) < 1.75 && a < p.f + 1.6) { o.x -= p.nx * (a - p.f - 0.7); o.z -= p.nz * (a - p.f - 0.7); } else if (s < f && s < b) { const k = s * Math.sign(c); o.x -= p.nz * k; o.z += p.nx * k; } else { const k = f < b ? -f : b; o.x += p.nx * k; o.z += p.nz * k; } }
   }
-  const nearest = () => { let best = null, bd = 18; for (const p of PLACES) { if (!p.open || along(p, mine.x, mine.z) > p.f + 1) continue; const d = Math.hypot(mine.x - p.nx * p.f, mine.z - p.nz * p.f); if (d < bd) { bd = d; best = p; } } return best; };
+  // The two rides. You get the cabin or chair that is nearest the ground there, and keep it until you hop off.
+  const RIDES = [{ first: 0, n: 10, name: 'Ferris wheel', color: '#1546d8', at: Land.WHEEL, near: (x, z) => Math.abs(x) < 6.5 && Math.abs(z) < 5.6 && Land.floor(mine.x, mine.z) > 1 }, { first: 10, n: 14, name: 'Chairlift', color: '#e8331f', at: Land.LIFTS, near: (x, z) => Math.hypot(x, z) < 5 }].map(r => ({ ...r, ride: true, g: { name: r.name, color: r.color, ink: '#fff' } })); let off = null, facing = 0;
+  const riding = () => !!mine && mine.seat >= 0, rideHere = () => RIDES.find(r => riding() ? mine.seat >= r.first && mine.seat < r.first + r.n : r.near(mine.x - r.at[0], mine.z - r.at[1]));
+  function hop() {
+    if (!mine || leaving) return; held.clear(); mine.vx = mine.vz = mine.v = 0;
+    if (riding()) {
+      // From the wheel you step back onto the pier. From the lift you drop into the snow below, or below the last spot you could walk to.
+      const c = land.seats[mine.seat]; if (c.chair) { off = { x: c.x, z: c.z }; if (c.z < -103) { off.x = -20 + 8 * 56 / 71 + (c.x > -20 + 8 * (-47 - c.z) / 71 ? 1.9 : -1.9); off.z = -103; } } else { yaw = off.yaw; pitch = 0.16; }
+      people.pose(mine, 0); Object.assign(mine, { x: off.x, z: off.z, r: yaw }); free(mine); mine.gy = Land.floor(mine.x, mine.z); snapCam = calm || !c.chair; if (c.chair) for (let i = 0; i < 26; i++) fx.puff(mine.x + rnd(0.5), mine.gy + 0.2, mine.z + rnd(0.5), rnd(2.4), 1 + Math.random() * 2.4, rnd(2.4), 0.3, 0.7, '#ffffff', 6, 0.8); S.tone(67, { len: 0.25 });
+    }
+    else { const r = rideHere(); if (!r) return; let low = r.first; for (let i = r.first; i < r.first + r.n; i++) if (land.seats[i].y < land.seats[low].y - 0.001 || (r.first && land.seats[i].y < land.seats[low].y + 0.001 && Math.random() < 0.5)) low = i; off = { x: mine.x, z: mine.z, yaw }; people.pose(mine, 10 + low); facing = land.seats[low].r; if (r.first) yaw = facing; hint(coarse ? 'Drag on the right to look around' : 'Drag or use the arrow keys to look around'); [72, 76, 79].forEach((n, i) => S.tone(n, { t: i * 0.09, len: 0.3 })); }
+    tell(true);
+  }
+  const nearest = () => { const r = rideHere(); if (r) return r; let best = null, bd = 18; for (const p of PLACES) { if (!p.open || along(p, mine.x, mine.z) > p.f + 1) continue; const d = Math.hypot(mine.x - p.nx * p.f, mine.z - p.nz * p.f); if (d < bd) { bd = d; best = p; } } return best; };
   function walk(dt) {
     let x = held.has('r') - held.has('l'), y = held.has('u') - held.has('d'); if (stick.id !== null) { x += stick.dx / 46; y -= stick.dy / 46; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    if (mine.a && riding() && (away -= dt) <= 0) emote(0); if (riding()) { yaw -= x * dt * 1.6; pitch = clamp(pitch + y * dt * 0.7, -0.12, 0.9); mine.r += Math.atan2(Math.sin(yaw - mine.r), Math.cos(yaw - mine.r)) * (1 - Math.exp(-5 * dt)); return; }
     const go = Math.hypot(x, y), ice = Land.onIce(mine.x, mine.z); let gx = 0, gz = 0; if (go > 0.12) {
       const a = yaw - Math.atan2(x, y), sp = (held.has('run') ? 8.6 : 5.6) * Math.min(1, go), turn = Math.atan2(Math.sin(a - mine.r), Math.cos(a - mine.r)); mine.r += turn * (1 - Math.exp(-13 * dt)); gx = -Math.sin(mine.r) * sp; gz = -Math.cos(mine.r) * sp; if (drag.id === null) yaw -= x * dt * (calm ? 0.7 : 1.25); if (mine.a) emote(0);
     }
@@ -99,8 +133,8 @@ const Town = (() => {
     // Through a door
     let inside = null; for (const p of PLACES) { const a = along(p, mine.x, mine.z); if (p.open && a > p.f + 0.15 && a < p.f + 2 && Math.abs(across(p, mine.x, mine.z)) < 2) inside = p; } if (!inside) armed = true; else if (armed && !leaving) play(inside);
   }
-  function play(p) { if (leaving) return; leaving = true; sessionStorage.town = JSON.stringify({ x: p.nx * (p.f - 5.5), z: p.nz * (p.f - 5.5), r: Math.atan2(p.nx, p.nz) }); S.tone(72, { len: 0.2 }); S.tone(79, { t: 0.08, len: 0.4 }); document.body.classList.add('arriving'); setTimeout(() => { location.href = p.g.page + '?town'; }, 160); }
-  function emote(n) { if (!mine) return; mine.a = mine.a === n ? 0 : n; away = 3.2; tell(true); }
+  function play(p) { if (leaving) return; leaving = true; const spot = { x: p.nx * (p.f - 5.5), z: p.nz * (p.f - 5.5), r: Math.atan2(p.nx, p.nz) }; sessionStorage.town = JSON.stringify(spot); store.set('spot', spot); S.tone(72, { len: 0.2 }); S.tone(79, { t: 0.08, len: 0.4 }); document.body.classList.add('arriving'); setTimeout(() => { location.href = p.g.page + '?town'; }, 160); }
+  function emote(n) { if (!mine || (riding() && (n === 2 || n === 3))) return; mine.a = mine.a === n ? 0 : n; away = 3.2; tell(true); }
 
   const pos = V(), look = V(), tp = V(), tl = V(), test = { x: 0, z: 0 }; let snapCam = true;
   function camera(dt) {
@@ -147,22 +181,27 @@ const Town = (() => {
   }
   let odd = false; // phones redraw the shadows every second frame
   let here = 'The square', hereT = 0; function areas(dt) { hereT -= dt; const n = Land.area(mine.x, mine.z); if (n && n !== here) { here = n; const a = $('area'); a.textContent = n; a.classList.remove('show'); void a.offsetWidth; a.classList.add('show'); } else if (!n && here && hereT <= 0) { here = ''; } if (n) hereT = 1.5; }
-  const looks = () => { let l = store.get('look', ''); if (!/^\d{5}$/.test(l)) store.set('look', l = People.random()); return l; };
-  const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }, place = () => [+mine.x.toFixed(2), +mine.z.toFixed(2), +Math.atan2(Math.sin(mine.r), Math.cos(mine.r)).toFixed(2), mine.a];
+  const looks = Arcade.looks.mine;
+  const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }, place = () => { const at = riding() ? off : mine; return [+at.x.toFixed(2), +at.z.toFixed(2), +Math.atan2(Math.sin(mine.r), Math.cos(mine.r)).toFixed(2), people.doing(mine)]; };
   function tell(now) { if (!mine || (!now && clock < sendAt)) return; sendAt = clock + 0.1; const a = place(), s = a.join(); if (s !== told) { told = s; send({ t: 'at', at: a }); } }
   function status() { count = people.all.size; $('here').textContent = ws && ws.readyState === 1 ? count === 1 ? 'Just you here' : `${count} people here` : 'The town server is not running, so you are here alone'; }
+  // The town knows a browser by a secret of its own, so coming back never leaves a second you behind. It is not the scoreboard's id, which everyone can see.
+  let who = store.get('who', ''); if (!/^[a-z0-9]{28}$/.test(who)) store.set('who', who = Arcade.random(28)); let elsewhere = false;
+  function keepSpot() { if (!mine || leaving || elsewhere) return; const [x, z, r] = place(); store.set('spot', { x, z, r }); }
+  addEventListener('pagehide', keepSpot); document.addEventListener('visibilitychange', () => { if (document.hidden) keepSpot(); }); setInterval(keepSpot, 2000);
+  addEventListener('pagehide', () => { if (ws) ws.close(); }); $('moved').querySelector('button').onclick = () => { elsewhere = false; $('moved').hidden = true; connect(); };
   function connect() {
     const u = new URL('live', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; ws = new WebSocket(u.href); let mineId = 0;
-    ws.onopen = () => send({ t: 'town', name: me.name, look: looks(), at: place() }); addEventListener('pagehide', () => ws.close(), { once: true }); ws.onclose = () => { people.clear(MINE); runs = []; riding(); status(); setTimeout(connect, 4000); };
+    ws.onopen = () => send({ t: 'town', who, name: me.name, look: looks(), at: place() }); ws.onclose = () => { people.clear(MINE); runs = []; listRuns(); status(); if (elsewhere) { $('here').textContent = 'Away'; held.clear(); $('moved').hidden = false; $('moved').querySelector('button').focus(); } else setTimeout(connect, 4000); };
     ws.onmessage = e => {
       const m = JSON.parse(e.data), put = p => { if (p[0] !== mineId) people.add(p[0], p[1], p[2], p[3], p[4], p[5], p[6], false); };
-      if (m.t === 'all') { mineId = m.you; people.clear(MINE); m.p.forEach(put); runs = m.list; old = m.old; riding(); status(); }
-      else if (m.t === 'mv') for (const [id, x, z, r, a] of m.p) { const o = people.all.get(id); if (o) { o.tx = x; o.tz = z; o.tr = r; o.a = a; } }
+      if (m.t === 'moved') { keepSpot(); elsewhere = true; } else if (m.t === 'all') { mineId = m.you; people.clear(MINE); m.p.forEach(put); runs = m.list; old = m.old; listRuns(); status(); }
+      else if (m.t === 'mv') for (const [id, x, z, r, a] of m.p) { const o = people.all.get(id); if (o) { o.tx = x; o.tz = z; o.tr = r; people.pose(o, a); } }
       else if (m.t === 'join') { put(m.p); status(); } else if (m.t === 'bye') { people.remove(m.id); status(); } else if (m.t === 'say') people.say(m.id, SAY[m.i] || '');
-      else if (m.t === 'me') { const o = people.all.get(m.id); if (o) { people.rename(o, m.name); o.look = People.parse(m.look); } } else if (m.t === 'runs') { runs = m.list; old = m.old; riding(); }
+      else if (m.t === 'me') { const o = people.all.get(m.id); if (o) { people.rename(o, m.name); o.look = People.parse(m.look); } } else if (m.t === 'runs') { runs = m.list; old = m.old; listRuns(); }
     };
   }
-  function riding() {
+  function listRuns() {
     const box = $('riding').lastElementChild, keep = runs.filter(r => GAMES[r.game]).slice(0, W < 700 ? 2 : 4); $('riding').hidden = !keep.length; const have = new Map([...box.children].map(b => [b.dataset.run, b]));
     for (const r of keep) { let b = have.get(r.run); have.delete(r.run); if (!b) { b = el('button'); b.dataset.run = r.run; b.append(el('span', '', r.name), el('i', '', GAMES[r.game].name)); b.lastChild.style.background = GAMES[r.game].color; b.lastChild.style.color = GAMES[r.game].ink; b.title = 'Watch ' + r.name; b.onclick = () => watch(r.game, r.run); } box.append(b); } for (const b of have.values()) b.remove();
   }
@@ -178,8 +217,8 @@ const Town = (() => {
   }
   for (const b of $('bar').querySelectorAll('[data-open]')) b.onclick = () => { menu(b.dataset.open); if (!coarse) b.blur(); };
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; S.start(); if (big) { if (e.code === 'Escape') unwatch(); return; } if (!mine) return; const k = KEY[e.code];
-    if (k) { held.add(k); if (k !== 'run') { e.preventDefault(); if ($('looks').hidden) menu(); } } else if (e.repeat) return; else if (/^Digit[1-5]$/.test(e.code)) emote(+e.code[5]); else if (e.code === 'KeyE' && near) play(near); else if (e.code === 'KeyF' && near) watch(near.id); else if (e.code === 'KeyT') menu('phrases'); else if (e.code === 'KeyM') mute(); else if (e.code === 'Escape') menu();
+    if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; S.start(); if (big) { if (e.code === 'Escape') unwatch(); return; } if (!mine || elsewhere) return; const k = KEY[e.code];
+    if (k) { held.add(k); if (k !== 'run') { e.preventDefault(); if ($('looks').hidden) menu(); } } else if (e.repeat) return; else if (/^Digit[1-5]$/.test(e.code)) emote(+e.code[5]); else if (e.code === 'KeyE' && near) use(near); else if (e.code === 'KeyF' && near && !near.ride) watch(near.id); else if (e.code === 'KeyT') menu('phrases'); else if (e.code === 'KeyM') mute(); else if (e.code === 'Escape') menu();
   });
   addEventListener('keyup', e => held.delete(KEY[e.code])); addEventListener('blur', () => held.clear());
   const view = $('view'), ray = new T.Raycaster(), pt = new T.Vector2();
@@ -198,7 +237,7 @@ const Town = (() => {
     if (e.type === 'pointerup' && drag.moved < 7) { ray.setFromCamera(pt.set(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), cam); const hit = ray.intersectObjects(PLACES.filter(p => p.open).map(p => p.screen))[0]; if (hit && hit.distance < 40) watch(hit.object.userData.place.id); }
   };
   view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
-  let near = null; $('nplay').onclick = () => near && play(near); $('nwatch').onclick = () => near && watch(near.id); $('wclose').onclick = unwatch; $('wnext').onclick = () => { const f = feeds.get(big); if (f && f.w) f.w.next(); }; $('wplay').onclick = () => { const p = PLACES.find(q => q.id === big); if (p) play(p); };
+  let near = null, wasOn = false; const use = p => p.ride ? hop() : play(p); $('nplay').onclick = e => { if (near) use(near); e.currentTarget.blur(); }; $('nwatch').onclick = () => near && watch(near.id); $('wclose').onclick = unwatch; $('wnext').onclick = () => { const f = feeds.get(big); if (f && f.w) f.w.next(); }; $('wplay').onclick = () => { const p = PLACES.find(q => q.id === big); if (p) play(p); };
   function hint(t, s = 6) { $('hint').textContent = t; clearTimeout(hint.t); hint.t = setTimeout(() => { $('hint').textContent = ''; }, s * 1000); }
 
   const S = Kit.sound({ layers: { water: ['bandpass', 1500, 0.5], sea: ['lowpass', 420, 0.6], fire: ['bandpass', 700, 0.8] }, music: { bpm: 92, swing: 0.24, chords: [[48, 55, 59, 64, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 65]], bass: 'x.....o.x.......', arp: '0..2..3...4.3...', lead: 'triangle', arpVol: 0.09, ring: 0.5, up: 12, kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.' } });
@@ -206,19 +245,21 @@ const Town = (() => {
 
   // ---------- every frame ----------
   function draw(dt) {
-    A.set(hour()); const night = A.now.night; poolU.value = clock; const flick = 0.85 + 0.15 * Math.sin(clock * 13) * Math.sin(clock * 7.3); for (const [l, n] of glowing) l.intensity = n * smooth(0.05, 0.9, night); fire.intensity = camp.intensity = (14 + 34 * night) * flick; { let b = PLACES[0], bd = 1e9; const m = mine || { x: 0, z: 0 }; for (const p of PLACES) { const d = Math.hypot(m.x - p.nx * p.f, m.z - p.nz * p.f); if (d < bd) { bd = d; b = p; } } door.position.set(b.nx * (b.f - 4), 5, b.nz * (b.f - 4)); door.color.set(b.g.color); }
+    A.set(hour()); const night = A.now.night; poolU.value = clock; const flick = 0.85 + 0.15 * Math.sin(clock * 13) * Math.sin(clock * 7.3); for (const [l, n] of glowing) l.intensity = n * smooth(0.05, 0.9, night); const flare = Math.max(0, Math.sin(clock * 0.41) ** 9) * (calm ? 0.3 : 1); camp.intensity = (14 + 34 * night) * flick; fire.intensity = (40 + 85 * night) * flick * (1 + flare * 0.5); flames(clock, night, flick, flare); { let b = PLACES[0], bd = 1e9; const m = mine || { x: 0, z: 0 }; for (const p of PLACES) { const d = Math.hypot(m.x - p.nx * p.f, m.z - p.nz * p.f); if (d < bd) { bd = d; b = p; } } door.position.set(b.nx * (b.f - 4), 5, b.nz * (b.f - 4)); door.color.set(b.g.color); }
     const got = land.update(clock, night, mine); if (got >= 0) star(got);
     cube.rotation.y = clock * (calm ? 0.1 : 0.45); cube.position.y = 3.45 + Math.sin(clock * 1.2) * 0.12;
-    if (dt > 0) { for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; fx.puff(Math.cos(a) * 1.9, 1.95, Math.sin(a) * 1.9, Math.cos(a) * (1.4 + Math.random()), 2.2 + Math.random() * 1.6, Math.sin(a) * (1.4 + Math.random()), 0.13 + Math.random() * 0.12, 0.85, night > 0.5 ? '#a9c4ff' : '#e6fbff', 7, 0.3); } if (Math.random() < dt * 34) { const [a, b, c] = mine && mine.x < -45 ? campAt : [-18, 0, 18]; fx.puff(a + rnd(0.3), b + 0.55, c + rnd(0.3), rnd(0.25), 1.1 + Math.random() * 1.3, rnd(0.25), 0.5 + Math.random() * 0.4, 0.7, Math.random() < 0.55 ? '#ff9a3c' : '#ffd61f', -1.2, -0.6); }
+    if (dt > 0) { for (let i = 0; i < 3; i++) { const a = Math.random() * TAU; fx.puff(Math.cos(a) * 1.9, 1.95, Math.sin(a) * 1.9, Math.cos(a) * (1.4 + Math.random()), 2.2 + Math.random() * 1.6, Math.sin(a) * (1.4 + Math.random()), 0.13 + Math.random() * 0.12, 0.85, night > 0.5 ? '#a9c4ff' : '#e6fbff', 7, 0.3); } // Sparks climb from the bonfire, more when it flares up
+      for (let i = Math.floor(dt * (coarse ? 22 : 42) * (1 + flare * 3) * (calm ? 0.3 : 1) + Math.random()); i > 0; i--) { const a = Math.random() * TAU, r = Math.random() * 1.3; fx.puff(FIX + Math.cos(a) * r, FIY + 1.5 + Math.random() * 3.5, FIZ + Math.sin(a) * r, rnd(1.6), 2.5 + Math.random() * 3, rnd(1.6), 0.07 + Math.random() * 0.1, 1.6 + Math.random() * 1.8, Math.random() < 0.6 ? '#ffb02e' : '#ff6a1a', -4 - Math.random() * 3, -0.5); }
+      if (mine && mine.x < -45 && Math.random() < dt * 7) fx.puff(campAt[0] + rnd(0.3), campAt[1] + 1, campAt[2] + rnd(0.3), rnd(0.5), 1.5 + Math.random(), rnd(0.5), 0.07, 1.2, '#ffb02e', -2.5, -0.4);
       const m = mine || { x: 0, z: 0, gy: 0 }, snowy = m.z < -34 && -m.z > Math.abs(m.x) * 0.9; if (snowy && Math.random() < dt * (coarse ? 20 : 45)) fx.puff(m.x + rnd(13), (m.gy || 0) + 5 + Math.random() * 3, m.z + rnd(13), rnd(0.5), -1.4, rnd(0.5), 0.1 + Math.random() * 0.08, 4, '#ffffff', 0, 0);
       if (night > 0.4 && !snowy && Math.random() < dt * 7) fx.puff(m.x + rnd(14), Land.ground(m.x, m.z) + 0.5 + Math.random() * 1.6, m.z + rnd(14), rnd(0.5), 0.25, rnd(0.5), 0.13, 2.6, '#e8ff8a', 0, 0); }
     floor.clear(); const beat = Math.floor(clock * 1.9), co = Math.SQRT1_2; for (let i = 0; i < 49; i++) { const a = (i % 7 - 3) * 1.12, b = (Math.floor(i / 7) - 3) * 1.12, h = Math.abs(Math.sin((i * 37 + beat * 53) * 12.9898) * 43758.5) % 1; tone.copy(deep).lerp(NEON[Math.floor(h * 6)], h > 0.2 ? lerp(0.95, 0.6, (clock * 1.9) % 1) : 0.3); floor.put(FX + (a + b) * co, 0.13, FZ + (b - a) * co, Math.PI / 4, 1, tone); } floor.done();
-    if (mine) mine.gy = damp(mine.gy ?? Land.floor(mine.x, mine.z), Land.floor(mine.x, mine.z), 16, dt || 0.016); camera(dt || 0.016); if (--sort < 0) { sort = 90; Kit.twins(scene); } people.draw(dt, clock, cam); fx.update(dt, cam, H * ratio); const f = mine || { x: 0, z: 0 }; if (coarse) { renderer.shadowMap.autoUpdate = false; if (odd = !odd) renderer.shadowMap.needsUpdate = true; } A.follow(cam, f.x - Math.sin(yaw) * 14, f.gy || 0, f.z - Math.cos(yaw) * 14, clock); if (lens) lens.render(scene, cam, clock, 0); else renderer.render(scene, cam);
+    people.ride(dt, land.seats); if (riding() && mine.chair) { const r = land.seats[mine.seat].r; yaw += Math.atan2(Math.sin(r - facing), Math.cos(r - facing)); facing = r; } if (mine && !riding()) mine.gy = damp(mine.gy ?? Land.floor(mine.x, mine.z), Land.floor(mine.x, mine.z), 16, dt || 0.016); camera(dt || 0.016); if (--sort < 0) { sort = 90; Kit.twins(scene); } people.draw(dt, clock, cam); fx.update(dt, cam, H * ratio); const f = mine || { x: 0, z: 0 }; if (coarse) { renderer.shadowMap.autoUpdate = false; if (odd = !odd) renderer.shadowMap.needsUpdate = true; } A.follow(cam, f.x - Math.sin(yaw) * 14, f.gy || 0, f.z - Math.cos(yaw) * 14, clock); if (lens) lens.render(scene, cam, clock, 0); else renderer.render(scene, cam);
   }
   function advance(dt) {
     clock += dt; screens(dt); if (big) { tell(); return; } if (mine) { if (!leaving) walk(dt); areas(dt); tell(); }
-    const n = mine && !leaving ? nearest() : null; if (n !== near) { near = n; $('near').hidden = !n; if (n) { $('near').firstChild.textContent = n.g.name; $('near').style.setProperty('--c', n.g.color); $('near').style.setProperty('--i', n.g.ink); } }
-    draw(dt); if (S.on) { const m = mine || { x: 0, z: 0 }, by = (x, z, r) => Math.max(0, 1 - Math.hypot(m.x - x, m.z - z) / r) ** 2; S.set('water', 0.1 * by(0, 0, 18)); S.set('sea', 0.02 + 0.3 * Math.max(by(m.x, 62, 46), 0), 380 + Math.sin(clock * 0.7) * 160); S.set('fire', 0.14 * Math.max(by(-18, 18, 9), by(campAt[0], campAt[2], 9)) * (0.6 + 0.4 * Math.random())); S.update(by(FX, FZ, 13) > 0.02, 0); }
+    const n = mine && !leaving ? nearest() : null; if (n !== near || wasOn !== riding()) { near = n; wasOn = riding(); $('near').hidden = !n; if (n) { const kept = !n.ride && Arcade.runs.get(n.id); $('nwatch').hidden = !!n.ride; $('near').firstChild.textContent = n.g.name; $('nplay').firstChild.textContent = n.ride ? wasOn ? 'Hop off ' : 'Ride ' : kept ? `Keep going, stage ${kept.stage + 1} ` : 'Play ';  $('near').style.setProperty('--c', n.g.color); $('near').style.setProperty('--i', n.g.ink); } }
+    draw(dt); if (S.on) { const m = mine || { x: 0, z: 0 }, by = (x, z, r) => Math.max(0, 1 - Math.hypot(m.x - x, m.z - z) / r) ** 2; S.set('water', 0.1 * by(0, 0, 18)); S.set('sea', 0.02 + 0.3 * Math.max(by(m.x, 62, 46), 0), 380 + Math.sin(clock * 0.7) * 160); S.set('fire', Math.max(0.3 * by(FIX, FIZ, 24), 0.14 * by(campAt[0], campAt[2], 9)) * (0.6 + 0.4 * Math.random())); S.update(by(FX, FZ, 13) > 0.02, 0); }
   }
   let last = 0, sort = 0, lens = Look.make(renderer); function frame(t) { requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 80 && !big && lens) { slow = 0; if (lens.level > 1) lens.level = 1; else lens = null; } else if (slow > 80 && ratio > 0.8 && !big) { ratio = Math.max(0.75, ratio * 0.8); slow = 0; resize(); } advance(clamp(raw, 0, 0.05)); }
 
@@ -233,5 +274,5 @@ const Town = (() => {
     try { await Promise.race([Promise.all([F(40), F(40, 700, ''), F(40, 800)].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]); } catch { /* the fallback font will do */ }
     letters(); PLACES.forEach(buildPlace); scores(); setInterval(() => { if (!document.hidden) scores(); }, 60000); if (me.name) enter(); else { status(); $('here').textContent = 'Welcome'; welcome(); } if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); window.READY = 1;
   })();
-  return { land, scene, free, advance, watch, unwatch, play, people, PLACES, feeds, renderer, cam, held, get mine() { return mine; }, get runs() { return runs; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, cut() { snapCam = true; } };
+  return { land, scene, free, hop, advance, watch, unwatch, play, people, PLACES, feeds, renderer, cam, held, get mine() { return mine; }, get runs() { return runs; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, cut() { snapCam = true; } };
 })();

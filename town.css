@@ -62,3 +62,8 @@ kbd { font: 700 15px "Barlow Condensed", sans-serif; padding: 1px 7px; border: 2
   #welcome h1 { font-size: 60px; }
 }
 @media (max-height: 480px) { #bar { left: 12px; bottom: 10px; transform: none; } #near { left: auto; right: 12px; bottom: 10px; transform: none; } #near b { font-size: 24px; padding: 0 12px; } #near button { min-height: 44px; } #hint { bottom: 64px; } .pop { left: 12px; bottom: 60px; transform: none; max-height: calc(100dvh - 72px); overflow: auto; } #phrases { grid-template-columns: repeat(3, 1fr); } #welcome { padding: 14px 22px; } #welcome h1 { font-size: 46px; } #welcome p { font-size: 18px; margin-bottom: 8px; } }
+
+#moved { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 26px 28px; background: #fff; color: var(--ink); border-bottom: 10px solid var(--sun); }
+#moved[hidden] { display: none; }
+#moved h2 { margin: 0 0 16px; font: italic 900 34px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#moved button { min-height: 48px; padding: 0 20px; border: 0; background: var(--ink); color: #fff; font: 700 21px "Barlow Condensed", sans-serif; cursor: pointer; }

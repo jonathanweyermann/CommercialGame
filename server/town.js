@@ -4,7 +4,7 @@
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js");
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
 const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json");
-const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
+const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg" };
@@ -18,7 +18,8 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------- people ----------
-const people = new Map(), rooms = [], num = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : 0;
+const people = new Map(), rooms = [], homes = new Map(), // homes: which visitor each browser's secret belongs to, so nobody is in town twice
+   num = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : 0;
 let ids = 0;
 const card = p => [p.id, p.name, p.look, p.x, p.z, p.r, p.a];
 const toRoom = (room, o, but) => { const b = encode(o); for (const p of room) if (p !== but && p.c) p.c.sendRaw(b); };
@@ -32,7 +33,7 @@ setInterval(() => { // everyone who moved, ten times a second
 // A run is a first message plus small changes. `state` holds everything so far, so a late viewer can start from it.
 const runs = new Map(), watchers = new Set(); let best = {}; try { best = JSON.parse(fs.readFileSync(SAVED, "utf8")); } catch { /* none saved yet */ }
 const info = r => ({ run: r.id, game: r.game, name: r.name, score: Math.round(r.state.score || 0), live: !!r.owner });
-const opening = r => ({ t: "run", ...info(r), seed: r.seed, ts: r.ts, s: r.state });
+const opening = r => ({ t: "run", ...info(r), look: r.look, seed: r.seed, ts: r.ts, s: r.state });
 const viewers = r => [...watchers].filter(w => w.run === r);
 function show(w, r) { w.run = r; w.c.send(r ? opening(r) : { t: "none", game: w.game }); }
 // Picks what a viewer sees: the next live run in that game, otherwise a replay of its best run.
@@ -42,7 +43,7 @@ function pick(w, after) {
 }
 function replay(game) {
   const b = best[game]; if (!b) return null; let r = runs.get("replay-" + game); if (r) return r;
-  r = { id: "replay-" + game, game, name: b.name, seed: b.seed, state: {}, ts: 0, i: 0, wait: 0 }; runs.set(r.id, r); forward(r); return r;
+  r = { id: "replay-" + game, game, name: b.name, look: b.look || "", seed: b.seed, state: {}, ts: 0, i: 0, wait: 0 }; runs.set(r.id, r); forward(r); return r;
 }
 function forward(r) { const f = best[r.game].frames; for (const end = r.ts + 100; r.i < f.length && f[r.i][0] <= end;) { const [ts, s] = f[r.i++]; apply(r, ts, s); } }
 function apply(r, ts, s) { r.ts = ts; Object.assign(r.state, s); const v = viewers(r); if (v.length) { const b = encode({ t: "s", run: r.id, ts, s }); for (const w of v) w.c.sendRaw(b); } }
@@ -59,7 +60,7 @@ setInterval(() => { // the list of who is riding, sent to town when it changes
 }, 1000);
 function endRun(p, done) {
   const r = p.riding; if (!r) return; p.riding = null; runs.delete(r.id); const score = Math.round(r.state.score || 0), v = viewers(r);
-  if (done && r.rec && r.rec.length > 40 && score > (best[r.game] ? best[r.game].score : 0)) { best[r.game] = { name: r.name, seed: r.seed, score, frames: r.rec }; fs.mkdir(path.dirname(SAVED), { recursive: true }, () => fs.writeFile(SAVED, JSON.stringify(best), () => {})); }
+  if (done && r.rec && r.rec.length > 40 && score > (best[r.game] ? best[r.game].score : 0)) { best[r.game] = { name: r.name, look: r.look, seed: r.seed, score, frames: r.rec }; fs.mkdir(path.dirname(SAVED), { recursive: true }, () => fs.writeFile(SAVED, JSON.stringify(best), () => {})); }
   for (const w of v) { w.run = null; w.c.send({ t: "end", run: r.id, name: r.name, score }); clearTimeout(w.next); w.next = setTimeout(() => { if (watchers.has(w) && !w.run) pick(w); }, 5000); }
   for (const w of watchers) if (w.run && w.run.id === "replay-" + r.game && score > best[r.game]?.score) pick(w);
 }
@@ -75,22 +76,23 @@ attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin
   const p = { id: ++ids, c, name: "", look: "", x: 0, z: 0, r: 0, a: 0, budget: 60 }, w = { c, game: "", run: null };
   const refill = setInterval(() => { p.budget = Math.min(90, p.budget + 15); }, 500);
   const rename = n => { p.name = cleanName(n) || "Visitor"; };
-  c.onclose = () => { clearInterval(refill); clearTimeout(w.next); watchers.delete(w); endRun(p, false); leave(p); };
+  c.onclose = () => { clearInterval(refill); clearTimeout(w.next); watchers.delete(w); endRun(p, false); leave(p); if (homes.get(p.who) === p) homes.delete(p.who); };
   c.onmessage = m => {
     if (--p.budget < 0) { if (p.budget < -200) c.close(1008); return; }
     switch (m.t) {
-      case "town": if (p.room) return; rename(m.name); p.look = /^[0-9a-z]{1,8}$/.test(m.look) ? m.look : "0"; move(p, m.at); enter(p); c.send({ t: "all", you: p.id, p: [...p.room].map(card), ...(listed ? JSON.parse(listed) : { list: [], old: Object.keys(best) }) }); break;
+      case "town": if (p.room) return; if (/^[a-z0-9]{28}$/.test(m.who)) { const old = homes.get(p.who = m.who); homes.set(p.who, p); if (old) { old.c.send({ t: "moved" }); leave(old); old.c.close(4001); } } rename(m.name); p.look = /^[0-9a-z]{1,8}$/.test(m.look) ? m.look : "0"; move(p, m.at); enter(p); c.send({ t: "all", you: p.id, p: [...p.room].map(card), ...(listed ? JSON.parse(listed) : { list: [], old: Object.keys(best) }) }); break;
       case "me": if (p.room) { rename(m.name); if (/^[0-9a-z]{1,8}$/.test(m.look)) p.look = m.look; toRoom(p.room, { t: "me", id: p.id, name: p.name, look: p.look }); } break;
       case "at": if (p.room) { move(p, m.at); p.dirty = true; } break;
       case "say": if (p.room && Number.isInteger(m.i) && m.i >= 0 && m.i < PHRASES) toRoom(p.room, { t: "say", id: p.id, i: m.i }, p); break;
-      case "start": endRun(p, false); if (!GAMES.includes(m.game) || !Number.isInteger(m.seed)) return; rename(m.name); p.riding = { id: "run-" + (++ids), owner: p, game: m.game, name: p.name, seed: m.seed, state: {}, ts: 0, rec: [] }; runs.set(p.riding.id, p.riding); break;
+      case "start": endRun(p, false); if (!GAMES.includes(m.game) || !Number.isInteger(m.seed)) return; rename(m.name); p.riding = { id: "run-" + (++ids), owner: p, game: m.game, name: p.name, look: /^[0-9]{5}$/.test(m.look) ? m.look : "", seed: m.seed, state: {}, ts: 0, rec: [] }; runs.set(p.riding.id, p.riding); break;
       case "s": { const r = p.riding; if (!r || !m.s || typeof m.s !== "object" || !(m.ts > r.ts)) return; const s = tidy(m.s); if (r.rec.length < MAX_FRAMES) r.rec.push([m.ts, s]); const first = !r.ts; apply(r, m.ts, s); if (first) for (const q of watchers) if (q.game === r.game && (!q.run || !q.run.owner)) show(q, r); break; }
       case "end": endRun(p, true); break;
       case "watch": if (!GAMES.includes(m.game)) return; clearTimeout(w.next); w.game = m.game; watchers.add(w); { const r = runs.get(m.run); if (r && r.game === m.game) show(w, r); else pick(w, m.after); } break;
     }
   };
 });
-function move(p, at) { if (!Array.isArray(at)) return; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && at[3] >= 0 && at[3] <= EMOTES ? at[3] : 0; }
+// What someone is doing: an emote, or 10 and up for a seat on a ride, in steps of 30 for each emote in it
+function move(p, at) { if (!Array.isArray(at)) return; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= EMOTES) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
 
 // ---------- extras for testing ----------
 const EXTRA = ["Ada", "Bo", "Cruz", "Dev", "Esme", "Finn", "Gus", "Hana", "Iris", "Jun", "Kai", "Lola", "Milo", "Nia", "Otto", "Pia"];

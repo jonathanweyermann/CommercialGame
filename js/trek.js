@@ -130,6 +130,16 @@ const Trek = (() => {
     }
     return '';
   }
+  // What a run needs to be carried on later: where you were, and the numbers in G that the game lists as worth keeping
+  const KEYS = ['score', 'lives', 'time', 'stage', 'from', 'best', 'bestName', 'falls'], plain = v => Number.isFinite(v) || typeof v === 'boolean' || typeof v === 'string';
+  function stash(k, G, keys, more = {}) {
+    if (Live.watching || Live.embedded || G.state !== 'play' && G.state !== 'pause' || G.won > 0 || !(G.lives > 0) || !(G.time > 3)) return;
+    const g = {}; for (const q of [...KEYS, ...keys]) if (plain(G[q])) g[q] = typeof G[q] === 'number' ? Math.round(G[q] * 1000) / 1000 : G[q];
+    Arcade.runs.set(k.id, { d: Math.round(G.d * 10) / 10, len: k.len, seed: Live.used, stage: k.stage(G.d), name: k.stages[k.stage(G.d)].name, g, ...more });
+  }
+  // Only known names of the right kind come back, since the saved run sits in the browser where anything could have changed it
+  function unstash(G, r, keys) { for (const q of [...KEYS, ...keys]) if (plain(r.g[q]) && (G[q] === undefined || typeof G[q] === typeof r.g[q])) G[q] = r.g[q]; G.stage = clamp(Math.floor(G.stage), 0, now.stages.length - 1); G.lives = clamp(Math.floor(G.lives), 1, Math.max(MOST, now.o.lives || 0)); G.safe = 2.5; shown = ''; }
+
   // Takes a life. True when it was the last one.
   function hurt(G, say) { if (G.won > 0) return false; G.lives = Math.max(0, G.lives - 1); if (G.lives === 1) say('Last life', 'bad'); return G.lives <= 0; }
 
@@ -142,5 +152,5 @@ const Trek = (() => {
   }
   const COLORS = ['#ff5a7a', '#ffd61f', '#4cc3ff', '#8ee08a', '#ffffff', '#b79bff'];
   function confetti(fx, x, y, z, dt) { for (let i = 0; i < 3; i++) if (Math.random() < dt * 60) fx.puff(x + (Math.random() - 0.5) * 16, y + 5 + Math.random() * 4, z - 4 - Math.random() * 14, (Math.random() - 0.5) * 3, 1, (Math.random() - 0.5) * 3, 0.24, 2.2, COLORS[Math.floor(Math.random() * 6)], 2.4, 0); }
-  return { make, mount, draw, paused, ended, hud, begin, step, hurt, gates, confetti, LIVES };
+  return { make, mount, draw, paused, ended, hud, begin, step, stash, unstash, hurt, gates, confetti, LIVES };
 })();

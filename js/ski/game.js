@@ -7,7 +7,7 @@ const Game = (() => {
   // Tuning. Speeds are in metres per second.
   const TUNE = {
     topUpright: 24, topTuck: 33, brake: 15, minSpeed: 5, gravity: 21, hop: 6.2, pop: 3.8,
-    gateBoost: 2.2, spinRate: 7.2, slide: [19, 24.5, 28.5], gapStart: 75, gapMax: 105, net: 12, downTime: 1.35
+    gateBoost: 2.2, spinRate: 7.2, slide: [19, 24.5, 28.5], gapStart: 75, gapMax: 105, net: 12, downTime: 1.35, turnSlow: 2.5, turnFast: 1.75
   };
 
   // How hard the hill pulls, and how much faster everything goes, compared with a 30% slope
@@ -40,6 +40,7 @@ const Game = (() => {
   }
   function press() { // the one action button
     if (Live.watching) return; if (G.state === 'play') wantJump = 0.14;
+    else if (G.state === 'title' && Shell.waiting) Shell.waiting();
     else if (G.state === 'title' || (G.state === 'over' && G.overT > 1.5)) begin();
     else if (G.state === 'pause') pause(false);
   }
@@ -82,14 +83,17 @@ const Game = (() => {
     place: d => ({ x: World.line(d) + (Math.random() - 0.5) * 5 }), pos: (o, out) => out.set(o.x, World.snowHeight(o.x, o.d) + 1.3, -o.d), me: g => g,
     perk(g) { g.av -= 35; return 'Avalanche pushed back 35 m'; }, say, tone: (n, o) => Sound.note(n, o)
   });
-  function begin(d) {
-    if (Live.watching) return; d = typeof d === 'number' ? d : 0; World.reset(Live.seed(), d); Live.start('ski'); Effects.clear(); party.clear();
-    Object.assign(G, fresh(d)); Trek.begin(trek, G, d); Object.assign(cat, { on: false, next: d + 300 }); letters.reset(G.d); G.v = 9; wantJump = 0; pops.textContent = $('hints').textContent = '';
+  // d: where to start, in metres. had: a saved run to carry on from
+  const KEPT = ['mult', 'streak', 'bestStreak', 'gates', 'trickPts', 'trickName'];
+  const stash = () => Trek.stash(trek, G, KEPT, { got: letters.got.map(Number), gap: Math.round(G.gap) });
+  function begin(d, had) {
+    if (Live.watching) return; if (!(had && had.g)) { had = null; Arcade.runs.drop('ski'); } else Live.reuse(had.seed); d = had ? had.d : typeof d === 'number' ? d : 0; World.reset(Live.seed(), d); Live.start('ski'); Effects.clear(); party.clear();
+    Object.assign(G, fresh(d)); Trek.begin(trek, G, d); Object.assign(cat, { on: false, next: d + 300 }); letters.reset(G.d); if (had) { Trek.unstash(G, had, KEPT); G.gap = clamp(+had.gap || 0, 45, TUNE.gapMax); G.av = G.d - G.gap; if (Array.isArray(had.got)) letters.unpack([had.got, null]); } G.v = 9; wantJump = 0; pops.textContent = $('hints').textContent = '';
     camBlend = G.state === 'title' ? 0 : 1; camReady = false;
-    Sound.start(); Arcade.startRun('ski'); setState('play'); if (document.activeElement) document.activeElement.blur();
+    Sound.start(); Arcade.startRun('ski', had); setState('play'); if (document.activeElement) document.activeElement.blur();
   }
   function pause(on) {
-    if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); Sound.sleep(); $('resume').focus(); Trek.paused(G.d); }
+    if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); stash(); Sound.sleep(); $('resume').focus(); Trek.paused(G.d); }
     else if (!on && G.state === 'pause') { setState('play'); Sound.wake(); keys.clear(); document.activeElement.blur(); }
   }
 
@@ -138,14 +142,14 @@ const Game = (() => {
 
     if (g.down > 0) {
       g.down -= dt; g.v = Math.max(3, g.v - 7 * dt); g.tumble = Math.max(0, g.tumble - dt / (TUNE.downTime * 0.7));
-      g.steer = lerp(g.steer, 0, dt * 8); g.a = lerp(g.a, 0, dt * 4); g.tuck = 0;
+      g.steer = lerp(g.steer, 0, dt * 8); g.a = lerp(g.a, Math.atan(World.bend(g.d)), dt * 4); g.move = g.a; g.tuck = 0;
       if (g.down <= 0) { g.safe = 1.3; g.v = 11; g.tumble = 0; }
     } else {
       const big = !g.grounded && g.big;
       g.steer = lerp(g.steer, big ? 0 : ix, 1 - Math.exp(-dt * 10));
       g.tuck = lerp(g.tuck, big ? 0.35 : Math.max(0, iy), 1 - Math.exp(-dt * 8));
       if (g.grounded) {
-        g.a = lerp(g.a, g.steer * (0.98 - 0.36 * g.tuck), 1 - Math.exp(-dt * lerp(6.2, 4, clamp(g.v / 34, 0, 1))));
+        g.a = clamp(g.a + g.steer * lerp(TUNE.turnSlow, TUNE.turnFast, clamp(g.v / 34, 0, 1)) * (1 - 0.35 * g.tuck) * dt, -1.1, 1.1); // the skis stay where you point them
         g.ice = World.icy(g.x, g.d); if (g.ice && !g.tipIce) { g.tipIce = true; say('Ice! No grip', 'hint'); }
         g.move = lerp(g.move, g.a, 1 - Math.exp(-dt * (g.ice ? 1.3 : 6.5))); // skis lead, momentum follows
         const top = lerp(TUNE.topUpright, TUNE.topTuck, g.tuck), off = Math.abs(g.x - centre(g.d)) - World.HALF;
@@ -153,7 +157,6 @@ const Game = (() => {
         if (iy < -0.1) acc += TUNE.brake * iy * (g.ice ? 0.2 : 1);
         if (off > 0) acc -= Math.min(9, off * 0.9) * (g.v / 20);
         g.v = clamp(g.v + acc * dt, TUNE.minSpeed, 46);
-        if (off > 0) g.x -= Math.sign(g.x - centre(g.d)) * Math.min(7, off * 0.55) * dt; // the bank slides you back
       } else if (big) {
         if (Math.abs(ix) < 0.2) g.latchX = false;
         if (Math.abs(iy) < 0.2) g.latchY = false;
@@ -163,14 +166,14 @@ const Game = (() => {
           return val + clamp(goal - val, -m, m);
         };
         g.spin = turn(g.spin, g.latchX ? 0 : ix); g.flip = turn(g.flip, g.latchY ? 0 : -iy);
-      } else { g.a = lerp(g.a, g.steer * 0.7, dt * 3); g.move = lerp(g.move, g.a, dt * 2); }
+      } else { g.a = clamp(g.a + g.steer * 0.9 * dt, -1.1, 1.1); g.move = lerp(g.move, g.a, dt * 2); }
     }
 
     g.x += Math.sin(g.move) * g.v * dt; g.d += Math.cos(g.move) * g.v * dt;
-    // Safety net or deep drift: both throw you back towards the piste
+    // Safety net or deep drift: you slide along it until you steer away
     const c = centre(g.d), lim = World.HALF + TUNE.net, over = g.x - c, s0 = Math.sign(over);
     if (Math.abs(over) > lim) {
-      const hit = Math.max(0, Math.sin(g.move) * s0 - World.bend(g.d) * s0) * g.v; g.x = c + s0 * (lim - 0.05); g.a = g.move = -s0 * 0.3 + World.bend(g.d);
+      const hit = Math.max(0, Math.sin(g.move) * s0 - World.bend(g.d) * s0) * g.v; g.x = c + s0 * (lim - 0.05); { const along = Math.atan(World.bend(g.d)); if ((g.move - along) * s0 > 0) g.move = along; if ((g.a - along) * s0 > 0) g.a = along; }
       if (hit > 2.5) { g.v *= 0.72; g.shake = Math.max(g.shake, 0.5); Effects.burst(g.x, g.y, -g.d, 40, 6, 0.8); Sound.land(); say(World.netAt(s0, g.d) ? 'Into the net' : 'Deep snow', 'bad'); if (g.streak) { g.streak = 0; g.mult = 1; } }
     }
 
@@ -243,7 +246,7 @@ const Game = (() => {
 
   const pack = () => ({ _L: letters.pack(), _ct: cat.on ? [Math.round(cat.d * 10) / 10, Math.round(cat.o * 10) / 10] : 0 });
   function finish(title, win = false) {
-    if (G.state !== 'play') return; Live.end(G, pack); G.overT = 0; G.win = win; G.why = title; if (!win) { G.v = 0; G.shake = 1; } if (title === 'Buried') G.gap = 0;
+    if (G.state !== 'play') return; Arcade.runs.drop('ski'); Live.end(G, pack); G.overT = 0; G.win = win; G.why = title; if (!win) { G.v = 0; G.shake = 1; } if (title === 'Buried') G.gap = 0;
     const trick = G.trickName ? `${G.trickName}, ${G.trickPts.toLocaleString()}` : 'None yet';
     Shell.over({ score: G.score, title, win, stats: [['Distance', `${Math.round(G.d).toLocaleString()} m`], ['Gates', G.gates], ['Longest streak', G.bestStreak], ['Best trick', trick]], note: win ? (G.from ? '' : 'Finished') : `Reached stage ${G.stage + 1}` });
     if (!win) { Effects.powder(G.av + 4, 60); Sound.over(); } setState('over'); $('over').hidden = true; Trek.ended(G.d, win);
@@ -384,7 +387,7 @@ const Game = (() => {
   });
   addEventListener('keyup', e => { if (KEY[e.code]) keys.delete(KEY[e.code]); });
   addEventListener('blur', () => { keys.clear(); pause(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); }); addEventListener('pagehide', stash);
   const view = $('view');
   view.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse') { if (G.state === 'play') press(); return; }
@@ -401,10 +404,10 @@ const Game = (() => {
   function toggleMute() { muted = !muted; store.set('muted', muted); showMute(); }
   function showMute() { Sound.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); }
   $('bmute').onclick = e => { toggleMute(); e.currentTarget.blur(); };
-  $('bpause').onclick = () => pause(true); $('play').onclick = () => begin(); $('again').onclick = () => begin(); $('quit').onclick = begin; $('resume').onclick = () => pause(false);
+  $('bpause').onclick = () => pause(true); $('play').onclick = () => begin(); $('again').onclick = () => begin(); $('quit').onclick = () => begin(); $('resume').onclick = () => pause(false);
 
   showMute();
-  World.reset(20); Object.assign(G, fresh());
+  World.reset(20); Object.assign(G, fresh()); if (!Live.watching) Shell.carry(trek, r => begin(0, r));
   $('act').addEventListener('pointerdown', e => { e.preventDefault(); press(); });
   // Watching: the same drawing code, fed by somebody else's run
   const view2 = Live.watching ? Live.viewer('ski', {

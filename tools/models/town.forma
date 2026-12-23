@@ -75,6 +75,12 @@ tpicnic__legs = tube([(-.85,-.98,0),(-.85,.3,.9)],r=.05,segs=5) | add(tube([(-.8
 
 tfire__stones = cyl(.24,.3,segs=6) | rot(8,0,0) | move(.98,0,.12) | pattern_radial(11) | color(.55,.53,.66)
 tfire__sticks = cyl(.09,1.25,segs=6) | rot(0,38,0) | move(.26,0,.42) | pattern_radial(5) | color(.36,.23,.16)
+tbonfire__ash = cyl(2.2,.14,segs=18) | move(0,0,.05) | color(.17,.13,.16)
+tbonfire__stones = cyl(.46,.6,segs=6) | rot(10,0,0) | move(2.45,0,.2) | pattern_radial(15) | color(.55,.53,.66)
+tbonfire__coals = sphere(.24,segs=6) | move(1.75,0,.14) | pattern_radial(11) | add(sphere(.2,segs=6) | move(1.35,.4,.16) | pattern_radial(7)) | color(1,.36,.08)
+tbonfire__stack = cyl(.21,3.1,segs=8,axis=x) | move(0,1.15,.33) | add(cyl(.21,3.1,segs=8,axis=x),at=(0,-1.15,.33)) | color(.36,.23,.16)
+tbonfire__cross = cyl(.21,3.1,segs=8,axis=y) | move(1.15,0,.68) | add(cyl(.21,3.1,segs=8,axis=y),at=(-1.15,0,.68)) | color(.44,.29,.19)
+tbonfire__logs = cyl(.19,3.9,segs=7) | rot(0,-25,0) | move(.95,0,1.8) | pattern_radial(7) | color(.30,.19,.14)
 tlog__bark = cyl(.29,2.3,segs=9,axis=x) | move(0,0,.27) | color(.52,.34,.23)
 tlog__ends = cyl(.24,2.34,segs=9,axis=x) | move(0,0,.27) | color(.86,.68,.47)
 
@@ -258,7 +264,6 @@ tbirdwing__wing = extrude2d([(0,-.12),(.45,-.16),(.95,.06),(.5,.08),(0,.12)],-.0
 
 tstar__gold = extrude2d([(0,.5),(.13,.18),(.48,.155),(.21,-.07),(.294,-.405),(0,-.22),(-.294,-.405),(-.21,-.07),(-.48,.155),(-.13,.18)],-.08,.08) | rot(90,0,0) | color(1,.80,.12)
 tstar__core = extrude2d([(0,.32),(.085,.115),(.305,.1),(.135,-.045),(.188,-.258),(0,-.14),(-.188,-.258),(-.135,-.045),(-.305,.1),(-.085,.115)],-.12,.12) | rot(90,0,0) | color(1,.92,.45)
-tcrown__gold = revolve([(.2,.27),(.235,.27),(.25,.4),(.215,.4)],segs=16) | add(cone(.055,.008,.17,segs=4) | move(.232,0,.46) | pattern_radial(8)) | color(1,1,1)
 
 # ---------- the game houses: 17.2 wide, 12.7 high, 5 deep, front wall at Y 0 ----------
 tcinema__walls = box(17.2,5,12.7,z0=0) | move(0,2.5,0) | cut(box(4.2,3.4,3.95,z0=-.02),at=(0,.5,0)) | color(1,1,1)

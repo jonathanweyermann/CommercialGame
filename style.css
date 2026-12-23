@@ -174,7 +174,7 @@ body:not([data-state=play]):not([data-state=pause]) #send { display: none; }
 #fmedal { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; font-size: 19px; }
 #fmedal:empty { display: none; }
 .medal { padding: 1px 12px 3px; font: italic 800 20px/1.25 "Barlow Condensed", sans-serif; transform: skewX(-8deg); color: var(--ink); white-space: nowrap; }
-.medal.bronze { background: #e09a62; } .medal.silver { background: #cbd3e2; } .medal.gold { background: var(--sun); } .medal.beaten { background: #8ee08a; }
+.medal.bronze { background: #e09a62; } .medal.silver { background: #cbd3e2; } .medal.gold { background: var(--sun); } .medal.beaten { background: #8ee08a; } .medal.kept { background: #fff; }
 @media (max-width: 640px) { #send { flex-direction: column; top: 108px; right: 14px; } }
 @media (max-height: 560px) { #send { top: 66px; } .panel.wide .stats { font-size: 17px; } #fmedal { margin: 0 0 6px; } }
 @media (max-height: 460px) {
@@ -194,6 +194,9 @@ body:not([data-state=play]):not([data-state=pause]) #send { display: none; }
 #watchbar p { margin: 0; padding: 9px 16px; background: var(--sun); color: var(--ink); font-size: 21px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #watchbar button, #watchbar a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 0; background: var(--ink); color: #fff; font: 600 18px "Barlow Condensed", sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
 #title #sharing { margin: 4px 0 0; font-size: 18px; opacity: 0.9; }
+#carry .go { margin-bottom: 6px; } #carry p { margin: 0 0 12px; } #title #play.plain { background: none; color: inherit; } #title .mapopen { color: inherit; }
+@media (max-height: 680px) { #title.again > p:not(#sharing):not(.touch), #title.again .long { display: none; } }
+#kept { margin: 6px 0 0; font-size: 17px; opacity: .8; }
 #sharing .plain { margin-left: 6px; font-size: 18px; color: inherit; }
 @media (max-width: 560px) { #watchbar { flex-wrap: wrap; justify-content: center; } }
 

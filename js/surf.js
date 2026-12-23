@@ -197,7 +197,7 @@ const Game = (() => {
   // ---------- the surfer ----------
   const root = new T.Group(), trickG = new T.Group(), man = new T.Group(); root.add(trickG); scene.add(root);
   Forge.mesh('board', '#fff8ea', trickG);
-  trickG.add(man); const R = Forge.rider(man, { top: '#1d2f6f', legs: '#ff5a7a', skin: '#d99a6c', hat: '#ffcf5a', shoe: '#d99a6c', shorts: true, sleeves: true, head: 'hair' });
+  trickG.add(man); const R = Forge.rider(man, { top: '#1d2f6f', legs: '#ff5a7a', skin: '#d99a6c', hat: '#ffcf5a', shoe: '#d99a6c', shorts: true, sleeves: true, head: 'hair', own: ['top', 'legs', 'skin', 'hat'] });
   const P = { c: 0.4, l: 0, air: 0, t: 0 };
   function pose(G, dt, clock) {
     const title = G.state === 'title', inT = G.inTube && !title; P.c = damp(P.c, title ? 0.42 : clamp(0.42 + G.tuck * 0.35 + G.squash * 0.5 + (inT ? 0.35 : 0) + (G.grounded ? 0 : 0.35), 0, 1), 9, dt); P.l = damp(P.l, title ? 0.25 : G.lean, 8, dt); P.air = damp(P.air, G.grounded ? 0 : 1, 9, dt); P.t = damp(P.t, inT ? 1 : 0, 6, dt);
@@ -240,7 +240,7 @@ const Game = (() => {
     const r = G.d - F, steepness = (0.2 + 0.8 * (1 - smooth(24, 74, r))) * (1 - 0.42 * soft(G.d) * smooth(14, 38, r)), climb = (size(G.d + 1) - size(G.d - 1)) * 1.5 * Math.max(0, G.s);
     G.steer = damp(G.steer, G.grounded ? ix : 0, 10, dt); G.tuck = damp(G.tuck, G.grounded ? Math.max(0, iy) : 0.4, 8, dt);
     if (G.grounded) {
-      const want = -G.steer * (1.12 - 0.35 * G.tuck) - (Math.abs(ix) < 0.15 ? clamp((G.s - 0.5) * 0.35, -0.5, 0.5) : 0); const before = G.phi; G.phi = damp(G.phi, want, lerp(5.2, 3.8, clamp(G.v / 26, 0, 1)), dt); G.lean = damp(G.lean, clamp((G.phi - before) / dt * 0.16, -1, 1), 9, dt);
+      const want = -G.steer * (1.12 - 0.35 * G.tuck); const before = G.phi; G.phi = damp(G.phi, want, lerp(5.2, 3.8, clamp(G.v / 26, 0, 1)), dt); G.lean = damp(G.lean, clamp((G.phi - before) / dt * 0.16, -1, 1), 9, dt);
       const slope = smooth(0, 0.35, G.s) * steepness; let acc = TUNE.push * steepness * lerp(0.35, 1, smooth(0.02, 0.4, G.s)) * (1 - smooth(0, 1.3, -G.s)) * lerp(1, 0.86, smooth(0.8, 1, G.s)) - Math.sin(G.phi) * 9.5 * slope - climb * 9.5 - TUNE.drag * G.v * G.v * lerp(1, 0.86, G.tuck) - Math.abs(G.phi - before) / dt * 0.55; if (iy < -0.2) acc += iy * 13; G.v = clamp(G.v + acc * dt, lerp(5, 7, smooth(-1, 0, G.s)), 34);
       const vs = Math.sin(G.phi) * G.v / tall(G.d); G.s += vs * dt; G.d += Math.cos(G.phi) * G.v * dt; const inside = r < 0 && r > -tube;
       // Turning points: off the top and off the bottom
@@ -339,7 +339,7 @@ const Game = (() => {
   };
   const run = Kit.run({
     rear, letters, live,
-    id: 'surf', trek, stats, coast(G) { G.safe = 1; F = Math.min(F, G.d - 24); }, scene, fx, sound: S, reset, step, draw, meter: 'Curl', play: 'Paddle in', again: 'Surf again', action: 'Hop',
+    id: 'surf', carry: { lead: 26, keys: 'flow flowT mult longTube moves stars' }, trek, stats, coast(G) { G.safe = 1; F = Math.min(F, G.d - 24); }, scene, fx, sound: S, reset, step, draw, meter: 'Curl', play: 'Paddle in', again: 'Surf again', action: 'Hop',
     blurb: 'The wave is breaking right behind you. Outrun the curl, launch off the lip, or slip inside the barrel for the big points. Every wipeout costs a board.',
     keys: [['← →', 'Carve up or down the face, or spin'], ['↑', 'Crouch for speed'], ['↓', 'Stall, to let the barrel catch you'], ['Space', 'Hop']], touch: 'Drag to carve up or down the face. Drag up for speed, down to stall. Tap to hop.',
     intro: ['Carve left up the wave and launch off the top', 'Drag left to carve up and launch off the top'],

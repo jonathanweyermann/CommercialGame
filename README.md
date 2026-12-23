@@ -44,11 +44,14 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 
 - **Moving:** arrow keys or WASD, Shift to run, drag to look around. On a phone, drag on the left to walk and on the right to look.
 - **Places to explore:** a frozen lake, a ski lodge and a lookout in the north, Bomb Hill with a skate park and a food court in the east, the beach, a pier with a Ferris wheel and a lighthouse in the south, and an arch, a mesa, a camp and a windmill in the west. Signposts point the way.
+- **Your look** (hat or hair, skin, top, trousers) is the same in town and in all eight games, and people watching you see it too. `Arcade.looks` holds it; `own` in a game's `Forge.rider` call says which colours it takes over.
+- **Rides:** press `E` at the Ferris wheel on the pier or at the bottom of the chairlift in the north, and `E` again to hop off. From the lift you drop into the snow below. Everyone in town sees you riding.
 - **Stars:** 12 are hidden around town. Finding them all unlocks a gold crown. They are remembered in the browser.
 - **New games:** Topout, Sideways, Big Drop and Ground Rush have buildings further out. Each says "Opening soon" until its picture, `img/<game>.webp`, exists; then the door opens by itself.
 - **Near a screen:** `E` plays, `F` watches full screen. `1` to `5` are emotes and `T` opens the phrases.
 - **Watching is not video.** A rider's browser sends its position, pose and score ten times a second, and the viewer's browser redraws the run with the same game code, about a second later.
 - **Talking** is limited to a fixed list of phrases, so there is nothing to moderate except names, which use the scoreboard's name filter.
+- **One of you:** the browser keeps your name, look, stars, last spot and a secret of its own. Coming back or opening a second tab replaces your character instead of adding another. A different browser counts as someone else.
 - **Privacy:** each game's title screen has a switch to keep your runs private.
 - The best run of each game (its first ten minutes) is kept in `server/data/replays-2.json` and shown when nobody is riding. Delete the file to clear them.
 
@@ -63,6 +66,8 @@ node tools/models.mjs townfolk
 ```
 
 To put the town online, it needs an always-on server that runs `server/town.js`, a `/live` route to it on the same address, the town's page, styles, scripts and models in `tools/deploy.ps1`, and `ONLINE` set to true in `js/live.js`. The link on the front page also has to be switched on in `js/hub.js`.
+
+A run you leave halfway is kept in the browser, one for each game, until it ends or you start a new one. The game's title screen, the front page and its door in town then offer to keep going. `Trek.stash` saves it; `carry` in each game lists the numbers worth keeping. The scoreboard accepts its score for 30 days.
 
 ## Courses and models
 

@@ -51,14 +51,25 @@ const Forge = (() => {
     sz.copy(fwd).negate(); sx.crossVectors(dir, sz).normalize(); m.quaternion.setFromRotationMatrix(basis.makeBasis(sx, dir, sz)); m.position.addVectors(a, b).multiplyScalar(0.5); m.scale.set(w, l, w);
   }
   function joint(a, b, len, hint) { const half = a.distanceTo(b) / 2; return V().addVectors(a, b).multiplyScalar(0.5).addScaledVector(hint, Math.sqrt(Math.max(0, len * len - half * half))); }
-  // Same call and same pose numbers as Kit.rider. c: colours, head: moto | cap | hair, feet: sneaker | mxboot | foot.
+  // Whoever is playing, or being watched, keeps the look they have in town. wear() is told the colours now and whenever dress() changes them.
+  const wardrobe = []; let look = null; const colors = () => Arcade.looks.colors(Arcade.looks.parse(look === null ? Arcade.looks.mine() : look));
+  function wear(fn) { wardrobe.push(fn); fn(colors()); }
+  function dress(l) { look = String(l || ''); wardrobe.forEach(fn => fn(colors())); }
+  // The head from the town, with its hair or hat, sized for the riders here
+  function townHead(parent) {
+    const g = new T.Group(); g.scale.setScalar(0.82); g.position.y = -0.165; parent.add(g); const bit = (n, color) => { const m = new T.Mesh(geo(n), color ? paint(color) : solid); m.castShadow = true; g.add(m); };
+    return w => { g.clear(); bit('fhead', w.skin); bit('fface'); if (w.style !== 'Hair') bit('funder', w.hair); bit({ Cap: 'fcap', Hair: 'fhair', Beanie: 'fbeanie', Crown: 'tcrown' }[w.style], w.hat); };
+  }
+  // Same call and same pose numbers as Kit.rider. c: colours, head: moto | cap | hair, feet: sneaker | mxboot | foot. own: the colours that come from the player's look.
   function rider(parent, c) {
-    const rig = new T.Group(); parent.add(rig); const skin = c.skin || '#f2b48c', add = (n, col, p = rig) => mesh(n, col, p), two = f => [0, 1].map(f);
+    const rig = new T.Group(); parent.add(rig); const skin = c.skin || '#f2b48c', own = c.own || [], bits = [], add = (n, col, p = rig) => { const m = mesh(n, col, p); bits.push([m, n, col]); return m; }, two = f => [0, 1].map(f);
     const thighs = two(() => add('thigh', c.legs)), shins = two(() => add(c.shorts ? 'shinbare' : 'shin', c.shorts ? skin : c.legs)), torso = add('torso', c.top), hips = add('pelvis', c.legs);
     const uppers = two(() => add('upper', c.bare ? skin : c.top)), fores = two(() => add('fore', c.sleeves ? c.top : skin)), hands = two(() => add('hand', c.hand || skin)), shoes = two(() => add(c.feet || { moto: 'mxboot', cap: 'sneaker', hair: 'foot' }[c.head] || 'sneaker', c.shoe));
     const throat = add('fore', skin), head = new T.Group(); rig.add(head); hands[0].scale.x = -1;
-    if (c.head === 'moto') add('mxhelmet', c.hat, head); else { add('head', skin, head); add('face', '#ffffff', head); add(c.head === 'cap' ? 'cap' : 'hair', c.hat, head); }
+    let hats = null; if (own.length && c.head !== 'moto') hats = townHead(head); else if (c.head === 'moto') add('mxhelmet', c.hat, head); else { add('head', skin, head); add('face', '#ffffff', head); add(c.head === 'cap' ? 'cap' : 'hair', c.hat, head); }
     if (c.pack) { const p = add('bibpack', c.pack, torso); p.scale.y = 1; }
+    // Each piece goes from the colour it was given to the player's colour for the same thing. Colours must differ from each other for that, so skin comes first.
+    if (own.length) wear(w => { const to = new Map(); for (const k of ['shoe', 'hat', 'legs', 'top', 'skin']) if (own.includes(k)) to.set(k === 'skin' ? skin : c[k], w[k]); for (const [m, n, col] of bits) if (to.has(col)) m.geometry = dye(n, to.get(col)); if (hats) hats(w); });
     const front = V(), cross = V();
     function set(p) {
       cross.copy(p.chestX).add(p.hipX).normalize(); front.crossVectors(UP, cross); hips.position.copy(p.hip); hips.rotation.set(0, Math.atan2(-front.x, -front.z), 0); front.crossVectors(UP, p.chestX); bone(torso, p.chest, p.hip, front, 1.06);
@@ -73,5 +84,5 @@ const Forge = (() => {
     }
     return { rig, set, head, torso };
   }
-  return { geo, mesh, paint, props, solid, bone, joint, rider };
+  return { geo, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
 })();

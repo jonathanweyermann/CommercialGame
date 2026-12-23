@@ -346,7 +346,7 @@ const Kit = (() => {
     let padHeld = false, padDir = '', padAct = false, actHeld = false, keyHeld = false;
     const tap = k => { if (G.state === 'play') { I.taps.push(k); if (I.taps.length > 3) I.taps.shift(); } };
     function press() {
-      if (Live.watching) return; if (G.state === 'play') I.buffer = 0.14; else if (G.state === 'title' || (G.state === 'over' && G.overT > 1.5)) begin(); else if (G.state === 'pause') pause(false);
+      if (Live.watching) return; if (G.state === 'play') I.buffer = 0.14; else if (G.state === 'title' && Shell.waiting) Shell.waiting(); else if (G.state === 'title' || (G.state === 'over' && G.overT > 1.5)) begin(); else if (G.state === 'pause') pause(false);
     }
     function pad() {
       const p = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null; if (!p) { padAct = false; return [0, 0]; }
@@ -369,16 +369,19 @@ const Kit = (() => {
     function combo(text) { const e = $('combo'); if (e.textContent !== text) e.textContent = text; }
     function buzz(ms) { if (coarse && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* not allowed */ } }
     function setState(s) { G.state = s; document.body.dataset.state = s; $('pause').hidden = s !== 'pause'; $('over').hidden = true; }
-    function begin(d) {
-      if (Live.watching) return; d = typeof d === 'number' ? d : 0; game.reset(G, false, d); if (trek) Trek.begin(trek, G, d); Live.start(id); if (letters) letters.reset(G.d); G.overT = 0; G.shake = 0; I.buffer = 0; I.taps.length = 0; $('pops').textContent = $('hints').textContent = ''; combo(''); FX.clear(); cut = true;
-      S.start(); Arcade.startRun(id); setState('play'); if (document.activeElement) document.activeElement.blur(); if (game.intro) say(coarse ? game.intro[1] : game.intro[0], 'hint');
+    const carry = trek && game.carry, keep = carry ? carry.keys.split(' ') : [];
+    function stash() { if (carry) Trek.stash(trek, G, keep, { got: letters ? letters.got.map(Number) : 0, x: carry.pack ? carry.pack(G) : 0 }); }
+    // d: where to start, in metres. had: a saved run to carry on from
+    function begin(d, had) {
+      if (Live.watching) return; if (!(had && had.g)) { had = null; Arcade.runs.drop(id); } else Live.reuse(had.seed); d = had ? Math.max(0, had.d - carry.lead) : typeof d === 'number' ? d : 0; game.reset(G, false, d); if (trek) Trek.begin(trek, G, d); if (had) { Trek.unstash(G, had, keep); if (carry.unpack && had.x) carry.unpack(G, had.x); } Live.start(id); if (letters) { letters.reset(G.d); if (had && Array.isArray(had.got)) letters.unpack([had.got, null]); } G.overT = 0; G.shake = 0; I.buffer = 0; I.taps.length = 0; $('pops').textContent = $('hints').textContent = ''; combo(''); FX.clear(); cut = true;
+      S.start(); Arcade.startRun(id, had); setState('play'); if (document.activeElement) document.activeElement.blur(); if (game.intro) say(coarse ? game.intro[1] : game.intro[0], 'hint');
     }
     function pause(on) {
-      if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); S.sleep(); $('resume').focus(); if (trek) Trek.paused(G.d); }
+      if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); stash(); S.sleep(); $('resume').focus(); if (trek) Trek.paused(G.d); }
       else if (!on && G.state === 'pause') { setState('play'); S.wake(); held.clear(); keyHeld = actHeld = false; document.activeElement.blur(); }
     }
     const pack = () => ({ ...(game.live ? game.live.pack(G) : {}), ...(letters ? { _L: letters.pack() } : {}) });
-    function finish(title, stats, note, win = false) { if (G.state !== 'play' || G.won > 0 && !win) return; Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note, win }); if (trek) Trek.ended(G.d, win); }
+    function finish(title, stats, note, win = false) { if (G.state !== 'play' || G.won > 0 && !win) return; Arcade.runs.drop(id); Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note, win }); if (trek) Trek.ended(G.d, win); }
     // A crash that costs a life; the last one ends the run
     function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; [62, 58, 55, 50].forEach((n, i) => S.tone(n, { t: i * 0.17, len: 0.7, vol: 0.2 })); finish(title || 'Out of lives', game.stats(G), `Reached stage ${G.stage + 1}`); return true; }
 
@@ -442,7 +445,7 @@ const Kit = (() => {
     });
     addEventListener('keyup', e => { if (KEY[e.code]) held.delete(KEY[e.code]); if (e.code === 'Space' || e.code === 'Enter') keyHeld = false; });
     addEventListener('blur', () => { held.clear(); keyHeld = actHeld = false; pause(true); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); }); addEventListener('pagehide', stash);
     const view = $('view');
     view.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse') { if (G.state === 'play') { press(); actHeld = true; } return; }
@@ -461,8 +464,8 @@ const Kit = (() => {
     const act = $('act'); if (act) { act.addEventListener('pointerdown', e => { e.preventDefault(); press(); actHeld = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) act.addEventListener(n, () => { actHeld = false; }); act.addEventListener('contextmenu', e => e.preventDefault()); }
     function toggleMute() { muted = !muted; Arcade.store.set('muted', muted); showMute(); }
     function showMute() { S.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); }
-    $('bmute').onclick = e => { toggleMute(); e.currentTarget.blur(); }; $('bpause').onclick = () => pause(true); $('play').onclick = $('again').onclick = $('quit').onclick = begin; $('resume').onclick = () => pause(false);
-    showMute(); game.reset(G, true);
+    $('bmute').onclick = e => { toggleMute(); e.currentTarget.blur(); }; $('bpause').onclick = () => pause(true); $('play').onclick = $('again').onclick = $('quit').onclick = () => begin(); $('resume').onclick = () => pause(false);
+    showMute(); game.reset(G, true); if (carry && !Live.watching) Shell.carry(trek, r => begin(0, r));
     // Watching: the same drawing code, fed by somebody else's run
     const view2 = Live.watching ? Live.viewer(id, {
       G, say, advance, reset() { game.reset(G, false, 0); if (trek) Trek.begin(trek, G); if (letters) letters.reset(G.d); FX.clear(); cut = true; setState('play'); },

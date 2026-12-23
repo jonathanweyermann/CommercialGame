@@ -8,13 +8,14 @@ const Live = (() => {
   const LEAP = { d: 15, F: 15, av: 15, x: 6, y: 6, score: Infinity, time: Infinity };   // a bigger change than this between two updates is a jump, not a movement
   const url = () => { const u = new URL('live', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; return u.href; };
   const round = v => Math.round(v * 1000) / 1000, sharing = () => on && !watching && Arcade.store.get('share', true);
-  let used = 1, forced = 0;
-  const seed = () => { used = forced || 1 + Math.floor(Math.random() * 1e6); return used; };
+  let used = 1, forced = 0, again = 0;
+  const seed = () => { used = forced || again || 1 + Math.floor(Math.random() * 1e6); again = 0; return used; };
+  const reuse = n => { again = Math.min(1e6, Math.max(1, n | 0)); };   // the next run gets the same obstacles as an earlier one
 
   // ---------- sending ----------
   let ws = null, run = null, sent = {}, clock = 0, due = 0, retry = 0;
   const open = () => ws && ws.readyState === 1, send = o => { if (open()) ws.send(JSON.stringify(o)); };
-  const hello = () => { sent = {}; if (run) send({ t: 'start', game: run.game, seed: run.seed, name: Arcade.me.name }); };
+  const hello = () => { sent = {}; if (run) send({ t: 'start', game: run.game, seed: run.seed, name: Arcade.me.name, look: Arcade.looks.mine() }); };
   function start(game) {
     if (!sharing()) { run = null; return; } run = { game, seed: used }; clock = 0; due = 0;
     if (open()) hello(); else if ((!ws || ws.readyState > 1) && performance.now() > retry) { retry = performance.now() + 15000; ws = new WebSocket(url()); ws.onopen = hello; }
@@ -48,7 +49,7 @@ const Live = (() => {
       sock.onclose = () => { state.status = 'off'; now = null; show(); setTimeout(connect, 4000); };
       sock.onmessage = e => {
         const m = JSON.parse(e.data);
-        if (m.t === 'run') { now = m.run; asked = m.run; forced = Math.min(1e6, Math.max(1, m.seed | 0)); full = { ...m.s }; buf = [{ ts: m.ts, s: full }]; head = m.ts - 200; points = +full.score || 0; Object.assign(state, { name: m.name, live: m.live, score: m.score, status: 'play' }); o.reset(); apply(0); show(); }
+        if (m.t === 'run') { now = m.run; asked = m.run; forced = Math.min(1e6, Math.max(1, m.seed | 0)); full = { ...m.s }; buf = [{ ts: m.ts, s: full }]; head = m.ts - 200; points = +full.score || 0; Object.assign(state, { name: m.name, live: m.live, score: m.score, status: 'play' }); if (typeof Forge !== 'undefined') Forge.dress(m.look); o.reset(); apply(0); show(); }
         else if (m.t === 's' && m.run === now) { full = { ...full, ...m.s }; buf.push({ ts: m.ts, s: full }); if (buf.length > 120) buf.splice(0, 60); }
         else if (m.t === 'end' && m.run === now) { setTimeout(() => { if (now !== m.run) return; Object.assign(state, { score: m.score, status: 'end' }); show(); }, DELAY); }
         else if (m.t === 'none') { now = null; state.status = 'none'; show(); }
@@ -67,5 +68,5 @@ const Live = (() => {
     const api = window.Watch = { state, advance(dt) { o.advance(dt); }, next() { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, after: asked })); }, pick(run) { asked = run; if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, run })); }, canvas: () => document.getElementById('view') };
     connect(); show(); return { apply, state };
   }
-  return { on, watching, embedded, town, sharing, seed, start, frame, end, viewer };
+  return { on, watching, embedded, town, sharing, seed, reuse, get used() { return used; }, start, frame, end, viewer };
 })();

@@ -3,7 +3,7 @@
 const Game = (() => {
   const { T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, box, canvas } = Kit;
   const LEN = 70, HALF = 7, GATE = 420, HEAT = GATE * 7;
-  const TUNE = { gravity: 21, top: 25, turbo: 33, accel: 10, heatUp: 0.3, cool: 0.13, stall: 2.3, down: 1.5, rival: [21.2, 23.5, 25.9], rivalGate: 0.12, scale: 2 };
+  const TUNE = { gravity: 21, top: 25, turbo: 33, accel: 10, heatUp: 0.3, cool: 0.13, stall: 2.3, down: 1.5, rival: [21.2, 23.5, 25.9], rivalGate: 0.12, turn: [2.4, 1.6], air: 0.5, scale: 2 };
   const scene = new T.Scene(), fx = Kit.particles(scene, 1100);
 
   // ---------- the track ----------
@@ -153,10 +153,10 @@ const Game = (() => {
 
   // ---------- bikes ----------
   const TEAMS = [['Vega', '#1546d8', '#ffffff'], ['Moose', '#8ee04a', '#1d1438'], ['Ito', '#e5301c', '#ffffff'], ['Dune', '#ffd61f', '#1d1438'], ['Koda', '#00a79d', '#ffd61f'], ['Rook', '#8a5cff', '#ffffff'], ['Pepper', '#ff5a7a', '#1d1438']];
-  function machine(color, trim) {
+  function machine(color, trim, own) {
     const root = new T.Group(), tilt = new T.Group(), g = new T.Group(); root.add(tilt); tilt.add(g); tilt.position.y = 0.45; g.position.y = -0.45; scene.add(root);
     Forge.mesh('bike', color, g); const wheels = [-0.86, 0.72].map(z => { const m = Forge.mesh('mxwheel', null, g); m.position.set(0, 0.37, z); return m; });
-    const R = Forge.rider(g, { top: color, legs: trim, skin: '#c98a62', hat: trim, trim, shoe: '#1d1438', hand: '#1d1438', head: 'moto', sleeves: true }); return { root, tilt, g, wheels, R, spin: 0, c: 0.4, l: 0 };
+    const R = Forge.rider(g, { top: color, legs: own ? '#fffffe' : trim, skin: '#c98a62', hat: trim, trim, shoe: '#1d1438', hand: '#1d1438', head: 'moto', sleeves: true, own }); return { root, tilt, g, wheels, R, spin: 0, c: 0.4, l: 0 };
   }
   function poseBike(m, s, dt) { // s: x, y, d, heading, pitch, roll, yaw, crouch, sit, v
     m.root.position.set(s.x, s.y, -s.d); m.root.rotation.set(0, -s.heading - (s.yaw || 0), 0); m.tilt.rotation.set(s.pitch, 0, -s.roll, 'YXZ'); m.spin -= s.v * dt / 0.37; m.wheels.forEach(w => { w.rotation.x = m.spin; });
@@ -164,7 +164,7 @@ const Game = (() => {
     const hip = V(-L * 0.1, lerp(1.42, 1.08, c), 0.36 + c * 0.12 + st * 0.2), chest = V(-L * 0.18, hip.y + lerp(0.42, 0.24, c), -0.02 - c * 0.02 + st * 0.18);
     m.R.set({ hip, chest, neck: V(chest.x, chest.y + 0.15, chest.z - 0.1), hipX: V(1, 0, 0), chestX: V(1, 0, 0), feet: [V(-0.22, 0.47, 0.12), V(0.22, 0.47, 0.12)], hands: [V(-0.4, 1.14, -0.44), V(0.4, 1.14, -0.44)], knee: [V(-0.45, 0.2, -0.9).normalize(), V(0.45, 0.2, -0.9).normalize()], elbow: [V(-0.9, 0.3, 0.1).normalize(), V(0.9, 0.3, 0.1).normalize()], headX: -s.pitch * 0.5 - 0.05, headZ: L * 0.4 });
   }
-  const mine = machine('#ff8a1f', '#ffffff'), pack = TEAMS.map(t => ({ ...machine(t[1], t[2]), name: t[0], color: t[1] }));
+  const mine = machine('#ff8a1f', '#ffffff', ['top', 'legs', 'hat']), pack = TEAMS.map(t => ({ ...machine(t[1], t[2]), name: t[0], color: t[1] }));
 
   // ---------- rules ----------
   const slopeAt = (x, d) => Math.atan((height(x, d + 0.7) - height(x, d - 0.7)) / 1.4), place = G => 1 + G.rivals.filter(q => !q.out && q.d > G.d).length, alive = G => 1 + G.rivals.filter(q => !q.out).length;
@@ -214,7 +214,8 @@ const Game = (() => {
     else if (live) {
       G.steer = damp(G.steer, ix, 10, dt); const o = Math.abs(G.x - centre(G.d)) - HALF; G.off = o > 0.3;
       if (G.grounded) {
-        const turn = clamp(Math.atan(bend(G.d + 5)) * 0.6 + G.steer * 0.72, -1.05, 1.05); G.a = damp(G.a, turn, lerp(9, 5.5, clamp(G.v / 32, 0, 1)), dt); G.move = damp(G.move, G.a, (G.v > 26 ? 5 : 7) * gripAt(G.d) ** 2, dt);
+        G.a = clamp(G.a + G.steer * lerp(...TUNE.turn, clamp(G.v / 32, 0, 1)) * dt, -1.15, 1.15);   // the bike goes where you point it
+        G.move = damp(G.move, G.a, (G.v > 26 ? 5 : 7) * gripAt(G.d) ** 2, dt);
         const top = G.stall > 0 ? 12 : G.turbo ? TUNE.turbo : TUNE.top; let acc = TUNE.accel * (G.turbo ? 1.7 : 1) * (1 - G.v / top); if (G.v > top) acc = -(G.v - top) * 0.9; acc += way.grade(G.d) * 9; if (iy < -0.2) acc += iy * 17; if (G.off) acc -= Math.min(16, 4 + o * 3) * clamp((G.v - 9) / 10, 0, 1); acc -= Math.abs(G.a - G.move) * G.v * 0.35;
         const sl = slotAt(G.d); if (sl.kind === 'whoops' && G.d > sl.a && G.d < sl.b && iy < 0.3 && G.v > 19) acc -= 7;   // lean forward to skim the whoops
         if (sl.mud && Math.hypot(G.x - sl.mud.x, (G.d - sl.mud.d) / 1.4) < sl.mud.r) { acc -= 14 * clamp((G.v - 10) / 10, 0, 1); if (Math.random() < 0.5) fx.puff(G.x + rnd(0.3), G.y + 0.2, -G.d, rnd(3), 2 + Math.random() * 3, 3, 0.25, 0.6, '#6b3a2a', 12); }
@@ -222,13 +223,12 @@ const Game = (() => {
         G.v = clamp(G.v + acc * dt, 0, 37); G.yaw = damp(G.yaw, 0, 9, dt);
       } else {
         G.spin = damp(G.spin, Math.abs(iy) > 0.2 ? -iy * 6.2 : 0, Math.abs(iy) > 0.2 ? 3.2 : 9, dt); G.pitch += G.spin * dt; if (Math.abs(iy) <= 0.2) { const t = Math.atan2(G.vy, Math.max(8, G.v)) * 0.6, n = Math.round((G.pitch - t) / TAU) * TAU; G.pitch = damp(G.pitch, t + n, 1.3, dt); }
-        G.yaw = damp(G.yaw, ix * 1.15, Math.abs(ix) > 0.2 ? 3.4 : 8, dt); G.whip = Math.max(G.whip, Math.abs(G.yaw)); G.move = damp(G.move, G.move + ix * 0.06, 2, dt);
+        G.yaw = damp(G.yaw, ix * 1.15, Math.abs(ix) > 0.2 ? 3.4 : 8, dt); G.whip = Math.max(G.whip, Math.abs(G.yaw)); G.move = clamp(G.move + ix * TUNE.air * dt, -1.15, 1.15); G.a = clamp(G.a + ix * TUNE.air * dt, -1.15, 1.15);
       }
     }
-    G.x += Math.sin(G.move) * G.v * dt; G.d += Math.cos(G.move) * G.v * dt; const c = centre(G.d), over = Math.abs(G.x - c) - HALF;
-    if (over > 3 && G.grounded) G.x -= Math.sign(G.x - c) * Math.min(5, (over - 3) * 0.9) * dt;   // the sandy verge slides you back
+    G.x += Math.sin(G.move) * G.v * dt; G.d += Math.cos(G.move) * G.v * dt; const c = centre(G.d);
     const edge = wallAt(G.d); if (Math.abs(G.x - c) > edge) { // the rock ledge or the fence
-      const s = Math.sign(G.x - c), hit = (Math.sin(G.move) - bend(G.d) * Math.cos(G.move)) * s * G.v; G.x = c + s * (edge - 0.05); G.a = G.move = Math.atan(bend(G.d)) - s * 0.3;
+      const s = Math.sign(G.x - c), hit = (Math.sin(G.move) - bend(G.d) * Math.cos(G.move)) * s * G.v; G.x = c + s * (edge - 0.05); { const along = Math.atan(bend(G.d)); if ((G.move - along) * s > 0) G.move = along; if ((G.a - along) * s > 0) G.a = along; }
       if (hit > 11) crash(api, edge < WALL - 2 ? 'Into the fence' : 'Into the rocks'); else if (hit > 1.5) { G.v *= 0.78; G.shake = Math.max(G.shake, 0.4); fx.burst(G.x, G.y, -G.d, 16, 4, 0.6, A.now.dust, 4); S.tone(0, { hz: 170, to: 80, len: 0.14, vol: 0.35, type: 'square' }); }
     }
     const h = height(G.x, G.d);
@@ -307,7 +307,7 @@ const Game = (() => {
   };
   const run = Kit.run({
     letters, live,
-    id: 'moto', trek, stats, coast(G) { G.safe = 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Knockout in', play: 'Start engine', again: 'Race again', action: 'Turbo',
+    id: 'moto', carry: { lead: 6, keys: 'v gate round passes outs hole last place field heat', pack: G => live.pack(G), unpack(G, X) { G.go = 0; if (X && Array.isArray(X.rv) && Array.isArray(X._rs)) live.unpack(G, X); } }, trek, stats, coast(G) { G.safe = 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Knockout in', play: 'Start engine', again: 'Race again', action: 'Turbo',
     blurb: 'Eight riders, one track. Whoever is last through each gate is out, so do not let it be you. Crashes and lost gates both cost a life.',
     keys: [['← →', 'Steer, or whip in the air'], ['Space', 'Hold for turbo, but watch the heat'], ['↑ ↓', 'Lean in the air to match the landing'], ['↓', 'Brake on the ground']], touch: 'Drag to steer. Hold Turbo to go faster, but watch the heat. Drag up or down in the air to match the landing.',
     intro: ['Hold Space for turbo', 'Hold Turbo to go faster'],

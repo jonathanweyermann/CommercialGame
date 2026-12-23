@@ -14,7 +14,8 @@ let db = DynamoDBDocumentClient.from(new DynamoDBClient({})), secret;
 
 // Points per second nobody reaches in normal play, with room to spare.
 const GAMES = { ski: 900, skate: 900, moto: 900, surf: 1200, climb: 900, drive: 900, kayak: 1500, wing: 1500 };
-const MAX_RUN = 3 * 3600;
+const MAX_RUN = 3 * 3600;           // no more playing time than this counts towards what is believable
+const TOKEN_LIFE = 30 * 86400;     // a run can be left and carried on, so its score may come days later
 
 const reply = (statusCode, body) => ({ statusCode, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) });
 const bad = (error, code = 400) => reply(code, { error });
@@ -62,15 +63,15 @@ async function saveScore(b) {
   if (parts.length !== 4 || !Object.hasOwn(GAMES, game)) return bad("This run could not be checked.");
   const want = sign(`${game}.${started}.${nonce}`, await getSecret());
   if (mac.length !== want.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(want))) return bad("This run could not be checked.");
-  const { player, key, score } = b, played = now() - Number(started);
+  const { player, key, score } = b, age = now() - Number(started), played = Math.min(age, MAX_RUN);
   if (!/^[a-z0-9]{10}$/.test(player) || !/^[a-z0-9]{28}$/.test(key)) return bad("Unknown player.");
-  if (!Number.isInteger(score) || score < 0 || played > MAX_RUN || score > 2000 + played * GAMES[game]) return bad("That score does not fit the length of the run.");
+  if (!Number.isInteger(score) || score < 0 || age > TOKEN_LIFE || score > 2000 + played * GAMES[game]) return bad("That score does not fit the length of the run.");
   const name = cleanName(b.name);
   if (name === null) return bad("Please pick a different name.");
   if (!name) return bad("Add a name first.");
   const note = String(b.note || "").replace(/[^\p{L}\p{N} ,.'-]/gu, "").slice(0, 40), owner = crypto.createHash("sha256").update(key).digest("hex");
 
-  try { await db.send(new PutCommand({ TableName, Item: { pk: "RUN#" + nonce, sk: "used", expires: now() + MAX_RUN * 2 }, ConditionExpression: "attribute_not_exists(pk)" })); }
+  try { await db.send(new PutCommand({ TableName, Item: { pk: "RUN#" + nonce, sk: "used", expires: now() + TOKEN_LIFE + 86400 }, ConditionExpression: "attribute_not_exists(pk)" })); }
   catch (e) { if (e.name === "ConditionalCheckFailedException") return bad("This run is already on the board.", 409); throw e; }
 
   const Key = { pk: "PLAYER#" + player, sk: game }, names = { "#n": "name", "#o": "owner" };

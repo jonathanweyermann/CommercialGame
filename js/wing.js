@@ -2,7 +2,7 @@
 const Game = (() => {
   const { T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, merge, at, box, cyl, noise } = Kit;
   const LEN = 120, PER = 50, FALL = 0.5;
-  const TUNE = { drag: 0.00385, pull: 18, turn: 0.8, near: 12, fill: 0.23, drain: [0.062, 0.1, 0.148], down: 1.5, skim: 10, scale: 0.5 };
+  const TUNE = { drag: 0.00385, pull: 18, turn: 1.15, near: 12, fill: 0.23, drain: [0.062, 0.1, 0.148], down: 1.5, skim: 10, scale: 0.5 };
   const scene = new T.Scene(), fx = Kit.particles(scene, 900);
 
   // ---------- the mountain ----------
@@ -77,8 +77,8 @@ const Game = (() => {
 
   // ---------- the pilot ----------
   const root = new T.Group(), tilt = new T.Group(); scene.add(root); root.add(tilt); const LIME = '#7ed321';
-  const R = Forge.rider(tilt, { top: LIME, legs: LIME, skin: '#d99a6c', hat: '#ff5a7a', trim: '#ffd61f', shoe: INK, hand: INK, head: 'moto', sleeves: true });
-  const wingGeo = new T.BufferGeometry(), wingPos = new Float32Array(3 * 3 * 8); wingGeo.setAttribute('position', new T.BufferAttribute(wingPos, 3)); { const col = [], c = new T.Color(); for (let i = 0; i < 8; i++) { c.set(['#5fb312', '#ffd61f', '#8be32a', '#5fb312', '#5fb312', '#ffd61f', '#8be32a', '#5fb312'][i]); for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b); } wingGeo.setAttribute('color', new T.Float32BufferAttribute(col, 3)); }
+  const R = Forge.rider(tilt, { top: LIME, legs: '#7ed320', skin: '#d99a6c', hat: '#ff5a7a', trim: '#ffd61f', shoe: INK, hand: INK, head: 'moto', sleeves: true, own: ['top', 'legs', 'hat'] });
+  const wingGeo = new T.BufferGeometry(), wingPos = new Float32Array(3 * 3 * 8); wingGeo.setAttribute('position', new T.BufferAttribute(wingPos, 3)); wingGeo.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(72), 3)); Forge.wear(w => { const c = new T.Color(), at = wingGeo.attributes.color; for (let i = 0; i < 8; i++) { const stripe = i % 4 === 1; c.set(stripe ? (w.legs === '#e8e2f5' ? '#1d1438' : '#fff6e0') : w.top).multiplyScalar([0.72, 1, 1.1, 0.72][i % 4]); for (let k = 0; k < 3; k++) at.setXYZ(i * 3 + k, c.r, c.g, c.b); } at.needsUpdate = true; });
   const wing = new T.Mesh(wingGeo, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); wing.castShadow = true; wing.frustumCulled = false; tilt.add(wing); { const m = new T.Mesh(box(0.36, 0.2, 0.5), new T.MeshLambertMaterial({ color: '#ff5a7a' })); m.position.set(0, 0.24, -0.24); m.castShadow = true; tilt.add(m); }
   const chute = new T.Group(); { const g = new T.SphereGeometry(3.4, 20, 8, 0, TAU, 0, 1.15), p = g.attributes.position, col = [], c = new T.Color(); for (let i = 0; i < p.count; i++) { c.set(Math.floor((Math.atan2(p.getZ(i), p.getX(i)) / TAU + 0.5) * 10) % 2 ? '#ffd61f' : '#ff5a7a'); col.push(c.r, c.g, c.b); } g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })); m.position.y = 4.2; m.scale.y = 0.75; m.castShadow = true; chute.add(m); const line = new T.MeshBasicMaterial({ color: INK }); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, l = new T.Mesh(cyl(0.012, 0.012, 1, 4), line); Kit.bone(l, V(0, 0.3, 0), V(Math.cos(a) * 3.05, 5.2, Math.sin(a) * 3.05)); chute.add(l); } } chute.visible = false; scene.add(chute);
   const P = { bank: 0, tuck: 0, flare: 0 };
@@ -105,7 +105,7 @@ const Game = (() => {
     if (!live) { G.down -= dt; G.v = damp(G.v, 9, 2, dt); G.d += G.v * dt; G.x = damp(G.x, centre(G.d), 0.8, dt); G.y = damp(G.y, height(G.x, G.d) + 0.8 + 3 * Math.abs(Math.sin(G.down * 4)) * G.down, 14, dt); if (G.down <= 0) { let x = centre(G.d); G.down = 0; for (const q of [0, 8, -8, 14, -14]) if (clear(centre(G.d + 40) + q, G.d + 40)) { x = centre(G.d) + q; break; } Object.assign(G, { x, y: height(x, G.d) + 19, v: 36, g: -0.4, a: Math.atan(bend(G.d)), safe: 1.8 }); fx.burst(G.x, G.y, -G.d, 16, 4, 0.7, W, 0); } }
     else {
       G.steer = damp(G.steer, ix, 8, dt); G.dive = damp(G.dive, Math.max(0, iy), 7, dt); G.flare = damp(G.flare, Math.max(0, -iy), 7, dt); const lift = clamp((G.v - 25) / 15, 0, 1), goal = iy > 0 ? -0.47 - 0.45 * iy : -0.47 + lerp(-0.2, 0.62, lift) * -iy; G.g = damp(G.g, goal, 2.8, dt);
-      G.v = clamp(G.v + (-TUNE.pull * Math.sin(G.g) - TUNE.drag * G.v * G.v) * dt, 16, 82); G.a = damp(G.a, G.steer * TUNE.turn + Math.atan(bend(G.d + 20)) * 0.55, 2.6, dt); G.bank = damp(G.bank, G.steer * 0.85 + (G.a - Math.atan(bend(G.d))) * 0.25, 7, dt);
+      G.v = clamp(G.v + (-TUNE.pull * Math.sin(G.g) - TUNE.drag * G.v * G.v) * dt, 16, 82); G.a = clamp(G.a + G.steer * TUNE.turn * dt, -1.1, 1.1); G.bank = damp(G.bank, G.steer * 0.95, 7, dt);
       if (I.take() && !G.rolling) { G.rolling = Math.abs(ix) > 0.2 ? Math.sign(ix) : G.steer >= 0 ? 1 : -1; G.roll = 0; S.hiss({ len: 0.4, vol: 0.2, f: 2200, type: 'bandpass' }); }
       if (G.rolling) { G.roll += dt / 0.6; G.x += G.rolling * 13 * Math.sin(Math.min(1, G.roll) * Math.PI) * dt; if (G.roll >= 1) { if (G.up < 12) { G.rush = Math.min(1, G.rush + 0.05); pts(api, 160, 'Low roll'); } G.rolling = 0; G.roll = 0; } }
       const f = Math.cos(G.g) * G.v; G.x += Math.sin(G.a) * f * dt; G.d += Math.cos(G.a) * f * dt; G.y += Math.sin(G.g) * G.v * dt; const c = centre(G.d); if (Math.abs(G.x - c) > 150) G.x = c + Math.sign(G.x - c) * 150;
@@ -163,7 +163,7 @@ const Game = (() => {
   const live = { pack: () => ({}), unpack() { /* everything comes from the seed and the plain numbers */ }, after(G, was, dt) { if (G.down <= 0) trail(G, clamp(1 - G.up / 14, 0, 1), dt); if (G.down > 0 && !(was.down > 0)) fx.burst(G.x, G.y, -G.d, 46, 8, 0.9, dust(G), 6); const i = Math.floor(G.d / LEN); if (i >= 0) for (const o of cell(i).hoops) if (!o.done && G.d >= o.d) o.done = Math.hypot(G.x - o.x, G.y - o.y) < o.r + 0.8 ? 1 : 2; } };
   const run = Kit.run({
     letters, live,
-    id: 'wing', trek, stats, stage(G) { G.rush = 1; }, coast(G) { G.rush = G.won > 6.4 ? 0 : 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Rush', play: 'Jump', again: 'Jump again', action: 'Roll',
+    id: 'wing', carry: { lead: 4, keys: 'rush hoops skims lowest bestLow low streak' }, trek, stats, stage(G) { G.rush = 1; }, coast(G) { G.rush = G.won > 6.4 ? 0 : 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Rush', play: 'Jump', again: 'Jump again', action: 'Roll',
     blurb: 'Fly as low as you dare. Skimming the mountain keeps the rush up, and when it runs out, the parachute opens. Every crash costs a life.',
     keys: [['← →', 'Bank left and right'], ['↑', 'Dive and gain speed'], ['↓', 'Pull up, while you have the speed'], ['Space', 'Barrel roll']], touch: 'Drag sideways to bank, up to dive and down to pull up. Tap Roll for a barrel roll.',
     intro: ['Stay close to the ground and fly through the hoops', 'Stay close to the ground and fly through the hoops'],

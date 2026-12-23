@@ -101,7 +101,7 @@ const Game = (() => {
 
   // ---------- the climber ----------
   const root = new T.Group(); scene.add(root);
-  const R = Forge.rider(root, { top: '#ff5a7a', legs: '#2c3f8f', skin: '#d99a6c', hat: '#ffd61f', shoe: '#1d1438', hand: '#ffffff', head: 'cap', sleeves: true });
+  const R = Forge.rider(root, { top: '#ff5a7a', legs: '#2c3f8f', skin: '#d99a6c', hat: '#ffd61f', shoe: '#1d1438', head: 'cap', sleeves: false, own: ['top', 'legs', 'skin', 'hat', 'shoe'] });
   { const m = new T.Mesh(merge([[box(0.34, 0.42, 0.2), '#ffd61f', at(0, 0, 0)], [cyl(0.075, 0.075, 0.4, 8), '#00a79d', at(0, 0.25, 0, 0, 0, Math.PI / 2)]]), solid); m.castShadow = true; R.pack = m; root.add(m); }
   const lampLight = new T.PointLight('#ffe9b0', 0, 15, 1.1); scene.add(lampLight);
   const P = { air: 0, sw: 0, sx: 0, z: 1 }, H = [V(), V()], F = [V(), V()];
@@ -207,7 +207,7 @@ const Game = (() => {
   };
   const run = Kit.run({
     letters, live,
-    id: 'climb', trek, stats, stage(G) { G.storm -= 14; }, scene, fx, sound: S, reset, step, draw, meter: 'Storm', play: 'Start climbing', again: 'Climb again', action: 'Leap',
+    id: 'climb', carry: { lead: 2.4, keys: 'storm leaps longest bestChain' }, trek, stats, stage(G) { G.storm -= 14; }, scene, fx, sound: S, reset, step, draw, meter: 'Storm', play: 'Start climbing', again: 'Climb again', action: 'Leap',
     blurb: 'A storm is climbing the wall behind you. Move from hold to hold, and leap when the next one is too far. Every fall costs a life.',
     keys: [['← ↑ →', 'Reach for the next hold'], ['Space', 'Leap, in the direction you hold'], ['Hold it', 'Fly past holds to go further'], ['Colours', 'Blue holds slip, orange ones break']], touch: 'Drag towards the next hold to reach it. Tap Leap to jump, or hold it to fly further. Blue holds slip and orange ones break.',
     intro: ['Hold ↑ to climb. Space leaps over gaps', 'Drag up to climb. Leap over the gaps'],

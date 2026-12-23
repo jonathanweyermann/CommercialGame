@@ -26,6 +26,18 @@ const Arcade = (() => {
   let me = store.get('player', null);
   if (!me || !me.id || !me.key) { me = { id: random(10), key: random(28), name: '' }; store.set('player', me); }
   const clean = s => String(s || '').normalize('NFC').replace(/[^\p{L}\p{N} _.'!-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+  // How a player looks, in the town and in every game: five digits, one for each of these.
+  const LOOK = {
+    top: ['#ffd61f', '#1546d8', '#ff5a7a', '#00a79d', '#ff8a1f', '#8a5cff'], legs: ['#2c3f8f', '#1d1438', '#6b5b4b', '#e8e2f5', '#2f7d5a'], style: ['Cap', 'Hair', 'Beanie', 'Crown'],   // the crown is for finding every star
+    hat: ['#ff5a7a', '#3a2417', '#ffcf5a', '#1d1438', '#c4522a', '#5ec8f2'], skin: ['#f2c39c', '#d99a6c', '#a86a43', '#6d4128']
+  }, LOCKS = ['#3a2417', '#1d1420', '#8a4a26', '#d9a85a'], KEYS = Object.keys(LOOK);
+  const looks = {
+    LOOK, KEYS,
+    parse(s) { const o = {}; KEYS.forEach((k, i) => { const n = parseInt(String(s)[i], 10); o[k] = (Number.isFinite(n) ? n : 0) % LOOK[k].length; }); return o; },
+    random: () => KEYS.map(k => Math.floor(Math.random() * (k === 'style' ? 3 : LOOK[k].length))).join(''),
+    mine() { let l = store.get('look', ''); if (!/^\d{5}$/.test(l)) store.set('look', l = looks.random()); return l; },
+    colors(o) { return { top: LOOK.top[o.top], legs: LOOK.legs[o.legs], skin: LOOK.skin[o.skin], hat: o.style === 3 ? '#ffc81f' : LOOK.hat[o.hat], shoe: LOOK.top[(o.top + 2) % 6], hair: LOCKS[(o.hat + o.skin) % 4], style: LOOK.style[o.style] }; }
+  };
   function setName(s) { const n = clean(s); if (!n) return false; me.name = n; store.set('player', me); return true; }
 
   // ---------- scoreboard ----------
@@ -51,7 +63,19 @@ const Arcade = (() => {
     catch { if (game === 'overall') { const mine = local(); return { shared: false, scores: mine.length ? [{ id: me.id, name: me.name || 'You', score: mine.reduce((n, s) => n + s.score, 0), games: mine.map(s => s.game), at: Math.max(...mine.map(s => s.at)) }] : [] }; } return { shared: false, scores: local().filter(s => game === 'all' || s.game === game).sort((a, b) => b.score - a.score) }; }
   }
   let run = null;
-  function startRun(game) { Shell.chase(game); run = { game, token: api('runs', { game }).then(r => r.token).catch(() => null) }; }
+  // had: the saved run being carried on, which keeps its first token so the whole score counts
+  function startRun(game, had) { Shell.chase(game); const r = run = { game, at: had ? had.at : Date.now(), key: null, token: had ? Promise.resolve(had.token || null) : api('runs', { game }).then(q => q.token).catch(() => null) }; r.token.then(k => { r.key = k; }); }
+
+  // ---------- a run left halfway ----------
+  // One for each game, kept on this device until it ends or a new one starts. The scoreboard takes its score for up to 30 days.
+  const KEEP = 29 * 864e5, num = v => Number.isFinite(v);
+  const runs = {
+    get(game) { const r = store.get('run.' + game, null); return r && r.v === 1 && num(r.d) && num(r.seed) && num(r.at) && num(r.len) && r.g && num(r.g.score) && num(r.g.lives) && r.g.lives > 0 && Date.now() - r.at < KEEP ? r : null; },
+    set(game, r) { store.set('run.' + game, { v: 1, at: run && run.at || Date.now(), token: run && run.game === game ? run.key : null, ...r }); },
+    drop(game) { store.set('run.' + game, null); },
+    // Such as "Stage 4, Thunder Canyon. 12,300 points, 3 lives left"
+    line(r) { return `Stage ${r.stage + 1}, ${r.name}. ${Math.round(r.g.score).toLocaleString()} points, ${r.g.lives} ${r.g.lives === 1 ? 'life' : 'lives'} left`; }
+  };
   async function submit(game, score, note) {
     keepLocal(game, score);
     const token = run && run.game === game ? await run.token : null;
@@ -86,7 +110,7 @@ const Arcade = (() => {
       if (full) r.append(el('td', 'w', ago(s.at)));
     });
   }
-  return { GAMES, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, fill, el };
+  return { looks, random, GAMES, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
 })();
 
 /* Title, pause and end-of-run screens plus the in-run display. The game supplies the words. */
@@ -111,6 +135,7 @@ const Shell = (() => {
   <a class="back" href="${home}">${back}</a>
   <h1>${g.name}</h1>
   <p>${c.blurb}</p>
+  <div id="carry" hidden><button class="go" type="button">Keep going</button><p></p></div>
   <button id="play" class="go">${c.play}</button>
   <p id="bestline" hidden></p>
   <dl class="keys">${c.keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
@@ -121,6 +146,7 @@ const Shell = (() => {
   <h2>Paused</h2>
   <button id="resume" class="go">Keep going</button>
   <p class="links"><button id="quit" class="plain">Start over</button><a class="plain" href="${home}">${back}</a></p>
+  <p id="kept">Your run is saved if you leave. Come back to ${g.name} to carry on.</p>
 </section>
 <section id="over" class="screen panel wide" hidden>
   <div>
@@ -193,7 +219,13 @@ ${c.action ? `<button id="act" aria-label="${c.action}">${c.action}</button>` : 
     let who; while (ahead.length && score > ahead[0].score) who = ahead.shift(); passed = performance.now();
     say(ahead.length ? `Passed ${who.name}. Next: ${ahead[0].name}, ${ahead[0].score.toLocaleString()}` : `Passed ${who.name}. You are in first place`, 'hint rank');
   }
-  return { $, build, over, chase, tick };
+  // Offers the run that was left halfway; go(run) carries it on
+  let waiting = null;
+  function carry(k, go) {
+    const r = Arcade.runs.get(cfg.id); waiting = r && Math.round(r.len) === Math.round(k.len) && r.d < k.len ? () => go(r) : null; if (!waiting) return;
+    $('title').classList.add('again'); $('carry').hidden = false; $('carry').lastChild.textContent = Arcade.runs.line(r); $('carry').firstChild.onclick = () => waiting(); $('play').className = 'plain'; $('play').textContent = 'Start a new run';
+  }
+  return { $, build, over, chase, tick, carry, get waiting() { return waiting; } };
 })();
 
 /* A plain message instead of an empty page when the 3D library or the graphics card is not available. */

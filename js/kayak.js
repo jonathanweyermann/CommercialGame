@@ -2,7 +2,7 @@
 const Game = (() => {
   const { T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, merge, at, box, cyl, canvas, noise, NOISE } = Kit;
   const LEN = 60, SLOPE = 0.045;
-  const TUNE = { flow: [10.6, 13.2, 16], paddle: 4.5, gravity: 17, hop: 5.7, down: 1.3, leak: [0.009, 0.017, 0.027], scale: 2 };
+  const TUNE = { flow: [10.6, 13.2, 16], paddle: 4.5, gravity: 17, hop: 5.7, turn: 2.1, down: 1.3, leak: [0.009, 0.017, 0.027], scale: 2 };
   const scene = new T.Scene(), fx = Kit.particles(scene, 1300);
 
   // ---------- the river ----------
@@ -116,7 +116,7 @@ const Game = (() => {
   const root = new T.Group(), tilt = new T.Group(); scene.add(root); root.add(tilt);
   { const hull = new T.SphereGeometry(1, 18, 12), p = hull.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i); p.setXYZ(i, p.getX(i) * 0.4 * (1 - 0.25 * z * z), (y > 0 ? y * 0.2 : y * 0.26) + z * z * z * z * 0.24, z * 1.62); } const deck = new T.SphereGeometry(1, 14, 8, 0, TAU, 0, 1.2); deck.scale(0.27, 0.1, 0.56);
     const m = new T.Mesh(merge([[hull, '#ffd61f', at(0, 0.18, 0)], [deck, INK, at(0, 0.33, 0.16)], [box(0.5, 0.03, 0.14), '#ff5a7a', at(0, 0.39, -0.82, 0.12, 0, 0)], [box(0.42, 0.03, 0.12), '#ff5a7a', at(0, 0.42, -1.06, 0.2, 0, 0)]]), solid); m.castShadow = true; tilt.add(m); }
-  const R = Forge.rider(tilt, { top: '#e5301c', legs: '#1d1438', skin: '#a86a43', hat: '#1fb0ff', shoe: '#1d1438', hand: '#1d1438', head: 'cap', sleeves: true }); { const v = new T.Mesh(merge([[box(0.5, 0.42, 0.36), '#1fb0ff', null], [box(0.52, 0.07, 0.38), W, at(0, -0.06, 0)]]), solid); v.castShadow = true; R.vest = v; tilt.add(v); }
+  const R = Forge.rider(tilt, { top: '#e5301c', legs: '#2c2152', skin: '#a86a43', hat: '#1fb0ff', shoe: '#1d1438', hand: '#120c26', head: 'cap', sleeves: true, own: ['top', 'legs', 'skin', 'hat'] }); { const v = new T.Mesh(merge([[box(0.5, 0.42, 0.36), '#1fb0ff', null], [box(0.52, 0.07, 0.38), W, at(0, -0.06, 0)]]), solid); v.castShadow = true; R.vest = v; tilt.add(v); }
   const paddle = new T.Mesh(merge([[cyl(0.022, 0.022, 2, 6).rotateZ(Math.PI / 2), INK, null], ...[-1, 1].map(s => [box(0.42, 0.2, 0.03), '#ffd61f', at(s * 1.12, 0, 0, s * 0.35, 0, 0)])]), solid); paddle.castShadow = true; tilt.add(paddle);
   const P = { ph: 0, lift: 0, lean: 0 };
   function pose(G, dt, clock) {
@@ -149,17 +149,17 @@ const Game = (() => {
   function step(dt, api) {
     const { G, I } = api, ix = I.x, iy = I.y, pd = G.d; I.taps.length = 0; G.time += dt; G.safe = Math.max(0, G.safe - dt); const live = G.down <= 0, s = slotAt(G.d), t = G.d - s.i * LEN; G.steer = damp(G.steer, live ? ix : 0, 9, dt); G.push = damp(G.push, live && G.grounded ? Math.max(0, iy) : 0, 6, dt);
     soak(G, trek.ramp(G.d, ...TUNE.leak) * dt);
-    if (!live) { G.down -= dt; if (G.down <= 0) { G.down = 0; G.safe = 1.5; G.a = 0; } }
+    if (!live) { G.down -= dt; if (G.down <= 0) { G.down = 0; G.safe = 1.5; } }
     if (G.grounded) {
       const flow = trek.ramp(G.d, ...TUNE.flow) + (s.kind === 'rapid' ? 2.5 : 0) + (s.h ? 2.5 * smooth(s.a - 14, s.a, t) * (t < s.a + 1 ? 1 : 0) : 0); G.v = damp(G.v, flow + (live ? (iy > 0 ? TUNE.paddle * iy : iy * 5) : -4), 1.5, dt);
-      const turn = clamp(G.steer * 0.95 + Math.atan(bend(G.d + 3)) * 0.75, -1.15, 1.15); G.a = damp(G.a, turn, 5.5, dt); G.move = damp(G.move, G.a, 4.2, dt);
+      G.a = live ? clamp(G.a + G.steer * TUNE.turn * dt, -1.25, 1.25) : damp(G.a, Math.atan(bend(G.d)), 3, dt); G.move = damp(G.move, G.a, 4.2, dt);
       if (live && I.take()) { const e = lip(G.d), near = e && e.d - G.d < 4.2 && e.d - G.d > -0.6; G.grounded = false; G.airT = 0; G.fell = G.y; G.vy = near ? 4.4 : TUNE.hop; G.boof = !!near; if (near) { G.v += 2; G.pitch = 0.18; } G.y += G.vy * dt; splash(G.x, G.y, -G.d, 10, 3); S.tone(0, { hz: near ? 300 : 230, to: near ? 760 : 460, len: 0.18, vol: 0.18, type: 'sine' }); S.hiss({ len: 0.12, vol: 0.2, f: 1500 }); }
     } else {
-      G.move = damp(G.move, G.steer * 0.3 + Math.atan(bend(G.d)) * 0.6, 1.6, dt); const big = G.fell - level(G.d + 1.5) > 2.6 || G.boof; G.spin = damp(G.spin, big && Math.abs(ix) > 0.3 ? ix * 8.6 : 0, Math.abs(ix) > 0.3 ? 7 : 5, dt); G.yaw += G.spin * dt; if (Math.abs(ix) <= 0.3) { const n = Math.round(G.yaw / TAU) * TAU; G.yaw = damp(G.yaw, n, 3.2, dt); }
+      G.move = clamp(G.move + G.steer * 0.4 * dt, -1.25, 1.25); const big = G.fell - level(G.d + 1.5) > 2.6 || G.boof; G.spin = damp(G.spin, big && Math.abs(ix) > 0.3 ? ix * 8.6 : 0, Math.abs(ix) > 0.3 ? 7 : 5, dt); G.yaw += G.spin * dt; if (Math.abs(ix) <= 0.3) { const n = Math.round(G.yaw / TAU) * TAU; G.yaw = damp(G.yaw, n, 3.2, dt); }
       const nose = G.boof ? -0.12 : clamp(Math.atan2(G.vy, Math.max(5, G.v)) * 1.25, -1.35, 0.5); G.pitch = damp(G.pitch, nose - iy * 0.55, G.boof ? 3 : 4.2, dt);
     }
     G.x += Math.sin(G.move) * G.v * dt; G.d += Math.cos(G.move) * G.v * dt; const c = centre(G.d), w = half(G.d) - 0.55;
-    if (Math.abs(G.x - c) > w) { const k = Math.sign(G.x - c), hit = Math.max(0, Math.sin(G.move - Math.atan(bend(G.d))) * k) * G.v; G.x = c + k * w; G.move = Math.atan(bend(G.d)) - k * 0.25; G.a = G.move; if (hit > 3.5 && live && G.grounded) { soak(G, 0.03); G.v *= 0.82; api.say('Scraped the bank', 'bad'); G.shake = Math.max(G.shake, 0.4); splash(G.x, G.y, -G.d, 10, 3); S.hiss({ len: 0.15, vol: 0.25, f: 500, type: 'lowpass' }); } }
+    if (Math.abs(G.x - c) > w) { const k = Math.sign(G.x - c), hit = Math.max(0, Math.sin(G.move - Math.atan(bend(G.d))) * k) * G.v; G.x = c + k * w; { const along = Math.atan(bend(G.d)); if ((G.move - along) * k > 0) G.move = along; if ((G.a - along) * k > 0) G.a = along; } if (hit > 3.5 && live && G.grounded) { soak(G, 0.03); G.v *= 0.82; api.say('Scraped the bank', 'bad'); G.shake = Math.max(G.shake, 0.4); splash(G.x, G.y, -G.d, 10, 3); S.hiss({ len: 0.15, vol: 0.25, f: 500, type: 'lowpass' }); } }
     const h = water(G.x, G.d, G.time);
     if (G.grounded) { const vg = clamp((h - G.y) / dt, -30, 8); if (vg < -7) { G.grounded = false; G.airT = 0; G.fell = G.y; G.boof = false; G.vy = 0.6; } else { G.y = h; G.vy = vg; const p = Math.atan((water(G.x, G.d + 0.9, G.time) - water(G.x, G.d - 0.9, G.time)) / 1.8); G.pitch = damp(G.pitch, clamp(p, -0.7, 0.5), 9, dt); } }
     else { G.airT += dt; G.vy -= TUNE.gravity * dt; G.y += G.vy * dt; if (G.y <= h && G.airT > 0.05) { G.y = h; land(api); G.vy = 0; } }
@@ -208,7 +208,7 @@ const Game = (() => {
   const live = { pack: () => ({}), unpack() { /* the river comes from the seed, the boat from the plain numbers */ }, after(G, was, dt) { spray(G, dt); if (G.down > 0 && !(was.down > 0)) splash(G.x, G.y, -G.d, 40, 6); if (G.grounded && !was.grounded) splash(G.x, G.y, -G.d, 30, 5); for (const o of slotAt(G.d).gates) if (!o.done && G.d >= o.d) o.done = Math.abs(G.x - o.x) < o.w ? 1 : 2; } };
   const run = Kit.run({
     letters, live,
-    id: 'kayak', trek, stats, stage(G) { G.swamp = Math.max(0, G.swamp - 0.5); }, coast(G) { G.swamp = damp(G.swamp, 0, 2, 0.02); G.down = 0; G.safe = 0.01; }, scene, fx, sound: S, reset, step, draw, meter: 'Afloat', play: 'Push off', again: 'Paddle again', action: 'Boof',
+    id: 'kayak', carry: { lead: 5, keys: 'swamp gates missed biggest hops chain' }, trek, stats, stage(G) { G.swamp = Math.max(0, G.swamp - 0.5); }, coast(G) { G.swamp = damp(G.swamp, 0, 2, 0.02); G.down = 0; G.safe = 0.01; }, scene, fx, sound: S, reset, step, draw, meter: 'Afloat', play: 'Push off', again: 'Paddle again', action: 'Boof',
     blurb: 'Your boat leaks, and the river keeps dropping. Gates and clean landings empty it; rocks fill it up, and every capsize costs a life.',
     keys: [['← →', 'Steer, or spin over a big fall'], ['Space', 'Hop. At the edge of a fall, boof'], ['↑ ↓', 'Paddle hard, or hold back'], ['↓', 'In the air, lift the nose']], touch: 'Drag to steer. Tap Boof to hop, best right at the edge of a fall. Drag sideways in the air to spin.',
     intro: ['Paddle between the green poles', 'Paddle between the green poles'],

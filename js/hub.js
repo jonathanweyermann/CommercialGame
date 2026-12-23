@@ -6,6 +6,7 @@
   function bestLine(id, best) {
     const e = el('span', 'best'), m = Arcade.medal(id, best);
     if (store.get('beat.' + id, false)) e.append(el('span', 'medal beaten', 'Beaten')); if (m.won) e.append(el('span', 'medal ' + m.won.toLowerCase(), m.won));
+    const kept = Arcade.runs.get(id); if (kept) e.append(el('span', 'medal kept', `Keep going, stage ${kept.stage + 1}`));
     e.append(el('span', '', best ? `Your best: ${best.toLocaleString()}` : `${m.next} at ${m.at.toLocaleString()}`)); return e;
   }
   for (const id in GAMES) {
