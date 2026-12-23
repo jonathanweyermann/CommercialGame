@@ -1,10 +1,14 @@
 /* Shared by every page: the list of games, who is playing, the scoreboard, and the screens around a run. */
 const Arcade = (() => {
   const GAMES = {
-    ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [10000, 28000, 60000] },
-    skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [10000, 25000, 55000] },
-    moto: { name: 'Holeshot', sport: 'Motocross', page: 'moto.html', color: '#ff8a1f', ink: '#1d1438', medals: [7000, 18000, 35000] },
-    surf: { name: 'Closeout', sport: 'Surfing', page: 'surf.html', color: '#00a79d', ink: '#1d1438', medals: [6000, 16000, 38000] }
+    ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [40000, 150000, 350000] },
+    skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [40000, 130000, 280000] },
+    moto: { name: 'Holeshot', sport: 'Motocross', page: 'moto.html', color: '#ff8a1f', ink: '#1d1438', medals: [60000, 180000, 350000] },
+    surf: { name: 'Closeout', sport: 'Surfing', page: 'surf.html', color: '#00a79d', ink: '#1d1438', medals: [25000, 80000, 160000] },
+    climb: { name: 'Topout', sport: 'Climbing', page: 'climb.html', color: '#8a5cff', ink: '#ffffff', medals: [30000, 110000, 220000] },
+    drive: { name: 'Sideways', sport: 'Driving', page: 'drive.html', color: '#ff4fa3', ink: '#1d1438', medals: [60000, 200000, 420000] },
+    kayak: { name: 'Big Drop', sport: 'Kayaking', page: 'kayak.html', color: '#1fb0ff', ink: '#1d1438', medals: [60000, 200000, 400000] },
+    wing: { name: 'Ground Rush', sport: 'Wingsuit', page: 'wing.html', color: '#7ed321', ink: '#1d1438', medals: [60000, 200000, 450000] }
   };
   const NAME_MAX = 16, MEDALS = ['Bronze', 'Silver', 'Gold'];
   // What a score earned in a game, and what comes next: {won: 'Silver' or '', next: 'Gold', at: 45000}
@@ -155,10 +159,10 @@ ${c.action ? `<button id="act" aria-label="${c.action}">${c.action}</button>` : 
   const best = () => store.get('best.' + cfg.id, 0);
   function showBest() { $('bestline').hidden = !best(); $('bestline').textContent = `Your best: ${best().toLocaleString()}`; }
 
-  function over({ score, title, stats, note = '' }) {
+  function over({ score, title, stats, note = '', win = false }) {
     score = Math.max(0, Math.round(score));
     const record = score > best(); if (record) store.set('best.' + cfg.id, score);
-    $('overhead').textContent = record ? 'Best run yet' : title;
+    $('overhead').textContent = record && !win ? 'Best run yet' : title; $('over').classList.toggle('won', win);
     $('fscore').textContent = score.toLocaleString();
     $('fbest').textContent = record ? '' : `Best ${best().toLocaleString()}`;
     const m = Arcade.medal(cfg.id, score); $('fmedal').textContent = '';

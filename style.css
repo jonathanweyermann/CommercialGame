@@ -12,6 +12,10 @@
 body[data-game=skate] { --panel: #ff5a7a; --panel-ink: #1d1438; --red: #c2185b; background: #ffdcb8; }
 body[data-game=moto] { --panel: #ff8a1f; --panel-ink: #1d1438; --play: #ffffff; --play-hover: #fff1df; background: #ffd9a8; }
 body[data-game=surf] { --panel: #00a79d; --panel-ink: #1d1438; --red: #d6336c; background: #a9ece4; }
+body[data-game=climb] { --panel: #6f3df0; --red: #d6336c; background: #cfd8ff; }
+body[data-game=drive] { --panel: #ff4fa3; --panel-ink: #1d1438; --red: #b3123f; background: #ffd0c0; }
+body[data-game=kayak] { --panel: #1fb0ff; --panel-ink: #1d1438; background: #cdeef0; }
+body[data-game=wing] { --panel: #7ed321; --panel-ink: #1d1438; --play: #ffffff; --play-hover: #f1ffe0; background: #d2ebfa; }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; }
 body {
@@ -154,12 +158,12 @@ body:not([data-state=play]) #bpause { display: none; }
 @media (prefers-reduced-motion: reduce) { #pops div, #hints div { animation-name: none; } }
 
 /* Holeshot: engine heat */
-#heat { position: fixed; left: 16px; bottom: 16px; width: 190px; padding: 5px 14px 9px; background: var(--ink); color: #fff; transform: skewX(-8deg); pointer-events: none; }
+#heat { position: fixed; left: 16px; bottom: 62px; width: 190px; padding: 5px 14px 9px; background: var(--ink); color: #fff; transform: skewX(-8deg); pointer-events: none; }
 body:not([data-state=play]) #heat { display: none; }
 #heat i { --h: 0; display: block; height: 12px; background: linear-gradient(90deg, var(--sun) calc(var(--h) * 100%), #4a3d78 0); }
 #heat.hot i { background: linear-gradient(90deg, #ff5a3c calc(var(--h) * 100%), #4a3d78 0); }
 #heat.out { background: #c2270f; }
-@media (pointer: coarse) and (min-height: 561px) { #heat { bottom: 74px; } }
+@media (pointer: coarse) and (min-height: 561px) { #heat { bottom: 92px; } }
 
 /* S, E, N, D: letters collected in this run */
 #send { position: fixed; right: 16px; top: 76px; display: flex; gap: 3px; transform: skewX(-8deg); pointer-events: none; }
@@ -170,7 +174,7 @@ body:not([data-state=play]):not([data-state=pause]) #send { display: none; }
 #fmedal { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; font-size: 19px; }
 #fmedal:empty { display: none; }
 .medal { padding: 1px 12px 3px; font: italic 800 20px/1.25 "Barlow Condensed", sans-serif; transform: skewX(-8deg); color: var(--ink); white-space: nowrap; }
-.medal.bronze { background: #e09a62; } .medal.silver { background: #cbd3e2; } .medal.gold { background: var(--sun); }
+.medal.bronze { background: #e09a62; } .medal.silver { background: #cbd3e2; } .medal.gold { background: var(--sun); } .medal.beaten { background: #8ee08a; }
 @media (max-width: 640px) { #send { flex-direction: column; top: 108px; right: 14px; } }
 @media (max-height: 560px) { #send { top: 66px; } .panel.wide .stats { font-size: 17px; } #fmedal { margin: 0 0 6px; } }
 @media (max-height: 460px) {
@@ -192,3 +196,37 @@ body:not([data-state=play]):not([data-state=pause]) #send { display: none; }
 #title #sharing { margin: 4px 0 0; font-size: 18px; opacity: 0.9; }
 #sharing .plain { margin-left: 6px; font-size: 18px; color: inherit; }
 @media (max-width: 560px) { #watchbar { flex-wrap: wrap; justify-content: center; } }
+
+/* The long way: progress line, lives and maps */
+#way { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(560px, calc(100vw - 300px)); pointer-events: none; color: #fff; text-shadow: 0 1px 3px rgba(29,20,56,.8); transition: opacity .3s; }
+#way p { margin: 0 0 4px; display: flex; justify-content: space-between; gap: 14px; font-size: 18px; font-weight: 700; white-space: nowrap; }
+#way .line { position: relative; height: 9px; background: #1d1438; border: 2px solid #1d1438; }
+#way .line i { position: absolute; top: 0; bottom: 0; border-right: 2px solid #1d1438; }
+#way .line u { position: absolute; top: -6px; width: 9px; height: 17px; margin-left: -4px; background: #fff; border: 3px solid #1d1438; }
+body:not([data-state=play]) #way { opacity: 0; }
+#lives { display: inline-flex; gap: 5px; margin-left: 4px; align-self: center; }
+#lives i { width: 16px; height: 15px; background: #ff3b5c; clip-path: path('M8 15 L1 7.5 C-1.5 4 1.5 0 4.6 0 C6.4 0 7.5 1 8 2.4 C8.5 1 9.6 0 11.4 0 C14.5 0 17.5 4 15 7.5 Z'); }
+#lives.last i { animation: beat .7s infinite alternate; }
+@keyframes beat { to { transform: scale(1.35); } }
+#pops .stage { font-size: 44px; color: #ffd61f; }
+#title .long { font-size: 18px; margin: 4px 0 10px; opacity: .92; }
+#title .mapopen { font-size: 21px; margin-top: 10px; }
+#map { z-index: 9; grid-template-columns: 1fr minmax(190px, 260px); width: min(1080px, calc(100vw - 24px)); }
+#map h2 { margin: 0 0 8px; }
+#mapview, #pausemap, #overmap { position: static; height: auto; touch-action: auto; }
+#mapview { display: block; width: 100%; aspect-ratio: 760 / 500; }
+#maplist { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: 72dvh; align-self: center; counter-reset: s; }
+#maplist li { counter-increment: s; display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 10px; padding: 4px 0; font-size: 18px; }
+#maplist b { border-left: 6px solid; padding-left: 8px; line-height: 1.1; }
+#maplist b::before { content: counter(s) '. '; }
+#maplist .locked { opacity: .6; }
+#maplist button { grid-column: 1 / -1; justify-self: start; margin: 0 0 0 14px; font-size: 17px; min-height: 30px; padding-block: 2px; }
+#map .links { grid-column: 1 / -1; margin: 0; }
+#pause.mapped { width: min(720px, calc(100vw - 24px)); max-height: calc(100dvh - 16px); overflow: auto; }
+#pausemap { display: block; width: 100%; aspect-ratio: 720 / 430; max-height: 62dvh; margin-bottom: 12px; }
+#overmap { display: block; width: 100%; aspect-ratio: 380 / 170; margin: 6px 0 8px; }
+#over.won { border-bottom-color: #ffd61f; } #over.won h2 { color: #0f8a4a; }
+#goon { margin-left: 14px; } #goon[hidden] { display: none; }
+@media (max-width: 760px) { #way { width: calc(100vw - 32px); bottom: 6px; } #way p { font-size: 15px; } #map { grid-template-columns: 1fr; max-height: calc(100dvh - 12px); } #mapview { aspect-ratio: 1; } #maplist { max-height: none; } #goon { margin-left: 0; } }
+@media (max-height: 560px) { #way p { font-size: 14px; } #pausemap { max-height: 46dvh; } #overmap { display: none; } }
+.watching #way { bottom: 60px; }

@@ -1,6 +1,25 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "fall-line", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "5180"], "port": 5180 }
+    {
+      "name": "fall-line",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5180"
+      ],
+      "port": 5180
+    },
+    {
+      "name": "town",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "server/town.js",
+        "--port",
+        "5200"
+      ],
+      "port": 5200
+    }
   ]
 }

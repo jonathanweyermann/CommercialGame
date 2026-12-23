@@ -3,8 +3,8 @@
 // It also serves the site, so this one command is enough to try everything on your own computer. --crowd adds walking extras for testing.
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js");
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
-const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays.json");
-const GAMES = ["ski", "skate", "moto", "surf"], ROOM = 50, EMOTES = 5, PHRASES = 12, EDGE = 60, MAX_FRAMES = 3000;
+const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json");
+const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg" };
@@ -55,7 +55,7 @@ setInterval(() => {
 }, 100);
 let listed = "";
 setInterval(() => { // the list of who is riding, sent to town when it changes
-  const list = [...runs.values()].filter(r => r.owner && r.ts > 0).slice(0, 40).map(info), s = JSON.stringify(list); if (s === listed) return; listed = s; const b = encode({ t: "runs", list }); for (const p of people.values()) if (p.c) p.c.sendRaw(b);
+  const now = { list: [...runs.values()].filter(r => r.owner && r.ts > 0).slice(0, 40).map(info), old: Object.keys(best) }, s = JSON.stringify(now); if (s === listed) return; listed = s; const b = encode({ t: "runs", ...now }); for (const p of people.values()) if (p.c) p.c.sendRaw(b);
 }, 1000);
 function endRun(p, done) {
   const r = p.riding; if (!r) return; p.riding = null; runs.delete(r.id); const score = Math.round(r.state.score || 0), v = viewers(r);
@@ -79,11 +79,12 @@ attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin
   c.onmessage = m => {
     if (--p.budget < 0) { if (p.budget < -200) c.close(1008); return; }
     switch (m.t) {
-      case "town": if (p.room) return; rename(m.name); p.look = /^[0-9a-z]{1,8}$/.test(m.look) ? m.look : "0"; move(p, m.at); enter(p); c.send({ t: "all", you: p.id, p: [...p.room].map(card), runs: listed ? JSON.parse(listed) : [] }); break;
+      case "town": if (p.room) return; rename(m.name); p.look = /^[0-9a-z]{1,8}$/.test(m.look) ? m.look : "0"; move(p, m.at); enter(p); c.send({ t: "all", you: p.id, p: [...p.room].map(card), ...(listed ? JSON.parse(listed) : { list: [], old: Object.keys(best) }) }); break;
+      case "me": if (p.room) { rename(m.name); if (/^[0-9a-z]{1,8}$/.test(m.look)) p.look = m.look; toRoom(p.room, { t: "me", id: p.id, name: p.name, look: p.look }); } break;
       case "at": if (p.room) { move(p, m.at); p.dirty = true; } break;
       case "say": if (p.room && Number.isInteger(m.i) && m.i >= 0 && m.i < PHRASES) toRoom(p.room, { t: "say", id: p.id, i: m.i }, p); break;
       case "start": endRun(p, false); if (!GAMES.includes(m.game) || !Number.isInteger(m.seed)) return; rename(m.name); p.riding = { id: "run-" + (++ids), owner: p, game: m.game, name: p.name, seed: m.seed, state: {}, ts: 0, rec: [] }; runs.set(p.riding.id, p.riding); break;
-      case "s": { const r = p.riding; if (!r || !m.s || typeof m.s !== "object" || !(m.ts > r.ts)) return; const s = tidy(m.s); if (r.rec) { if (r.rec.length < MAX_FRAMES) r.rec.push([m.ts, s]); else r.rec = null; } const first = !r.ts; apply(r, m.ts, s); if (first) for (const q of watchers) if (q.game === r.game && (!q.run || !q.run.owner)) show(q, r); break; }
+      case "s": { const r = p.riding; if (!r || !m.s || typeof m.s !== "object" || !(m.ts > r.ts)) return; const s = tidy(m.s); if (r.rec.length < MAX_FRAMES) r.rec.push([m.ts, s]); const first = !r.ts; apply(r, m.ts, s); if (first) for (const q of watchers) if (q.game === r.game && (!q.run || !q.run.owner)) show(q, r); break; }
       case "end": endRun(p, true); break;
       case "watch": if (!GAMES.includes(m.game)) return; clearTimeout(w.next); w.game = m.game; watchers.add(w); { const r = runs.get(m.run); if (r && r.game === m.game) show(w, r); else pick(w, m.after); } break;
     }
@@ -93,13 +94,19 @@ function move(p, at) { if (!Array.isArray(at)) return; p.x = num(at[0], -EDGE, E
 
 // ---------- extras for testing ----------
 const EXTRA = ["Ada", "Bo", "Cruz", "Dev", "Esme", "Finn", "Gus", "Hana", "Iris", "Jun", "Kai", "Lola", "Milo", "Nia", "Otto", "Pia"];
+// They walk from one of these spots to another along the paths of the town: [x, z, how far to spread out, neighbours]
+const SPOTS = [[0, -12, 1.5, [1, 3, 4]], [12, 0, 1.5, [0, 2, 5]], [0, 12, 1.5, [1, 3, 6]], [-12, 0, 1.5, [0, 2, 7]], [0, -23, 3, [0]], [23, 0, 3, [1]], [0, 23, 3, [2]], [-23, 0, 3, [3]],
+  [11, -14, 1, [0, 1, 9]], [18, -26, 1, [8, 10]], [30, -36, 1.2, [9, 11]], [20, -42, 1, [10, 12]], [2, -47, 1, [11, 13, 14]], [-1, -60, 1, [12, 15]], [12, -60, 0.8, [12, 16]], [-3, -72, 1.5, [13]], [28, -79, 1, [14]],
+  [22, 13.5, 0.8, [1, 18]], [30, 22, 0.8, [17, 19]], [34, 33, 1, [18, 20, 23]], [18, 42, 1.5, [19, 21]], [18, 54, 0.8, [20, 22]], [18, 86, 1, [21]], [54, 38, 0.8, [19]], [-12, 13, 1, [2, 3, 25]], [-15, 24, 0.8, [24, 26]], [-24, 32, 0.8, [25, 27]], [-34, 34, 1, [26]], [44, 0, 2, [29]], [66, 0, 3, [28]]];
+SPOTS[0][3].push(8); SPOTS[1][3].push(8, 17); SPOTS[2][3].push(24); SPOTS[3][3].push(24);
 for (let i = 0; i < CROWD; i++) {
-  const R = Math.random, p = { id: ++ids, c: null, name: EXTRA[i % 16] + (i > 15 ? " " + (1 + (i >> 4)) : ""), look: [6, 5, 3, 6, 4].map(n => Math.floor(R() * n)).join(""), x: (R() - 0.5) * 40, z: (R() - 0.5) * 40, r: 0, a: 0, tx: 0, tz: 0, w: R() * 5 }; enter(p);
+  const R = Math.random, pick = a => a[Math.floor(R() * a.length)]; let at = Math.floor(R() * (i % 3 ? 8 : SPOTS.length)); const near = k => { const [x, z, s] = SPOTS[k]; return [x + (R() - 0.5) * 2 * s, z + (R() - 0.5) * 2 * s]; }, [x, z] = near(at);
+  const p = { id: ++ids, c: null, name: EXTRA[i % 16] + (i > 15 ? " " + (1 + (i >> 4)) : ""), look: [6, 5, 3, 6, 4].map(n => Math.floor(R() * n)).join(""), x, z, r: R() * 6, a: 0, tx: x, tz: z, w: R() * 5 }; enter(p);
   setInterval(() => {
     p.w -= 0.1; const dx = p.tx - p.x, dz = p.tz - p.z, l = Math.hypot(dx, dz);
     if (p.w > 0) return; if (p.a) { p.a = 0; p.dirty = true; }
-    if (l < 0.5) { const near = R() < 0.5, s = [[0, -1], [1, 0], [0, 1], [-1, 0]][Math.floor(R() * 4)], q = near ? 12 + R() * 6 : 26; const a = R() * 6.3; p.tx = near && R() < 0.6 ? Math.cos(a) * q : s[0] * q + (R() - 0.5) * 9; p.tz = near ? Math.sin(a) * q : s[1] * q + (R() - 0.5) * 9; p.w = 1 + R() * 9; if (R() < 0.6) { p.a = 1 + Math.floor(R() * EMOTES); p.dirty = true; } if (R() < 0.35) toRoom(p.room, { t: "say", id: p.id, i: Math.floor(R() * PHRASES) }); return; }
-    let vx = dx / l, vz = dz / l; if (Math.hypot(p.x, p.z) < 7.5) { const k = Math.hypot(p.x, p.z) || 1; vx += p.x / k * 1.1 - p.z / k * 0.7; vz += p.z / k * 1.1 + p.x / k * 0.7; const n = Math.hypot(vx, vz); vx /= n; vz /= n; }
+    if (l < 0.5) { at = pick(SPOTS[at][3]); [p.tx, p.tz] = near(at); if (R() < 0.5) return; p.w = 1 + R() * 9; if (R() < 0.6) { p.a = 1 + Math.floor(R() * EMOTES); p.dirty = true; } if (R() < 0.35) toRoom(p.room, { t: "say", id: p.id, i: Math.floor(R() * PHRASES) }); return; }
+    let vx = dx / l, vz = dz / l; const k = Math.hypot(p.x, p.z); if (k < 10.6 && k > 0.1) { vx += p.x / k * 1.1 - p.z / k * 0.7; vz += p.z / k * 1.1 + p.x / k * 0.7; const n = Math.hypot(vx, vz); vx /= n; vz /= n; }
     p.x = num(p.x + vx * 0.42, -EDGE, EDGE); p.z = num(p.z + vz * 0.42, -EDGE, EDGE); p.r = num(Math.atan2(-vx, -vz), -10, 10); p.dirty = true;
   }, 100);
 }

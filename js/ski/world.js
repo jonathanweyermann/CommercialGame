@@ -1,8 +1,9 @@
 /* The mountain: slope shape, course layout, scenery, sky and time of day.
+   Ten real resorts from js/courses.js, summit to valley, one after the other.
    Coordinates: x is across the slope, d is metres downhill (world z = -d). */
 const World = (() => {
   const T = THREE;
-  const SLOPE = 0.3, HALF = 20, CHUNK = 60, BEHIND = 2, AHEAD = 6;
+  const HALF = 20, CHUNK = 60, BEHIND = 2, AHEAD = 10, NEAR = 3;
   const GATE0 = 110, GATE_GAP = 55, RAMP_AT = 14, RAMP_LEN = 8, RAMP_H = 1.9, RAMP_HALF = 3.2;
 
   // ---------- random + shape ----------
@@ -18,15 +19,28 @@ const World = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
 
-  function centre(d) {
-    const f = clamp(d / 300, 0, 1);
-    return f * (26 * Math.sin(d * 0.0063) + 10 * Math.sin(d * 0.0151 + 2));
+  // Real slopes from 0 to 54%, lifted a little so that the flats still slide
+  const run = Course.make(Courses.summit, { grade: g => clamp(0.055 + g * 1.05, 0.06, 0.62), head: 0.36, gain: 0.8, leak: 0.86, tilt: o => o < 20 ? 0.09 : o < 45 ? 0.32 : 0.6 });
+  const { centre, grade } = run, END = 45000;
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  // One stage per resort. wood: how much forest; ice: how many slick patches; cats: how often a snow groomer comes up the piste; rocks: how stony the piste is
+  const LOOKS = [
+    [0, '', { wood: 0.7, ice: 0, cats: 0, rocks: 0.8 }], [4, '', { wood: 0.4, ice: 0, cats: 0, rocks: 1 }], [5, 'snow 0.5', { wood: 1, ice: 0.1, cats: 0.15, rocks: 0.8 }], [1, '', { wood: 0.85, ice: 0.25, cats: 0.3, rocks: 0.9 }], [4, 'snow 0.12', { wood: 0.15, ice: 0.2, cats: 0.3, rocks: 1.35 }],
+    [2, '', { wood: 0.75, ice: 0.4, cats: 0.5, rocks: 1 }], [5, 'snow 1 fog 0.8', { wood: 0.8, ice: 0.3, cats: 0.5, rocks: 0.95 }], [3, '', { wood: 0.55, ice: 0.5, cats: 0.7, rocks: 1 }], [6, 'snow 1', { wood: 0.25, ice: 0.75, cats: 0.8, rocks: 1.15 }], [7, '', { wood: 0.5, ice: 0.65, cats: 1, rocks: 1.15 }]
+  ], parts = Courses.summit.parts;
+  const trek = Trek.make('ski', { lives: 5, unit: 'mountain', side: d => centre(d), alt: d => run.y(d), place: d => ({ x: centre(d), y: snowHeight(centre(d), d), z: -d, ry: -Math.atan(run.bend(d)), w: 22, h: 5.4, s: 2 }), stages: LOOKS.map((l, i) => [(parts[i + 1] ? parts[i + 1].at * Courses.summit.step : END) - parts[i].at * Courses.summit.step, parts[i].name, ...l]) }), stageAt = d => trek.stages[trek.stage(Math.max(0, d))];
+  // Rolls in the piste: a slow rise and a quick drop that throws a fast skier into the air
+  const LIP_AT = 34, LIP_UP = 17, LIP_DOWN = 9;
+  function lip(d) {
+    const i = Math.floor((d - GATE0) / GATE_GAP); if (i < 0) return 0; const g = gate(i); if (!g.lip) return 0;
+    const t = d - g.d - LIP_AT; return g.lip * (t < 0 ? smooth(-LIP_UP, 0, t) : 1 - smooth(0, LIP_DOWN, t));
   }
+  // Off the piste the snow banks up, then follows the real hillside
   function snowHeight(x, d) {
-    const o = Math.abs(x - centre(d)) - HALF;
-    let h = -SLOPE * d + 1.1 * Math.sin(d * 0.052) + 0.5 * Math.sin(d * 0.121 + 1.3) + 0.5 * Math.sin(x * 0.09 + d * 0.03);
-    if (o > 0) h += 0.7 * o * o / (o + 25);
-    return h;
+    const o = x - centre(d), off = Math.abs(o) - HALF, wide = smooth(0, 60, off);
+    let h = run.y(d) + run.side(o, d) + 0.5 * Math.sin(d * 0.121 + 1.3) + 0.4 * Math.sin(x * 0.09 + d * 0.03) + lip(d) * (1 - smooth(-2, 10, off));
+    if (off > 0) h += 5.5 * smooth(0, 24, off) + wide * (3.2 * Math.sin(o * 0.071 + d * 0.023) * Math.sin(d * 0.041 + o * 0.017) + 1.4 * Math.sin(o * 0.19 + d * 0.13));
+    return h - Math.max(0, off - 125) * 0.9;
   }
 
   // ---------- course ----------
@@ -39,10 +53,11 @@ const World = (() => {
       if (prev && prev.ramp) x = clamp(prev.x, c - 14, c + 14);
       else {
         const side = n % 2 ? 1 : -1;
-        x = c + side * (2 + r() * lerp(6, 11, clamp(d / 2500, 0, 1)));
+        x = c + side * (2 + r() * lerp(5.5, 12, trek.t(d)));
       }
       const ramp = n > 1 && !(prev && prev.ramp) && (n === 3 || r() < 0.27);
-      gates.push({ i: n, d, x, half: lerp(4.6, 3.3, clamp(d / 4000, 0, 1)), ramp, state: 0 });
+      const roll = n > 1 && !ramp && !(prev && (prev.ramp || prev.lip)) && r() < 0.3 ? 1.1 + r() * 0.9 : 0;
+      gates.push({ i: n, d, x, half: lerp(4.8, 3, trek.t(d)), ramp, lip: roll, state: 0 });
     }
     return gates[i];
   }
@@ -66,80 +81,6 @@ const World = (() => {
     return h;
   }
 
-  // ---------- geometry helpers ----------
-  function merge(parts) {
-    const pos = [], col = [], v = new T.Vector3(), c = new T.Color();
-    for (const [geo, color, m] of parts) {
-      const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position;
-      c.set(color);
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i);
-        if (m) v.applyMatrix4(m);
-        pos.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b);
-      }
-    }
-    const out = new T.BufferGeometry();
-    out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    out.computeVertexNormals();
-    return out;
-  }
-  const at = (x, y, z, rx = 0, ry = 0, rz = 0) =>
-    new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)).setPosition(x, y, z);
-
-  function treeGeometry() {
-    const parts = [[new T.CylinderGeometry(0.22, 0.32, 1.4, 6), '#5a3a2e', at(0, 0.5, 0)]];
-    [[1.95, 2.7, 1.0], [1.5, 2.4, 2.5], [1.0, 2.2, 3.9]].forEach(([r, h, y], k) => {
-      parts.push([new T.ConeGeometry(r, h, 8), ['#12544a', '#176556', '#1d7561'][k], at(0, y + h / 2, 0, 0, k * 0.5, 0)]);
-      // Snow sits on the upper part of each tier, a little off centre.
-      parts.push([new T.ConeGeometry(r * 0.68, h * 0.62, 8), '#f4f9ff', at(0.07, y + h * 0.71, 0.05, 0, k * 0.5 + 0.35, 0)]);
-    });
-    return merge(parts);
-  }
-  function rockGeometry() {
-    const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, col = [];
-    const v = new T.Vector3(), rock = new T.Color('#6d6688'), snow = new T.Color('#f4f9ff');
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const k = 0.82 + 0.3 * Math.abs(Math.sin(v.x * 7.1 + v.y * 5.3 + v.z * 9.7));
-      p.setXYZ(i, v.x * k * 1.25, v.y * k * 0.85, v.z * k);
-    }
-    for (let i = 0; i < p.count; i += 3) {
-      const c = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 > 0.42 ? snow : rock;
-      for (let j = 0; j < 3; j++) col.push(c.r, c.g, c.b);
-    }
-    g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    return g;
-  }
-  function cabinGeometry() {
-    const roof = new T.CylinderGeometry(3.6, 3.6, 8.4, 3, 1);
-    return merge([
-      [new T.BoxGeometry(5.2, 3.6, 7), '#8a4a34', at(0, 1.4, 0)],
-      [new T.BoxGeometry(5.3, 0.5, 7.1), '#5c2f26', at(0, 0.2, 0)],
-      [roof, '#f6faff', new T.Matrix4().makeScale(1.05, 0.62, 1).multiply(at(0, 6.8, 0, -Math.PI / 2, 0, 0))],
-      [new T.BoxGeometry(0.8, 2.2, 0.8), '#6d6688', at(1.4, 5.6, 1.6)],
-      [new T.BoxGeometry(5.36, 0.95, 1.1), '#ffd873', at(0, 1.9, 1.7)],
-      [new T.BoxGeometry(5.36, 0.95, 1.1), '#ffd873', at(0, 1.9, -1.7)],
-      [new T.BoxGeometry(1.2, 2.1, 7.2), '#3c2030', at(0, 1.0, 0)]
-    ]);
-  }
-  function pylonGeometry() {
-    return merge([
-      [new T.CylinderGeometry(0.22, 0.42, 13, 7), '#4a5a86', at(0, 5.5, 0)],
-      [new T.BoxGeometry(5.6, 0.3, 0.45), '#4a5a86', at(0, 11.8, 0)],
-      [new T.BoxGeometry(0.5, 0.35, 1.8), '#e5301c', at(-2.6, 11.6, 0)],
-      [new T.BoxGeometry(0.5, 0.35, 1.8), '#e5301c', at(2.6, 11.6, 0)]
-    ]);
-  }
-  function chairGeometry() {
-    return merge([
-      [new T.BoxGeometry(0.09, 2.3, 0.09), '#39436b', at(0, -1.15, 0)],
-      [new T.BoxGeometry(1.9, 0.12, 0.6), '#e5301c', at(0, -2.4, 0)],
-      [new T.BoxGeometry(1.9, 0.75, 0.1), '#e5301c', at(0, -2.0, 0.32)]
-    ]);
-  }
-
   // Groomed snow: soft mottling plus faint combed ridges, so speed reads on the ground.
   function snowTexture() {
     const S = 512, c = document.createElement('canvas'), g = c.getContext('2d'), r = rng(5);
@@ -152,63 +93,27 @@ const World = (() => {
         g.beginPath(); g.ellipse(x + ox, y + oy, w * 0.5, w, 0, 0, 7); g.fill();
       }
     }
-    for (let x = 0; x < S; x += 16) { g.fillStyle = 'rgba(140,165,225,.17)'; g.fillRect(x, 0, 6, S); }
+    for (let x = 0; x < S; x += 16) { g.fillStyle = 'rgba(140,165,225,.13)'; g.fillRect(x, 0, 6, S); }
     for (let i = 0; i < 1100; i++) { g.fillStyle = 'rgba(120,145,215,.2)'; g.fillRect(r() * S, r() * S, 1.5, 2); }
     const t = new T.CanvasTexture(c);
     t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
     return t;
   }
 
-  // ---------- time of day ----------
-  const ZONES = [
-    { name: 'Summit morning', top: '#1668dc', hor: '#a9dcfb', fog: '#cbe8fa', glow: '#fff6dc', sun: '#fff0d2', sunI: 2.9, amb: '#7fb2ff', low: '#dcecff', ambI: 1.5, lit: '#ffffff', shade: '#6f97dc', night: 0 },
-    { name: 'Golden hour', top: '#3b78c9', hor: '#ffd08c', fog: '#ffdcae', glow: '#fff0b8', sun: '#ffb765', sunI: 2.8, amb: '#b9b8ff', low: '#ffeeda', ambI: 1.5, lit: '#ffe2b4', shade: '#9a83c8', night: 0 },
-    { name: 'Alpenglow', top: '#43339c', hor: '#ff8a86', fog: '#ee9cab', glow: '#ffc79a', sun: '#ff8468', sunI: 2.6, amb: '#8878ee', low: '#ffb9c4', ambI: 1.3, lit: '#ff9f8c', shade: '#6a49a4', night: 0.25 },
-    { name: 'Moonlight', top: '#0a1136', hor: '#3963b3', fog: '#2f4f94', glow: '#a9c8ff', sun: '#b5d0ff', sunI: 1.7, amb: '#4f74dd', low: '#6f8fe0', ambI: 1.25, lit: '#90b2f2', shade: '#223a7c', night: 1 }
-  ];
-  const ZONE_LEN = 800;
-  const COLORS = ['top', 'hor', 'fog', 'glow', 'sun', 'amb', 'low', 'lit', 'shade'];
-  ZONES.forEach(z => COLORS.forEach(k => { z[k] = new T.Color(z[k]); }));
-  const now = { sunI: 0, ambI: 0, night: 0 };
-  COLORS.forEach(k => { now[k] = new T.Color(); });
-
-  // ---------- scene ----------
-  const scene = new T.Scene();
-  scene.fog = new T.Fog('#ffffff', 90, 300);
-  const sunDir = new T.Vector3(-0.72, 0.56, -0.3).normalize();
-  const sun = new T.DirectionalLight('#fff', 2.5);
-  const amb = new T.HemisphereLight('#fff', '#fff', 1.4);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 70, bottom: -60, near: 1, far: 260 });
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06;
-  scene.add(sun, sun.target, amb);
-
-  const skyU = { top: { value: now.top }, hor: { value: now.hor }, fog: { value: now.fog }, glow: { value: now.glow }, sun: { value: sunDir }, night: { value: 0 }, time: { value: 0 } };
-  const sky = new T.Mesh(new T.SphereGeometry(1500, 32, 20), new T.ShaderMaterial({
-    side: T.BackSide, depthWrite: false, uniforms: skyU,
-    vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 v; uniform vec3 top,hor,fog,glow,sun; uniform float night,time;
-      float hash(vec3 p){ return fract(sin(dot(p,vec3(12.99,78.23,37.72)))*43758.5); }
-      void main(){
-        vec3 d=normalize(v); float h=d.y;
-        vec3 c=mix(fog,hor,smoothstep(-.06,.06,h));
-        c=mix(c,top,smoothstep(.02,.55,h));
-        float s=max(dot(d,sun),0.);
-        c+=glow*(pow(s,9.)*.28*(1.-night*.6));
-        c=mix(c,glow,smoothstep(.9982,.9988,s));
-        if(night>.01){
-          vec3 q=floor(d*170.); float st=step(.9975,hash(q))*smoothstep(.05,.3,h);
-          c+=st*night*(.5+.5*hash(q+3.));
-          float a=h-.24-.05*sin(d.x*5.+time*.15)-.025*sin(d.x*13.-time*.3);
-          float band=smoothstep(0.,.03,a)*smoothstep(.3,.02,a)*(.6+.4*sin(d.x*46.+time*.8+sin(d.x*9.)*3.));
-          c+=vec3(.12,.85,.6)*band*night*night*.42;
-        }
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }` }));
-  sky.frustumCulled = false; sky.renderOrder = -3;
-  scene.add(sky);
+  // ---------- sky and weather ----------
+  const scene = new T.Scene(), A = Kit.atmos(scene, {
+    sunDir: [-0.72, 0.56, -0.3], trek, fogNear: 130, fogFar: 545, shadow: 62,
+    zones: [
+      { name: 'Summit morning', top: '#1668dc', hor: '#a9dcfb', fog: '#cbe8fa', glow: '#fff6dc', cloud: '#ffffff', sun: '#fff0d2', sunI: 2.7, amb: '#7fb2ff', low: '#dcecff', ambI: 1.35, lit: '#ffffff', shade: '#6f97dc', night: 0 },
+      { name: 'Golden hour', top: '#3b78c9', hor: '#ffd08c', fog: '#ffdcae', glow: '#fff0b8', cloud: '#fff0dc', sun: '#ffb765', sunI: 2.7, amb: '#b0b4ff', low: '#ffeeda', ambI: 1.3, lit: '#ffe2b4', shade: '#9a83c8', night: 0 },
+      { name: 'Alpenglow', top: '#43339c', hor: '#ff8a86', fog: '#ee9cab', glow: '#ffc79a', cloud: '#ff9c94', sun: '#ff8468', sunI: 2.6, amb: '#8f8cf4', low: '#ffc4cc', ambI: 1.3, lit: '#ffb49c', shade: '#6d5cb4', night: 0.25 },
+      { name: 'Northern lights', top: '#0a1136', hor: '#2f5aa8', fog: '#2f4f94', glow: '#a9c8ff', cloud: '#22366e', sun: '#b5d0ff', sunI: 1.7, amb: '#4f74dd', low: '#6f8fe0', ambI: 1.25, lit: '#90b2f2', shade: '#223a7c', night: 1, aurora: 1 },
+      { name: 'Bluebird', top: '#0f50c4', hor: '#8fd0f8', fog: '#bfe2f8', glow: '#ffffff', cloud: '#ffffff', sun: '#fff8ea', sunI: 2.9, amb: '#6fa8ff', low: '#d4e6ff', ambI: 1.25, lit: '#ffffff', shade: '#5f8cdc', night: 0 },
+      { name: 'Snowfall', top: '#7f9cc4', hor: '#dfe8f0', fog: '#d6e0ea', glow: '#ffffff', cloud: '#eef3f8', sun: '#f4f1ea', sunI: 1.7, amb: '#b4c8e8', low: '#d4dce8', ambI: 1.5, lit: '#eef3fa', shade: '#8fa4c8', night: 0 },
+      { name: 'Blizzard', top: '#33436e', hor: '#8896b8', fog: '#7a88ac', glow: '#dfe6fa', cloud: '#5a6890', sun: '#ccd6f0', sunI: 1.6, amb: '#8496d0', low: '#8c98bc', ambI: 1.4, lit: '#b4c0e0', shade: '#4a5888', night: 0.3 },
+      { name: 'First light', top: '#2f5fc0', hor: '#ffc09c', fog: '#ffc8b0', glow: '#fff0c0', cloud: '#ffd0c0', sun: '#ffcf94', sunI: 2.9, amb: '#94a8f8', low: '#ffd8cc', ambI: 1.25, lit: '#ffdcc0', shade: '#7f78c4', night: 0 }
+    ]
+  }), { now, sunDir } = A;
 
   // Two rings of peaks that dissolve into valley mist.
   const peaks = new T.Group();
@@ -250,68 +155,87 @@ const World = (() => {
   scene.add(peaks);
 
   // ---------- chunks ----------
-  const snowMat = new T.MeshStandardMaterial({ map: snowTexture(), vertexColors: true, roughness: 0.88 });
-  const solid = new T.MeshLambertMaterial({ vertexColors: true });
-  const lineMat = new T.LineBasicMaterial({ color: '#39436b' });
-  const GEO = { tree: treeGeometry(), rock: rockGeometry(), cabin: cabinGeometry(), pylon: pylonGeometry(), chair: chairGeometry() };
-  const COLS = [];
-  for (let i = -30; i <= 30; i++) { const u = i / 30; COLS.push(Math.sign(u) * (Math.abs(u) * 34 + 56 * Math.pow(Math.abs(u), 3))); }
-  const ROWS = 30, NC = COLS.length, NT = 110, NR = 14;
-
-  const cloth = {
-    red: new T.MeshLambertMaterial({ color: '#e5301c', emissive: '#6a1208', side: T.DoubleSide }),
-    blue: new T.MeshLambertMaterial({ color: '#1546d8', emissive: '#0a2c9c', side: T.DoubleSide }),
-    done: new T.MeshLambertMaterial({ color: '#ffd61f', emissive: '#7a5c00', side: T.DoubleSide }),
-    miss: new T.MeshLambertMaterial({ color: '#8d88a6', side: T.DoubleSide })
+  // Groomed on the piste, smooth powder beside it, bare rock where it is too steep for snow to lie, and glitter up close
+  const snowMat = new T.MeshStandardMaterial({ map: snowTexture(), roughness: 0.88 }), glint = { value: 1 };
+  snowMat.onBeforeCompile = s => {
+    s.uniforms.glint = glint;
+    s.vertexShader = 'attribute float off; varying float vOff; varying vec3 vAt, vUp; varying vec2 vLo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOff=off; vUp=normal; vLo=position.xz; vAt=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = `varying float vOff; varying vec3 vAt, vUp; varying vec2 vLo; uniform float glint;
+      float h2(vec2 p){ p=fract(p*vec2(.1031,.1030)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
+      float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }\n` + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        float drift=vn(vAt.xz*.16+vec2(vAt.y*.1,0.))*.6+vn(vAt.xz*.5)*.4;
+        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.80,.87,.98),vec3(.97,.985,1.),drift),vOff*.85);
+        float bare=vn(vAt.xz*.3+vAt.y*.35)*.6+vn(vAt.zy*1.3+vAt.x)*.4, up=normalize(vUp).y;
+        float rock=smoothstep(.02,.1,(.80-up)+(bare-.5)*.24)*vOff;
+        vec3 stone=mix(vec3(.10,.09,.15),vec3(.24,.21,.30),vn(vec2(vAt.y*1.7,(vAt.x+vAt.z)*.35)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,stone,rock);
+        float far=length(vAt-cameraPosition), g=h2(floor(vLo*55.)); vec3 eye=normalize(vAt-cameraPosition);
+        diffuseColor.rgb+=glint*(1.-rock)*step(.99,g)*smoothstep(.55,1.,sin(g*4000.+dot(eye,vec3(60.,40.,60.)))*.5+.5)*smoothstep(22.,4.,far)*.8;`);
   };
-  const poleGeo = new T.CylinderGeometry(0.055, 0.055, 2.5, 6), flagGeo = new T.PlaneGeometry(1.35, 0.95), dyeGeo = new T.PlaneGeometry(1, 0.35);
+  const solid = Forge.solid;
+  const lineMat = new T.LineBasicMaterial({ color: '#39436b' });
+  const COLS = [];
+  for (let i = -28; i <= 28; i++) { const u = i / 28; COLS.push(Math.sign(u) * (Math.abs(u) * 33 + 135 * Math.pow(Math.abs(u), 3.1))); }
+  const ROWS = 30, NC = COLS.length, NT = 120;
+
+  const cloth = { red: Forge.paint('#e5301c'), blue: Forge.paint('#1546d8'), done: Forge.paint('#ffd61f'), miss: Forge.paint('#8d88a6') };
+  const dyeGeo = new T.PlaneGeometry(1, 0.35);
   const dye = {
     red: new T.MeshBasicMaterial({ color: '#e5301c', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }),
     blue: new T.MeshBasicMaterial({ color: '#1546d8', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })
   };
 
-  const liftX = d => centre(d) + HALF + 13;
+  const NET = 13, netAt = (s, d) => { const o = s * HALF, c = centre(d); return d > 20 && (run.side(s * (HALF + 40), d) - run.side(o, d) < -9 || run.bend(d) * s < -0.2); };
+  const grid = new Float64Array((ROWS + 3) * NC);
+  // Full trees near the skier, simple ones further off
+  function detail(ch, d) { const close = ch.i * CHUNK - d < NEAR * CHUNK; if (close === ch.close) return; ch.close = close; for (const k of ['pine', 'spruce']) ch.set[k].mesh.visible = close && ch.set[k].mesh.count > 0; ch.set.pinefar.mesh.visible = !close && ch.set.pinefar.mesh.count > 0; }
+  const liftX = d => centre(d) + HALF + 17;
   const chunks = [];
-  const dummy = new T.Object3D(), tint = new T.Color();
+  const tint = new T.Color();
+  // Every resort starts in an open summit bowl, runs down through forest and ends in its village
+  const forest = d => { const s = stageAt(d), t = (d - s.from) / s.len; return s.p.wood * smooth(0.05, 0.2, t) * (1 - 0.35 * smooth(0.8, 0.86, t)); }, village = d => { const s = stageAt(d); return d > s.to - 760 && d < s.to - 70; };
+  // Slick patches, laid over the snow
+  const iceMat = new T.MeshStandardMaterial({ color: '#7cc8f2', emissive: '#1f6fa8', emissiveIntensity: 0.18, roughness: 0.1, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  function addIce(ch, q, y0) {
+    const pos = [], N = 22, at = (k, f) => { const a = k / N * Math.PI * 2, z = f * (0.84 + 0.12 * Math.sin(a * 3 + q.d) + 0.08 * Math.sin(a * 5 + q.x)), x = q.x + Math.cos(a) * q.r * z, d = q.d + Math.sin(a) * q.r * 1.8 * z; return [x, snowHeight(x, d) - y0 + 0.05, -(d - ch.i * CHUNK)]; };
+    for (let j = 0; j < 4; j++) for (let k = 0; k < N; k++) { const a = at(k, j / 4), b = at(k + 1, j / 4), c = at(k, (j + 1) / 4), e = at(k + 1, (j + 1) / 4); pos.push(...a, ...b, ...c, ...b, ...e, ...c); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new T.Mesh(g, iceMat); m.receiveShadow = true; m.userData.own = true; ch.extra.add(m);
+  }
+  const icy = (x, d) => { const c = chunkAt(d); return !!c && c.ice.some(q => ((x - q.x) / q.r) ** 2 + ((d - q.d) / q.r / 1.8) ** 2 < 0.8); };
 
   function makeChunk() {
     const g = new T.Group(), geo = new T.BufferGeometry(), n = NC * (ROWS + 1), idx = [];
-    for (const [k, s] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) geo.setAttribute(k, new T.BufferAttribute(new Float32Array(n * s), s));
+    for (const [k, s] of [['position', 3], ['normal', 3], ['off', 1], ['uv', 2]]) geo.setAttribute(k, new T.BufferAttribute(new Float32Array(n * s), s));
     for (let r = 0; r < ROWS; r++) for (let c = 0; c < NC - 1; c++) {
       const a = r * NC + c, b = a + NC;
       idx.push(a, a + 1, b, b, a + 1, b + 1);
     }
     geo.setIndex(idx);
     const land = new T.Mesh(geo, snowMat);
-    const trees = new T.InstancedMesh(GEO.tree, solid, NT), rocks = new T.InstancedMesh(GEO.rock, solid, NR);
-    const cabin = new T.Mesh(GEO.cabin, solid), pylon = new T.Mesh(GEO.pylon, solid);
+    const many = { pine: NT, spruce: NT, pinefar: NT, sapling: 24, snag: 8, rocka: 12, rockb: 12, cliff: 5, marker: 8, net: 26, chalet: 5 }, set = {};
+    for (const [k, max] of Object.entries(many)) { set[k] = Forge.props(k, null, max, k !== 'pinefar'); g.add(set[k].mesh); }
+    const one = {}; for (const k of ['tower', 'patrol', 'groomer', 'gun', 'sign']) { one[k] = new T.Mesh(Forge.geo(k), solid); one[k].castShadow = true; g.add(one[k]); }
     const cableGeo = new T.BufferGeometry();
     cableGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(4 * 8 * 3), 3));
     const cable = new T.LineSegments(cableGeo, lineMat);
-    const chairs = [0, 1, 2, 3].map(() => new T.Mesh(GEO.chair, solid));
-    land.receiveShadow = true;
-    [trees, rocks, cabin, pylon, ...chairs].forEach(m => { m.castShadow = true; });
-    [land, trees, rocks, cable].forEach(m => { m.frustumCulled = false; });
+    const chairs = [0, 1, 2, 3].map(k => { const m = new T.Mesh(Forge.geo('chair'), solid); m.castShadow = true; if (k > 1) { const p = new T.Mesh(Forge.geo('riders'), solid); p.castShadow = true; m.add(p); } return m; });
+    land.receiveShadow = true; land.frustumCulled = cable.frustumCulled = false;
     const extra = new T.Group();
-    g.add(land, trees, rocks, cabin, pylon, cable, ...chairs, extra);
+    g.add(land, cable, ...chairs, extra);
     scene.add(g);
-    return { g, geo, trees, rocks, cabin, pylon, cable, chairs, extra, obs: [], i: null };
+    return { g, geo, set, one, cable, chairs, extra, obs: [], ice: [], i: null };
   }
 
   function addGate(ch, gt, y0) {
     const grp = new T.Group(), color = gt.i % 2 ? 'blue' : 'red', flags = [];
     for (const s of [-1, 1]) {
-      const m = new T.Group(), x = gt.x + s * gt.half;
-      for (const p of [0, s * 1.3]) {
-        const pole = new T.Mesh(poleGeo, cloth[color]); pole.position.set(p, 1.05, 0); pole.castShadow = true; m.add(pole);
-      }
-      const f = new T.Mesh(flagGeo, cloth[color]); f.position.set(s * 0.65, 1.65, 0); f.castShadow = true; m.add(f); flags.push(f);
-      m.position.set(x, snowHeight(x + s * 0.6, gt.d) - y0, -(gt.d - ch.i * CHUNK));
-      grp.add(m);
+      const m = new T.Mesh(Forge.geo('gate'), cloth[color]), x = gt.x + s * gt.half; m.castShadow = true;
+      if (s < 0) m.rotation.y = Math.PI; m.position.set(x, snowHeight(x + s * 0.6, gt.d) - y0, -(gt.d - ch.i * CHUNK));
+      grp.add(m); flags.push(m);
     }
     const strip = new T.Mesh(dyeGeo, dye[color]);
     strip.scale.x = gt.half * 2;
-    strip.rotation.set(-Math.PI / 2 - Math.atan(SLOPE), 0, 0);
+    strip.rotation.set(-Math.PI / 2 - Math.atan(snowHeight(gt.x, gt.d - 0.5) - snowHeight(gt.x, gt.d + 0.5)), 0, 0);
     strip.position.set(gt.x, snowHeight(gt.x, gt.d) - y0 + 0.07, -(gt.d - ch.i * CHUNK));
     grp.add(strip);
     gt.flags = flags;
@@ -323,20 +247,17 @@ const World = (() => {
   }
 
   function addRamp(ch, gt, y0) {
-    const N = 8, pos = [], col = [], snow = new T.Color('#e9f2ff'), red = new T.Color('#e5301c'), side = new T.Color('#5b8ff0');
-    const P = (sx, t, top) => {
-      const x = gt.x + sx * RAMP_HALF, d = gt.d + RAMP_AT + t * RAMP_LEN;
-      return [x, snowHeight(x, d) - y0 + (top ? RAMP_H * t * t + 0.05 : -0.4), -(d - ch.i * CHUNK)];
-    };
-    const quad = (a, b, c, e, k) => { pos.push(...a, ...b, ...c, ...b, ...e, ...c); for (let i = 0; i < 6; i++) col.push(k.r, k.g, k.b); };
+    // A shaped kicker: banked snow sides, blue dye lines, a red lip, and a flag at each corner
+    const N = 14, pos = [], col = [], C = h => new T.Color(h), snow = C('#f1f6ff'), dye = C('#2f7be8'), red = C('#e5301c'), bank = C('#cfdefa'), pole = C('#ffd61f'), zero = -ch.i * CHUNK;
+    const up = t => RAMP_H * t * t, P = (sx, t, h = 0) => { const x = gt.x + sx * RAMP_HALF, d = gt.d + RAMP_AT + t * RAMP_LEN; return [x, snowHeight(x, d) - y0 + up(t) + 0.05 + h, -(d + zero)]; }, foot = (s, t) => { const x = gt.x + s * (RAMP_HALF + 0.5 + up(t) * 0.75), d = gt.d + RAMP_AT + t * RAMP_LEN + (t === 1 ? 0.7 : 0); return [x, snowHeight(x, d) - y0 - 0.25, -(d + zero)]; };
+    const quad = (a, b, c, e, k) => { pos.push(...a, ...b, ...c, ...b, ...e, ...c); for (let i = 0; i < 6; i++) col.push(k.r, k.g, k.b); }, wide = [-1, -0.93, -0.87, 0.87, 0.93, 1];
     for (let i = 0; i < N; i++) {
       const a = i / N, b = (i + 1) / N;
-      const k = i === N - 1 || i === 3 ? red : snow;
-      quad(P(-1, a, 1), P(1, a, 1), P(-1, b, 1), P(1, b, 1), k);
-      quad(P(-1, a, 0), P(-1, a, 1), P(-1, b, 0), P(-1, b, 1), side);
-      quad(P(1, a, 1), P(1, a, 0), P(1, b, 1), P(1, b, 0), side);
+      for (let j = 0; j < 5; j++) quad(P(wide[j], a), P(wide[j + 1], a), P(wide[j], b), P(wide[j + 1], b), i === N - 1 ? red : j === 1 || j === 3 || i === 4 || i === 9 ? dye : snow);
+      quad(foot(-1, a), P(-1, a), foot(-1, b), P(-1, b), bank); quad(P(1, a), foot(1, a), P(1, b), foot(1, b), bank);
     }
-    quad(P(-1, 1, 1), P(1, 1, 1), P(-1, 1, 0), P(1, 1, 0), side);
+    quad(P(-1, 1), P(1, 1), foot(-1, 1), foot(1, 1), bank);
+    for (const s of [-1, 1]) { const f = s * 1.1, q = 0.018, both = (a, b, c, e, k) => { quad(a, b, c, e, k); quad(b, a, e, c, k); }; both(P(f - q, 0.97, -0.6), P(f + q, 0.97, -0.6), P(f - q, 0.97, 1.9), P(f + q, 0.97, 1.9), pole); both(P(f, 0.97, 1.35), P(f + s * 0.26, 0.97, 1.42), P(f, 0.97, 1.9), P(f + s * 0.26, 0.97, 1.75), red); }
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
@@ -346,80 +267,83 @@ const World = (() => {
   }
 
   function fillChunk(ch, i) {
-    ch.i = i; ch.obs.length = 0;
-    const d0 = i * CHUNK, y0 = -SLOPE * d0, r = rng(seed * 104729 + (i + 50) * 7717);
+    ch.i = i; ch.obs.length = 0; ch.ice.length = 0;
+    const d0 = i * CHUNK, y0 = run.y(d0), r = rng(seed * 104729 + (i + 50) * 7717);
     ch.g.position.set(0, y0, -d0);
     ch.extra.children.forEach(m => { if (m.userData.own) m.geometry.dispose(); });
     ch.extra.clear();
 
-    // Snow surface, following the piste
-    const A = ch.geo.attributes, P = A.position.array, N = A.normal.array, C = A.color.array, U = A.uv.array;
-    let k = 0;
-    for (let row = 0; row <= ROWS; row++) {
-      const d = d0 + row * CHUNK / ROWS, c = centre(d);
+    // Snow surface, following the piste. One row more than is drawn on each side gives smooth joins.
+    const A = ch.geo.attributes, P = A.position.array, N = A.normal.array, F = A.off.array, U = A.uv.array, gap = CHUNK / ROWS;
+    for (let row = -1; row <= ROWS + 1; row++) { const d = d0 + row * gap, c = centre(d); for (let q = 0; q < NC; q++) grid[(row + 1) * NC + q] = snowHeight(c + COLS[q], d); }
+    for (let row = 0, k = 0; row <= ROWS; row++) {
+      const d = d0 + row * gap, c = centre(d), b = run.bend(d);
       for (let q = 0; q < NC; q++, k++) {
-        const x = c + COLS[q], h = snowHeight(x, d), e = 0.5;
-        const nx = -(snowHeight(x + e, d) - snowHeight(x - e, d)), nz = (snowHeight(x, d + e) - snowHeight(x, d - e)), l = Math.hypot(nx, 1, nz);
-        P[k * 3] = x; P[k * 3 + 1] = h - y0; P[k * 3 + 2] = -(d - d0);
-        N[k * 3] = nx / l; N[k * 3 + 1] = 1 / l; N[k * 3 + 2] = nz / l;
-        const off = clamp((Math.abs(COLS[q]) - HALF + 2) / 5, 0, 1);
-        C[k * 3] = 1 - 0.1 * off; C[k * 3 + 1] = 1 - 0.055 * off; C[k * 3 + 2] = 1;
-        U[k * 2] = x / 7.5; U[k * 2 + 1] = d / 7.5;
+        const j = (row + 1) * NC + q, l = q ? q - 1 : q, m = q < NC - 1 ? q + 1 : q, sx = (grid[j - q + m] - grid[j - q + l]) / (COLS[m] - COLS[l]), sd = (grid[j + NC] - grid[j - NC]) / (2 * gap) - sx * b, len = Math.hypot(sx, 1, sd);
+        P[k * 3] = c + COLS[q]; P[k * 3 + 1] = grid[j] - y0; P[k * 3 + 2] = -(d - d0);
+        N[k * 3] = -sx / len; N[k * 3 + 1] = 1 / len; N[k * 3 + 2] = sd / len;
+        F[k] = clamp((Math.abs(COLS[q]) - HALF + 1.5) / 4, 0, 1); U[k * 2] = COLS[q] / 7.5; U[k * 2 + 1] = d / 7.5;
       }
     }
-    for (const a of ['position', 'normal', 'color', 'uv']) A[a].needsUpdate = true;
+    for (const a of ['position', 'normal', 'off', 'uv']) A[a].needsUpdate = true;
+
+    const S = ch.set; for (const k in S) S[k].clear();
+    const put = (kind, x, d, s, sy = s, sink = 0.2, ry = r() * 6.28, lean = 0.1) => {
+      const b = 0.84 + r() * 0.22, y = snowHeight(x, d) - y0 - sink, rx = (r() - 0.5) * lean, rz = (r() - 0.5) * lean; tint.setRGB(b, b, b);
+      S[kind].put(x, y, -(d - d0), ry, [s, sy, s], tint, rx, rz); if (kind === 'pine' || kind === 'spruce') S.pinefar.put(x, y, -(d - d0), ry, [s * (kind === 'pine' ? 1 : 0.72), sy, s * (kind === 'pine' ? 1 : 0.72)], tint, rx, rz);
+    };
+    // Buildings: huts in the forest now and then, a whole village near the bottom, the ski patrol at the top
+    const homes = [], town = village(d0 + 30);
+    const house = (o, d, ry) => { const x = centre(d) + o; homes.push([x, d]); put('chalet', x, d, 1, 1, 0.5, ry, 0); ch.obs.push({ x, d, r: 4, h: 7 }); };
+    if (town) { house(-HALF - 14 - r() * 5, d0 + 12, 0.5 + r()); house(-HALF - 17 - r() * 9, d0 + 40, 0.2 + r()); house(HALF + 27 + r() * 6, d0 + 26, -0.5 - r()); if (r() < 0.6) house(-HALF - 38 - r() * 12, d0 + 28, r()); }
+    else if (i > 0 && i % 6 === 2 && forest(d0) > 0.4) house(-HALF - 13, d0 + 30, 0.5);
+    const clear = (x, d, gap) => homes.every(h => Math.hypot(x - h[0], d - h[1]) > gap), one = (k, on, o, d, ry, rad) => { const m = ch.one[k]; m.visible = on; if (!on) return; const x = centre(d) + o; m.position.set(x, snowHeight(x, d) - y0, -(d - d0)); m.rotation.y = ry; homes.push([x, d]); if (rad) ch.obs.push({ x, d, r: rad, h: 3 }); };
+    one('patrol', i >= 0 && trek.stages.some(q => q.from > d0 - 30 && q.from <= d0 + 30), -HALF - 7, d0 + 26, 2.4, 2.6); one('groomer', i % 13 === 7, -HALF - 6, d0 + 20, 0.3, 2.2);
+    one('gun', i > 0 && i % 5 === 3, -HALF - 3.5, d0 + 44, -1, 0.7); one('sign', i > 0 && i % 7 === 1, HALF + 3, d0 + 8, -0.25 + Math.PI, 0.9);
+
+    // Safety nets where the hillside drops away or the piste bends hard
+    for (const s of [-1, 1]) for (let q = 0; q < 12; q++) {
+      const d = d0 + q * 5 + 2.5, o = s * (HALF + NET); if (!netAt(s, d)) continue;
+      const x = centre(d) + o; S.net.put(x, snowHeight(x, d) - y0 - 0.1, -(d - d0), -Math.atan(run.bend(d)), 1, '#fff', -Math.atan((snowHeight(centre(d + 2) + o, d + 2) - snowHeight(centre(d - 2) + o, d - 2)) / 4) * -1);
+    }
+    for (const s of [-1, 1]) for (let q = 0; q < 2; q++) { const d = d0 + 10 + q * 30, x = centre(d) + s * (HALF + 0.8); put('marker', x, d, 1, 1, 0.1, 0, 0.12); }
 
     // Trees and rocks
-    let nt = 0, nr = 0;
-    const put = (mesh, n, x, d, s, sy, sink) => {
-      dummy.position.set(x, snowHeight(x, d) - y0 - sink, -(d - d0));
-      dummy.rotation.set((r() - 0.5) * 0.1, r() * 6.28, (r() - 0.5) * 0.1);
-      dummy.scale.set(s, sy, s); dummy.updateMatrix();
-      mesh.setMatrixAt(n, dummy.matrix);
-      const b = 0.86 + r() * 0.2; mesh.setColorAt(n, tint.setRGB(b, b, b));
-    };
-    const hasCabin = i > 0 && i % 4 === 2, cabD = d0 + 30, cabX = centre(cabD) - HALF - 12;
-    for (let t = 0; t < 150 && nt < NT - 12; t++) {
-      const d = d0 + r() * CHUNK, side = r() < 0.5 ? -1 : 1, off = HALF + 2.5 + Math.pow(r(), 1.3) * 50, x = centre(d) + side * off;
-      if (side > 0 && Math.abs(x - liftX(d)) < 5.5) continue;
-      if (hasCabin && Math.hypot(x - cabX, d - cabD) < 9) continue;
-      const s = 0.8 + r() * 0.95;
-      put(ch.trees, nt++, x, d, s, s * (0.9 + r() * 0.35), 0.2);
-      ch.obs.push({ x, d, r: 0.5 * s + 0.15, h: 5 });
+    const wood = forest(d0 + 30); let nt = 0;
+    for (let t = 0; t < 40 + 130 * wood && nt < NT - 12; t++) {
+      const d = d0 + r() * CHUNK, side = r() < 0.5 ? -1 : 1, o = HALF + 2.8 + Math.pow(r(), 1.45) * 105, x = centre(d) + side * o, roll = r();
+      if (roll > 0.12 + wood * 0.88 || side > 0 && Math.abs(x - liftX(d)) < 6 || !clear(x, d, 8) || o > HALF + NET - 1.5 && o < HALF + NET + 1.5) continue;
+      if (o < HALF + 45 && Math.abs(snowHeight(x + 1, d) - snowHeight(x - 1, d)) > 1.7) continue;
+      const s = (0.72 + r() * 0.85) * (0.75 + 0.25 * wood), kind = roll < 0.05 ? 'snag' : roll < 0.14 ? 'sapling' : Math.sin(x * 0.05 + d * 0.013) + r() * 1.4 > 0.5 ? 'pine' : 'spruce';
+      if (kind === 'pine' || kind === 'spruce') nt++;
+      put(kind, x, d, s, s * (0.9 + r() * 0.35)); if (kind !== 'sapling') ch.obs.push({ x, d, r: 0.45 * s + 0.12, h: 5 });
     }
-    const hard = clamp(d0 / 3200, 0, 1);
-    if (d0 >= 60) for (let t = 0, want = 3 + hard * 8 + r() * 2; t < want; t++) {
+    const hard = trek.t(d0), feel = stageAt(d0).p;
+    if (d0 >= 60 && d0 < trek.len) for (let t = 0; t < 4; t++) if (r() < feel.ice) { const d = d0 + 8 + r() * (CHUNK - 16), x = centre(d) + (r() * 2 - 1) * (HALF - 5), q = { x, d, r: 3 + r() * 2.6 }; ch.ice.push(q); addIce(ch, q, y0); }
+    if (d0 >= 60 && d0 < trek.len) for (let t = 0, want = (2.5 + hard * 12) * feel.rocks + r() * 2; t < want; t++) {
       const d = d0 + r() * CHUNK, x = centre(d) + (r() * 2 - 1) * (HALF - 1), gi = Math.floor((d - GATE0) / GATE_GAP);
-      const afterRamp = gi >= 0 && gate(gi).ramp;
-      if (Math.abs(x - line(d)) < (afterRamp ? 6.5 : 5 - hard * 0.8)) continue;
+      const flies = gi >= 0 && (gate(gi).ramp || gate(gi).lip);
+      if (Math.abs(x - line(d)) < (flies ? 6.5 : 5.4 - hard * 1.7)) continue;
       if (gi >= -1 && [gi, gi + 1].some(q => q >= 0 && Math.abs(d - gateD(q)) < 6)) continue;
-      if (r() < 0.62) {
-        const s = 0.6 + r() * 0.5;
-        put(ch.trees, nt++, x, d, s, s, 0.2);
-        ch.obs.push({ x, d, r: 0.5 * s + 0.2, h: 4 });
-      } else if (nr < NR) {
-        const s = 0.8 + r() * 0.7;
-        put(ch.rocks, nr++, x, d, s, s, 0.15);
-        ch.obs.push({ x, d, r: 1.05 * s, h: 0.75 * s });
+      if (r() < 0.25 + 0.4 * wood) {
+        const s = 0.6 + r() * 0.5; nt++;
+        put('pine', x, d, s); ch.obs.push({ x, d, r: 0.5 * s + 0.2, h: 4 });
+      } else {
+        const s = 0.7 + r() * 0.55, tall = r() < 0.3; // Rocks to go round, or hop
+        put(tall ? 'rockb' : 'rocka', x, d, s, s, 0.15); ch.obs.push({ x, d, r: 1.15 * s, h: (tall ? 1.9 : 0.95) * s });
       }
     }
-    for (let t = 0; t < 4 && nr < NR; t++) {
-      const d = d0 + r() * CHUNK, x = centre(d) - HALF - 4 - r() * 24, s = 1 + r() * 1.8;
-      if (hasCabin && Math.hypot(x - cabX, d - cabD) < 10) continue;
-      put(ch.rocks, nr++, x, d, s, s, 0.2); ch.obs.push({ x, d, r: 1.1 * s, h: 0.8 * s });
+    for (let t = 0, want = 3 + (1 - wood) * 9; t < want; t++) {
+      const d = d0 + r() * CHUNK, side = r() < 0.6 ? -1 : 1, o = HALF + 5 + Math.pow(r(), 1.3) * 80, x = centre(d) + side * o, s = 1 + r() * 1.8;
+      if (!clear(x, d, 9) || side > 0 && Math.abs(x - liftX(d)) < 7 || Math.abs(o - HALF - NET) < 3) continue;
+      put(r() < 0.5 ? 'rocka' : 'rockb', x, d, s, s, 0.3); ch.obs.push({ x, d, r: 1.2 * s, h: 1.1 * s });
     }
-    ch.trees.count = nt; ch.rocks.count = nr;
-    for (const m of [ch.trees, ch.rocks]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-
-    ch.cabin.visible = hasCabin;
-    if (hasCabin) {
-      ch.cabin.position.set(cabX, snowHeight(cabX, cabD) - y0, -30); ch.cabin.rotation.y = 0.5;
-      ch.obs.push({ x: cabX, d: cabD, r: 4, h: 6 });
-    }
+    for (let t = 0; t < 2 + (1 - wood) * 3; t++) { const d = d0 + r() * CHUNK, side = r() < 0.5 ? -1 : 1, x = centre(d) + side * (HALF + 42 + r() * 75); if (clear(x, d, 14)) put('cliff', x, d, 1.1 + r() * 1.3, 1 + r() * 1.4, 1.2); }
+    for (const k in S) S[k].done(); ch.close = null; detail(ch, here);
 
     // Chairlift
     const x0 = liftX(d0), x1 = liftX(d0 + CHUNK), h0 = snowHeight(x0, d0) - y0, h1 = snowHeight(x1, d0 + CHUNK) - y0;
-    ch.pylon.position.set(x0, h0, 0);
+    ch.one.tower.position.set(x0, h0, 0);
     ch.obs.push({ x: x0, d: d0 + 0.01, r: 0.55, h: 12 });
     ch.lift = { x0, x1, h0, h1 };
     const cp = ch.cable.geometry.attributes.position; let n = 0;
@@ -436,40 +360,26 @@ const World = (() => {
 
   for (let i = 0; i < BEHIND + AHEAD + 1; i++) chunks.push(makeChunk());
 
+  let here = 0;
   function stream(d) {
-    const from = Math.floor(d / CHUNK) - BEHIND, to = from + chunks.length - 1;
+    here = d; const from = Math.floor(d / CHUNK) - BEHIND, to = from + chunks.length - 1;
     const have = new Set(chunks.filter(c => c.i !== null && c.i >= from && c.i <= to).map(c => c.i));
     for (let i = from; i <= to; i++) if (!have.has(i)) fillChunk(chunks.find(c => c.i === null || c.i < from || c.i > to), i);
+    for (const c of chunks) detail(c, d);
   }
-  function reset(s) {
+  function reset(s, d = 0) {
     seed = s; gates = [];
     chunks.forEach(c => { c.i = null; });
-    stream(0);
+    stream(d);
   }
   const chunkAt = d => chunks.find(c => c.i === Math.floor(d / CHUNK));
 
-  let zone = 0;
-  function atmosphere(d) {
-    const f = Math.max(0, d) / ZONE_LEN, i = Math.floor(f), t = clamp((f - i - 0.72) / 0.28, 0, 1);
-    const a = ZONES[i % 4], b = ZONES[(i + 1) % 4], e = t * t * (3 - 2 * t);
-    COLORS.forEach(k => now[k].lerpColors(a[k], b[k], e));
-    for (const k of ['sunI', 'ambI', 'night']) now[k] = lerp(a[k], b[k], e);
-    sun.color.copy(now.sun); sun.intensity = now.sunI;
-    amb.color.copy(now.amb); amb.groundColor.copy(now.low); amb.intensity = now.ambI;
-    scene.fog.color.copy(now.fog); skyU.night.value = now.night;
-    const z = Math.floor(f + 0.14), changed = z !== zone;
-    zone = z;
-    return changed ? ZONES[z % 4].name : null;
-  }
+  const atmosphere = d => A.set(d);
 
   function update(cam, px, py, pd, time) {
     stream(pd);
-    sky.position.copy(cam.position); peaks.position.copy(cam.position);
-    skyU.time.value = time;
-    // Snap the shadow camera so tree shadows do not shimmer as it follows.
-    const sx = Math.round(px / 2) * 2, sz = Math.round((-pd - 22) / 2) * 2, sy = Math.round(-SLOPE * -sz / 2) * 2;
-    sun.target.position.set(sx, sy, sz);
-    sun.position.set(sx, sy, sz).addScaledVector(sunDir, 120);
+    peaks.position.copy(cam.position); glint.value = 1 - now.night * 0.6;
+    A.follow(cam, px, run.y(pd + 22), -pd - 22, time);
     const move = time * 2.2 / CHUNK;
     for (const c of chunks) c.chairs.forEach((m, k) => {
       const s = k < 2 ? -1 : 1, t = ((k % 2) * 0.5 + (s < 0 ? move : 1000 - move)) % 1;
@@ -477,5 +387,5 @@ const World = (() => {
     });
   }
 
-  return { scene, now, ground, snowHeight, centre, gate, gateD, paintGate, rampAt, line, reset, update, atmosphere, chunkAt, rng, clamp, lerp, merge, at, SLOPE, HALF, GATE0, GATE_GAP };
+  return { scene, now, trek, stageAt, icy, ground, snowHeight, centre, gate, gateD, paintGate, rampAt, line, reset, update, atmosphere, chunkAt, rng, clamp, lerp, grade, height: run.y, bend: run.bend, lap: run.lap, netAt, NET, HALF, GATE0, GATE_GAP };
 })();

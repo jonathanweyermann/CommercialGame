@@ -10,19 +10,19 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
 .rider.set button { background: #4a3d78; color: #fff; }
 .rider p { font-size: 17px; color: #cfc6ee; }
 
-/* Four slanted panels, each a live shot from its game */
-#games { --cut: 5vw; display: flex; height: clamp(330px, calc(100dvh - 230px), 760px); overflow: hidden; background: var(--ink); }
-.card { position: relative; flex: 1 1 0; min-width: 0; margin-left: calc(var(--cut) * -1 + 6px); color: var(--i); text-decoration: none; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: flex-grow .35s cubic-bezier(.2, .8, .2, 1); }
-.card:first-child { margin-left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
-.card:last-child { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
-.art { position: absolute; inset: 0 0 150px; background: var(--c) 50% 62% / cover; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
-.text { position: absolute; inset: auto 0 0; display: grid; padding: 14px calc(var(--cut) + 6px) 18px calc(var(--cut) * .8); background: var(--c); }
-.card:first-child .text { padding-left: clamp(16px, 3vw, 44px); }
+/* Rows of four slanted panels, each a live shot from its game */
+#games { --cut: 5vw; display: flex; flex-wrap: wrap; gap: 6px 0; overflow: hidden; background: var(--ink); }
+.card { position: relative; flex: 1 1 25%; min-width: 0; height: clamp(300px, calc(50dvh - 66px), 470px); margin-left: calc(var(--cut) * -1 + 6px); color: var(--i); text-decoration: none; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: flex-grow .35s cubic-bezier(.2, .8, .2, 1); }
+.card:nth-child(4n+1) { margin-left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+.card:nth-child(4n) { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+.art { position: absolute; inset: 0 0 138px; background: var(--c) 50% 62% / cover; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
+.text { position: absolute; inset: auto 0 0; display: grid; padding: 10px calc(var(--cut) + 6px) 14px calc(var(--cut) * .8); background: var(--c); }
+.card:nth-child(4n+1) .text { padding-left: clamp(16px, 3vw, 44px); }
 .text small { font-size: 20px; font-weight: 700; }
-.text strong { font: italic 900 clamp(38px, 4.4vw, 72px)/.9 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: -.01em; margin: 0 0 8px; white-space: nowrap; }
+.text strong { font: italic 900 clamp(36px, 3.7vw, 60px)/.9 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: -.01em; margin: 0 0 5px; white-space: nowrap; }
 .pitch { font-size: 20px; line-height: 1.25; }
 .best { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 18px; font-weight: 700; min-height: 27px; }
-.card:hover, .card:focus-visible { flex-grow: 1.35; }
+.card:hover, .card:focus-visible { flex-grow: 3; }
 .card:hover .art, .card:focus-visible .art { transform: scale(1.05); }
 .card:focus-visible { outline: none; }
 .card:focus-visible .text { box-shadow: inset 0 10px 0 var(--sun); }
@@ -48,9 +48,9 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
 
 @media (max-width: 820px) {
   .hub header { min-height: 0; }
-  #games { flex-direction: column; height: auto; gap: 6px; --cut: 0px; }
-  .card, .card:first-child, .card:last-child { margin: 0; height: 172px; flex: none; clip-path: none; }
-  .text, .card:first-child .text { inset: 0 auto 0 0; width: 56%; align-content: center; padding: 12px 34px 12px 16px; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); }
+  #games { flex-direction: column; flex-wrap: nowrap; --cut: 0px; }
+  .card, .card:nth-child(4n+1), .card:nth-child(4n) { margin: 0; height: 160px; flex: none; clip-path: none; }
+  .text, .card:nth-child(4n+1) .text { inset: 0 auto 0 0; width: 56%; align-content: center; padding: 12px 34px 12px 16px; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); }
   .art { inset: 0 0 0 40%; }
   .text strong { font-size: 42px; margin-bottom: 4px; }
   .pitch { font-size: 18px; }
@@ -62,3 +62,6 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
   .mini { width: 14px; height: 18px; padding: 0; overflow: hidden; text-indent: 99px; vertical-align: middle; }
 }
 @media (prefers-reduced-motion: reduce) { .card, .art { transition: none; } }
+#town { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 16px clamp(16px, 3vw, 44px); background: var(--sun); color: var(--ink); font-size: 21px; text-decoration: none; }
+#town strong { font: italic 900 38px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#town:hover, #town:focus-visible { background: #ffe566; }

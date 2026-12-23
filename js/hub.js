@@ -1,11 +1,11 @@
 /* The front page: pick a game, set your name, see the combined scoreboard. */
 (() => {
   const { GAMES, me, store, el, setName, top, fill } = Arcade, $ = id => document.getElementById(id);
-  const PITCH = { ski: 'Outrun the avalanche', skate: 'Beat the clock downhill', moto: 'Never be last', surf: 'Stay ahead of the curl' };
+  const PITCH = { ski: 'Outrun the avalanche', skate: 'Beat the clock downhill', moto: 'Never be last', surf: 'Stay ahead of the curl', climb: 'Leap clear of the storm', drive: 'Slide before the fuel runs out', kayak: 'Ride the falls without sinking', wing: 'Fly as low as you dare' };
 
   function bestLine(id, best) {
     const e = el('span', 'best'), m = Arcade.medal(id, best);
-    if (m.won) e.append(el('span', 'medal ' + m.won.toLowerCase(), m.won));
+    if (store.get('beat.' + id, false)) e.append(el('span', 'medal beaten', 'Beaten')); if (m.won) e.append(el('span', 'medal ' + m.won.toLowerCase(), m.won));
     e.append(el('span', '', best ? `Your best: ${best.toLocaleString()}` : `${m.next} at ${m.at.toLocaleString()}`)); return e;
   }
   for (const id in GAMES) {
@@ -15,10 +15,10 @@
     a.append(art, text); $('games').append(a);
   }
 
-  // Arrow keys move between games
+  // Arrow keys move between games, which sit in two rows of four on a wide screen
   $('games').addEventListener('keydown', e => {
-    const all = [...$('games').children], i = all.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (i >= 0 && step) { e.preventDefault(); all[(i + step + all.length) % all.length].focus(); }
+    const all = [...$('games').children], i = all.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[e.key];
+    if (i >= 0 && step && (Math.abs(step) === 1 || all[i + step])) { e.preventDefault(); all[(i + step + all.length) % all.length].focus(); }
   });
 
   const field = $('name'); field.value = me.name;
@@ -30,6 +30,9 @@
   });
   // Keep a typed name even if Save was not pressed before choosing a game
   $('games').addEventListener('click', () => setName(field.value)); named();
+
+  // The town needs its own server, which only runs on your own computer for now
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) fetch('live/status').then(r => r.ok ? r.json() : null).then(s => { if (!s) return; const a = $('town'); a.hidden = false; a.lastElementChild.textContent = s.people ? `${s.people} ${s.people === 1 ? 'person is' : 'people are'} there now` : 'Meet people and watch live runs'; }).catch(() => {});
 
   let shown = 'all';
   for (const id of ['all', ...Object.keys(GAMES), 'overall']) {

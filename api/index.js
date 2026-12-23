@@ -1,7 +1,7 @@
 // Scoreboard service.
 //   POST /api/runs    {game}                                  -> {token}   handed out when a run starts
 //   POST /api/scores  {token, player, key, name, score, note} -> {rank, overall, best, scores}
-//   GET  /api/scores?game=all|ski|skate|moto|surf&limit=25    -> {scores}
+//   GET  /api/scores?game=all|ski|skate|...&limit=25         -> {scores}
 //   GET  /api/scores?game=overall                             -> {scores}  each player's best scores added up
 // The board keeps each player's best score per game. A run token is signed, tied to one game, used once, and limits
 // how many points are believable for the time played. That stops casual cheating; it cannot stop a determined one.
@@ -13,7 +13,7 @@ const TableName = process.env.TABLE;
 let db = DynamoDBDocumentClient.from(new DynamoDBClient({})), secret;
 
 // Points per second nobody reaches in normal play, with room to spare.
-const GAMES = { ski: 900, skate: 900, moto: 900, surf: 1200 };
+const GAMES = { ski: 900, skate: 900, moto: 900, surf: 1200, climb: 900, drive: 900, kayak: 1500, wing: 1500 };
 const MAX_RUN = 3 * 3600;
 
 const reply = (statusCode, body) => ({ statusCode, headers: { "content-type": "application/json", "cache-control": "no-store" }, body: JSON.stringify(body) });
@@ -35,7 +35,7 @@ async function top(game, Limit) {
   const { Items = [] } = await db.send(new QueryCommand({ TableName, ...index(game), ScanIndexForward: false, Limit }));
   return Items.map(({ player, name, game, score, at, note }) => ({ id: player, name, game, score, at, note }));
 }
-// Adds up the four bests of every player, from the best 3,000 or so scores.
+// Adds up the bests of every player, from the best 3,000 or so scores.
 async function overall(limit) {
   const by = new Map(); let ExclusiveStartKey, pages = 0;
   do {

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The town - Send It</title>
+<meta name="description" content="Walk around with other players, watch live runs on the big screens and step through a door to play.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d1438">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="town.css">
+</head>
+<body class="town">
+<canvas id="view" aria-label="The town"></canvas>
+<header id="top">
+  <a href="./" class="tb">All games</a>
+  <p id="here" role="status">Arriving</p>
+  <p id="stars" hidden></p>
+</header>
+<aside id="riding" hidden><h2>Riding now</h2><div></div></aside>
+<div id="near" hidden><b></b><button id="nplay">Play <kbd>E</kbd></button><button id="nwatch">Watch <kbd>F</kbd></button></div>
+<div id="hint" aria-live="polite"></div>
+<div id="area" aria-live="polite"></div>
+<div id="stick" hidden><i></i></div>
+<nav id="bar">
+  <button data-open="emotes" aria-expanded="false">Emotes</button><button data-open="phrases" aria-expanded="false">Say</button><button data-open="looks" aria-expanded="false">Look</button><button id="bmute" aria-pressed="false">Sound on</button>
+</nav>
+<div id="emotes" class="pop" hidden></div>
+<div id="phrases" class="pop" hidden></div>
+<div id="looks" class="pop" hidden></div>
+<section id="welcome" hidden>
+  <h1>The town</h1>
+  <p>Hang out with other players, explore from the ski lodge to the pier, watch live runs on the big screens, and walk through a door to play.</p>
+  <form class="rider"><label for="wname">What should people call you?</label><div><input id="wname" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nickname"><button>Walk in</button></div><small>Everyone in town can see it.</small></form>
+</section>
+<div id="watch" hidden><p></p><button id="wnext">Next rider</button><button id="wplay">Play this game</button><button id="wclose">Back to town</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
+<script src="js/arcade.js"></script>
+<script src="js/live.js"></script>
+<script src="js/look.js"></script>
+<script src="js/kit.js"></script>
+<script src="js/forge.js"></script>
+<script src="js/models/town.js"></script>
+<script src="js/models/townfolk.js"></script>
+<script src="js/people.js"></script>
+<script src="js/land.js"></script>
+<script src="js/town.js"></script>
+</body>
+</html>

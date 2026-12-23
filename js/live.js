@@ -34,7 +34,7 @@ const Live = (() => {
     return a === undefined ? b : a;
   }
   // The numbers come from another person's browser: only known names of the right kind get in, within sane limits.
-  const safe = (k, v) => k === 'd' || k === 'F' ? Math.min(60000, Math.max(-200, v)) : Math.min(1e8, Math.max(-1e8, v));
+  const safe = (k, v) => k === 'd' || k === 'F' ? Math.min(70000, Math.max(-200, v)) : Math.min(1e8, Math.max(-1e8, v));
   // o: G, reset() for a new run, unpack(G, extras), after(G, before, dt) for spray and the like
   function viewer(game, o) {
     const G = o.G, state = { name: '', score: 0, live: false, status: 'wait' }; let sock = null, now = null, full = {}, buf = [], head = 0, asked = q.get('watch') || '', bar = null, points = 0;
@@ -64,7 +64,7 @@ const Live = (() => {
       state.score = Math.round(G.score); try { o.unpack(G, X); } catch { /* an odd message: keep the last picture */ }
       if (dt > 0) o.after(G, was, dt); const gain = Math.round(G.score - points); if (gain > 0 && (gain < 40 || dt === 0)) points = G.score; else if (gain >= 40) { points = G.score; if (gain > 90) o.say(`+${gain.toLocaleString()}`, gain > 900 ? 'big' : ''); }
     }
-    const api = window.Watch = { state, advance(dt) { o.advance(dt); }, next() { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, after: asked })); }, canvas: () => document.getElementById('view') };
+    const api = window.Watch = { state, advance(dt) { o.advance(dt); }, next() { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, after: asked })); }, pick(run) { asked = run; if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, run })); }, canvas: () => document.getElementById('view') };
     connect(); show(); return { apply, state };
   }
   return { on, watching, embedded, town, sharing, seed, start, frame, end, viewer };

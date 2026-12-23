@@ -1,4 +1,4 @@
-/* The engine shared by Hill Bomb, Holeshot and Closeout: maths, models, sky, particles, sound, controls and the run loop.
+/* The engine shared by every game except Fall Line: maths, models, sky, particles, sound, controls and the run loop.
    Coordinates everywhere: x is across, d is metres travelled (world z = -d). */
 const Kit = (() => {
   const T = THREE, TAU = Math.PI * 2;
@@ -17,6 +17,38 @@ const Kit = (() => {
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+  }
+
+  // Smooth value noise, 0..1, the same for everyone; NOISE is the shader version.
+  const hash = (x, y) => { const s = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return s - Math.floor(s); };
+  function noise(x, y) { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+  const NOISE = `float h2(vec2 p){ return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5); }
+    float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+    float fbm(vec2 p){ return vn(p)*.55+vn(p*2.03+4.)*.28+vn(p*4.1+9.)*.17; }`;
+
+  // Three.js checks a material's shader again each time it goes from a single model to a repeated one, which is slow with
+  // hundreds of models. twins() gives repeated models their own copy, which follows every change made to the original.
+  const kinds = new WeakMap(), copies = new WeakSet(), depths = [0, 1].map(() => new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })); let twinId = 1e6;
+  Object.defineProperty(T.InstancedMesh.prototype, 'customDepthMaterial', { configurable: true, get() { return depths[this.instanceColor ? 1 : 0]; }, set(v) { Object.defineProperty(this, 'customDepthMaterial', { value: v, writable: true, configurable: true }); } });
+  function twins(scene) {
+    scene.traverse(o => {
+      if (!o.isInstancedMesh || Array.isArray(o.material)) return; const base = copies.has(o.material) ? Object.getPrototypeOf(o.material) : o.material, k = o.instanceColor ? 1 : 0; let t = kinds.get(base); if (!t) kinds.set(base, t = []);
+      if (!t[k]) { t[k] = Object.create(base, { id: { value: twinId++ }, uuid: { value: base.uuid + k }, _listeners: { value: undefined, writable: true } }); copies.add(t[k]); } if (o.material !== t[k]) o.material = t[k];
+    });
+  }
+
+  // Adds detail close to the ground, so that speed shows: soft patches everywhere, blades and flowers in grass, layers in rock (0..1)
+  function meadow(mat, layers = 0) {
+    mat.customProgramCacheKey = () => 'meadow' + layers;
+    mat.onBeforeCompile = s => {
+      s.vertexShader = 'varying vec2 vU; varying float vH;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 mw=modelMatrix*vec4(position,1.); vH=mw.y; vU=vec2(mw.x,position.z+mod(modelMatrix[3].z,4096.));');
+      s.fragmentShader = 'varying vec2 vU; varying float vH;\n' + NOISE + '\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 k=diffuseColor.rgb; float far=vViewPosition.z, near=smoothstep(95.,12.,far); vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))); float up=abs(dot(fn,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz))), wall=smoothstep(.82,.62,up);
+        k*=.84+.32*fbm(vU*.16); k*=mix(1.,.8+.4*(vn(vU*2.3)*.6+vn(vU*6.1)*.4),near*.8);
+        float green=smoothstep(.02,.12,k.g-max(k.r,k.b))*(1.-wall); float tuft=smoothstep(.55,.8,vn(vU*1.15+20.)); k=mix(k,k*vec3(.62,.78,.6),tuft*green*.6); k*=1.+green*near*.35*(vn(vec2(vU.x*13.,vU.y*3.2))-.5);
+        vec2 c=floor(vU*.95); float r=h2(c); vec2 o=fract(vU*.95)-.3-.4*vec2(h2(c+7.),h2(c+13.)); float dot1=step(.8,r)*smoothstep(.15,.1,length(o))*green*smoothstep(70.,30.,far)*step(.45,vn(vU*.09+4.)); k=mix(k,r>.93?vec3(1.,.72,.1):r>.86?vec3(.95,.3,.5):vec3(1.),dot1);
+        float q=abs(fract(vH*.19+vn(vU*.11)*.7)-.5); k*=1.-${layers.toFixed(2)}*wall*.17*smoothstep(.3,.46,q); k*=1.+${layers.toFixed(2)}*wall*.14*(vn(vec2(vU.x*.3,vH*1.7))-.5); diffuseColor.rgb=k; }`);
+    }; return mat;
   }
 
   // ---------- models ----------
@@ -106,7 +138,7 @@ const Kit = (() => {
 
   // ---------- sky, light and time of day ----------
   function atmos(scene, o) {
-    const now = {}, zones = o.zones.map(z => { const q = { ...z }; for (const k in q) if (typeof q[k] === 'string' && q[k][0] === '#') q[k] = new T.Color(q[k]); return q; });
+    const now = {}, zones = o.zones.map(z => { const q = { ...z }; for (const k in q) if (typeof q[k] === 'string' && q[k][0] === '#') q[k] = new T.Color(q[k]); q.aurora = q.aurora || 0; return q; });
     for (const k in zones[0]) now[k] = zones[0][k].isColor ? new T.Color() : zones[0][k];
     const sunDir = V(...o.sunDir).normalize();
     scene.fog = new T.Fog('#fff', o.fogNear || 80, o.fogFar || 300);
@@ -114,11 +146,11 @@ const Kit = (() => {
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B, near: 1, far: 280 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; scene.add(sun, sun.target, amb);
-    const U = { top: { value: now.top }, hor: { value: now.hor }, fog: { value: now.fog }, glow: { value: now.glow }, cloud: { value: now.cloud }, sun: { value: sunDir }, night: { value: 0 }, time: { value: 0 }, size: { value: o.sunSize || 0.9975 } };
+    const U = { top: { value: now.top }, hor: { value: now.hor }, fog: { value: now.fog }, glow: { value: now.glow }, cloud: { value: now.cloud }, sun: { value: sunDir }, night: { value: 0 }, veil: { value: 0 }, aurora: { value: 0 }, time: { value: 0 }, size: { value: o.sunSize || 0.9975 } };
     const sky = new T.Mesh(new T.SphereGeometry(1500, 32, 24), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, uniforms: U,
       vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec3 v; uniform vec3 top,hor,fog,glow,cloud,sun; uniform float night,time,size;
+      fragmentShader: `varying vec3 v; uniform vec3 top,hor,fog,glow,cloud,sun; uniform float night,time,size,veil,aurora;
         float h2(vec2 p){ return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5); }
         float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
         void main(){
@@ -128,25 +160,31 @@ const Kit = (() => {
           if(h>.02){
             vec2 q=d.xz/(h+.14)*1.35+vec2(time*.008,0.);
             float f=vn(q)*.5+vn(q*2.1+3.)*.27+vn(q*4.3+7.)*.15+vn(q*8.7)*.08;
-            c=mix(c,cloud*.96+glow*pow(s,6.)*.08,smoothstep(.5,.66,f)*smoothstep(.02,.16,h)*.85);
+            vec2 e=q+normalize(sun.xz-d.xz+.0001)*.16; float g=vn(e)*.5+vn(e*2.1+3.)*.27+vn(e*4.3+7.)*.15, cover=smoothstep(.5-veil*.22,.68-veil*.1,f), lit=clamp(.62+(f-g)*2.6,0.,1.);
+            c=mix(c,mix(mix(cloud,top,.42)*.86,cloud*1.04+glow*(.08+pow(s,5.)*.35),lit),cover*smoothstep(.02,.16,h)*.9); c+=glow*pow(s,24.)*cover*(1.-cover)*1.6*(1.-night*.5);
           }
           if(night>.01&&h>.03){ vec3 q=floor(d*170.); float r=h2(q.xy+q.z*3.1); c+=step(.9975,r)*night*smoothstep(.03,.3,h)*(.5+.5*h2(q.yz)); }
-          c=mix(c,glow,smoothstep(size,size+.0006,s));
+          if(aurora>.01&&h>.02){ vec2 q=d.xz/(h+.3); float w=vn(q*1.1+vec2(time*.04,0.))*2.2+vn(q*2.6-time*.03)*.5, b=abs(fract(q.x*.5+q.y*.22+w)-.5)*2.; float s1=pow(1.-b,5.)*(.55+.45*vn(vec2(q.x*14.+w*6.,time*.3))); c+=mix(vec3(.08,.95,.55),vec3(.5,.25,.95),smoothstep(.12,.55,h))*s1*aurora*smoothstep(.02,.14,h)*smoothstep(.95,.35,h)*.75; }
+          c=mix(c,fog,veil*.55*(1.-smoothstep(.1,.9,h))); c+=glow*pow(s,180.)*.35; c=mix(c,glow*mix(4.,1.6,night),smoothstep(size,size+.0006,s)*(1.-veil*.8));
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }` }));
     sky.frustumCulled = false; sky.renderOrder = -3; scene.add(sky);
-    let zone = 0;
-    // Returns the zone's name when a new one begins.
+    let zone = 0; scene.userData.air = { now, sunDir }; const wet = typeof Look !== 'undefined' && o.trek ? Look.weather(scene) : null, fogN = scene.fog.near, fogF = scene.fog.far; let wx = null;
+    // Returns the zone's name when a new one begins. With a trek, each stage names its own sky and weather instead.
     function set(d) {
+      if (o.trek) {
+        wx = o.trek.sky(d); const a = zones[wx.a % zones.length], b = zones[wx.b % zones.length]; for (const k in now) { if (now[k].isColor) now[k].lerpColors(a[k], b[k], wx.t); else if (typeof now[k] === 'number') now[k] = lerp(a[k], b[k], wx.t); }
+        const dull = Math.max(wx.rain * 0.4, wx.snow * 0.3, wx.dust * 0.25); sun.color.copy(now.sun); sun.intensity = now.sunI * (1 - dull); amb.color.copy(now.amb); amb.groundColor.copy(now.low); amb.intensity = now.ambI * (1 + dull * 0.3); scene.fog.color.copy(now.fog); scene.fog.near = fogN * (1 - wx.fog * 0.75); scene.fog.far = fogF * (1 - wx.fog * 0.5); U.night.value = now.night; U.aurora.value = now.aurora; U.veil.value = wx.fog; return null;
+      }
       const n = zones.length, f = Math.max(0, d) / o.zoneLen, i = Math.floor(f), t = smooth(0.7, 1, f - i), a = zones[i % n], b = zones[(i + 1) % n];
       for (const k in now) { if (now[k].isColor) now[k].lerpColors(a[k], b[k], t); else if (typeof now[k] === 'number') now[k] = lerp(a[k], b[k], t); }
       sun.color.copy(now.sun); sun.intensity = now.sunI; amb.color.copy(now.amb); amb.groundColor.copy(now.low); amb.intensity = now.ambI;
-      scene.fog.color.copy(now.fog); U.night.value = now.night;
+      scene.fog.color.copy(now.fog); U.night.value = now.night; U.aurora.value = now.aurora;
       const z = Math.floor(f + 0.15), changed = z !== zone && d > 1; zone = z; return changed ? zones[z % n].name : null;
     }
     function follow(cam, x, y, z, time) {
-      sky.position.copy(cam.position); U.time.value = time;
+      sky.position.copy(cam.position); if (wet && wx) wet.draw(cam, clamp(time - U.time.value, 0, 0.1), wx, innerHeight, now.dust || now.fog); U.time.value = time;
       const q = v => Math.round(v / 2) * 2; sun.target.position.set(q(x), q(y), q(z)); sun.position.copy(sun.target.position).addScaledVector(sunDir, 130);
     }
     return { now, sun, sunDir, set, follow, reset() { zone = 0; } };
@@ -299,7 +337,7 @@ const Kit = (() => {
 
   // ---------- the run loop ----------
   function run(game) {
-    Shell.build(game); const $ = Shell.$, G = { state: 'title', overT: 0, shake: 0 }, S = game.sound, id = game.id;
+    Shell.build(game); const $ = Shell.$, G = { state: 'title', overT: 0, shake: 0 }, S = game.sound, id = game.id, trek = game.trek; if (trek) Trek.mount(trek, d => begin(d));
     let muted = Arcade.store.get('muted', false);
 
     // Controls: a stick (keys, touch drag or gamepad), one action button that can be held, and quick taps for tricks.
@@ -331,16 +369,18 @@ const Kit = (() => {
     function combo(text) { const e = $('combo'); if (e.textContent !== text) e.textContent = text; }
     function buzz(ms) { if (coarse && navigator.vibrate) try { navigator.vibrate(ms); } catch { /* not allowed */ } }
     function setState(s) { G.state = s; document.body.dataset.state = s; $('pause').hidden = s !== 'pause'; $('over').hidden = true; }
-    function begin() {
-      if (Live.watching) return; game.reset(G, false); Live.start(id); if (letters) letters.reset(G.d); G.overT = 0; G.shake = 0; I.buffer = 0; I.taps.length = 0; $('pops').textContent = $('hints').textContent = ''; combo(''); FX.clear(); cut = true;
+    function begin(d) {
+      if (Live.watching) return; d = typeof d === 'number' ? d : 0; game.reset(G, false, d); if (trek) Trek.begin(trek, G, d); Live.start(id); if (letters) letters.reset(G.d); G.overT = 0; G.shake = 0; I.buffer = 0; I.taps.length = 0; $('pops').textContent = $('hints').textContent = ''; combo(''); FX.clear(); cut = true;
       S.start(); Arcade.startRun(id); setState('play'); if (document.activeElement) document.activeElement.blur(); if (game.intro) say(coarse ? game.intro[1] : game.intro[0], 'hint');
     }
     function pause(on) {
-      if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); S.sleep(); $('resume').focus(); }
+      if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); S.sleep(); $('resume').focus(); if (trek) Trek.paused(G.d); }
       else if (!on && G.state === 'pause') { setState('play'); S.wake(); held.clear(); keyHeld = actHeld = false; document.activeElement.blur(); }
     }
     const pack = () => ({ ...(game.live ? game.live.pack(G) : {}), ...(letters ? { _L: letters.pack() } : {}) });
-    function finish(title, stats, note) { Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note }); }
+    function finish(title, stats, note, win = false) { if (G.state !== 'play' || G.won > 0 && !win) return; Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note, win }); if (trek) Trek.ended(G.d, win); }
+    // A crash that costs a life; the last one ends the run
+    function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; [62, 58, 55, 50].forEach((n, i) => S.tone(n, { t: i * 0.17, len: 0.7, vol: 0.2 })); finish(title || 'Out of lives', game.stats(G), `Reached stage ${G.stage + 1}`); return true; }
 
     const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
@@ -360,18 +400,18 @@ const Kit = (() => {
     };
     const put = (e, t) => { if (e.textContent !== t) e.textContent = t; }, hud = {}; ['score', 'mult', 'speed', 'dist', 'gap', 'gapfill', 'danger'].forEach(k => { hud[k] = $(k); });
     function drawHud() {
-      Shell.tick(G.score, say); const h = game.hud(G); put(hud.score, Math.round(G.score).toLocaleString()); put(hud.mult, h.mult); hud.mult.className = h.hot ? 'hot' : ''; put(hud.speed, String(Math.round(h.speed * 3.6))); put(hud.dist, h.right);
+      Shell.tick(G.score, say); if (trek) Trek.hud(G); const h = game.hud(G); put(hud.score, Math.round(G.score).toLocaleString()); put(hud.mult, h.mult); hud.mult.className = h.hot ? 'hot' : ''; put(hud.speed, String(Math.round(h.speed * 3.6))); put(hud.dist, h.right);
       put(hud.gap, h.meter); hud.gapfill.style.transform = `scaleX(${clamp(h.fill, 0, 1)})`; const cl = h.near ? 'near' : ''; if (hud.danger.className !== cl) hud.danger.className = cl;
     }
-    let last = 0, clock = 0; const rear = game.rear && new T.PerspectiveCamera(66, 3, 0.1, 4000), glass = $('mirror');
-    const api = { G, I, say, combo, finish, buzz, camera: C, held, $ };
+    let last = 0, clock = 0, sort = 0; const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null, gate = trek && trek.o.place ? Trek.gates(scene, trek) : null, rear = game.rear && new T.PerspectiveCamera(66, 3, 0.1, 4000), glass = $('mirror');
+    const api = { G, I, say, combo, finish, hurt, buzz, camera: C, held, $, trek };
     const letters = game.letters ? Letters(scene, { ...game.letters, say, tone: S.tone }) : null; api.letters = letters;
-    function step(dt) { read(); I.buffer = Math.max(0, I.buffer - dt); G.shake = Math.max(0, G.shake - dt * 1.8); game.step(dt, api); if (letters && G.state === 'play' && !(G.down > 0)) letters.step(G); }
+    function step(dt) { read(); I.buffer = Math.max(0, I.buffer - dt); G.shake = Math.max(0, G.shake - dt * 1.8); game.step(dt, api); if (trek && G.state === 'play') { const was = G.stage, r = Trek.step(trek, G, dt, say, S.tone); if (G.stage !== was && game.stage) game.stage(G, api); if (G.won > 0 && game.coast) game.coast(G, dt); if (r) finish(`You beat ${Arcade.GAMES[id].name}`, game.stats(G), G.from ? '' : 'Finished', true); } if (letters && G.state === 'play' && !(G.down > 0)) letters.step(G); }
     function render(dt) {
-      game.draw(dt, clock, api); if (letters) letters.draw(clock); FX.update(dt, cam, H * ratio); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, W, H); renderer.setScissorTest(false); renderer.render(scene, cam);
+      game.draw(dt, clock, api); if (--sort < 0) { sort = 90; twins(scene); } if (gate) gate(G.d); if (trek && G.won > 0 && dt > 0) { const p = trek.o.place(G.d); Trek.confetti(FX, cam.position.x * 0.5 + p.x * 0.5, p.y, p.z + (p.near || 0), dt); } if (letters) letters.draw(clock); FX.update(dt, cam, H * ratio); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, W, H); renderer.setScissorTest(false); if (lens) lens.render(scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 18) / 30, 0, 1)); else renderer.render(scene, cam);
       if (rear) { // a rear-view mirror drawn into the frame that the page provides
         const show = (G.state === 'play' || G.state === 'pause') && game.rear(G, rear); glass.classList.toggle('on', show);
-        if (show) { const r = glass.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b; renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.render(scene, rear); renderer.setScissorTest(false); }
+        if (show) { const r = glass.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b; if (lens) lens.inset(scene, rear, x, y, w, h); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.render(scene, rear); renderer.setScissorTest(false); } }
       }
       if (G.state === 'play') drawHud();
     }
@@ -386,7 +426,7 @@ const Kit = (() => {
     function frame(t) {
       requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t;
       if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5);
-      if (slow > 70 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); slow = 0; resize(); }
+      if (slow > 70 && ratio > 0.8) { slow = 0; if (lens && lens.level > 1) lens.level = 1; else { ratio = Math.max(0.75, ratio * 0.8); resize(); } }
       advance(clamp(raw, 0, 0.05));
     }
 
@@ -425,15 +465,15 @@ const Kit = (() => {
     showMute(); game.reset(G, true);
     // Watching: the same drawing code, fed by somebody else's run
     const view2 = Live.watching ? Live.viewer(id, {
-      G, say, advance, reset() { game.reset(G, false); if (letters) letters.reset(G.d); FX.clear(); cut = true; setState('play'); },
+      G, say, advance, reset() { game.reset(G, false, 0); if (trek) Trek.begin(trek, G); if (letters) letters.reset(G.d); FX.clear(); cut = true; setState('play'); },
       unpack(g, X) { if (game.live) game.live.unpack(g, X); if (letters && X._L) letters.unpack(X._L); }, after(g, was, dt) { if (g.down > 0 && !(was.down > 0)) g.shake = 1; if (Math.abs(g.d - was.d) > 40) cut = true; if (game.live && game.live.after) game.live.after(g, was, dt); }
     }) : null;
     if (!window.HOLD && !Live.embedded) requestAnimationFrame(t => { last = t; frame(t); });   // HOLD lets a test drive the frames itself; the town drives its screens
-    return Object.assign(api, { step, advance, begin, press, pause, renderer, scene, cam });
+    return Object.assign(api, { step, advance, begin, press, pause, renderer, scene, cam, lens });
   }
 
   // Adds live values (getters included) to the object a game exposes.
   const expose = (o, more) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(more));
 
-  return { expose, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, particles, stream, strip, props, sound, run };
+  return { twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, particles, stream, strip, props, sound, run };
 })();

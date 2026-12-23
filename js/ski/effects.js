@@ -58,7 +58,7 @@ const Effects = (() => {
     pts.push({ x, d, c: Math.cos(heading), s: Math.sin(heading), w: 0.06 + edge * 0.17, on: on ? 0.42 + edge * 0.3 : 0 });
     if (pts.length > K) pts.shift();
     const o = pts[pts.length - 1];
-    tracks.position.set(o.x, -World.SLOPE * o.d, -o.d);
+    tracks.position.set(o.x, World.height(o.d), -o.d);
     for (let i = 0; i < K; i++) {
       const q = pts[Math.min(i, pts.length - 1)];
       [-0.19 - q.w, -0.19 + q.w, 0.19 - q.w, 0.19 + q.w].forEach((e, j) => {

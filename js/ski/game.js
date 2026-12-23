@@ -1,14 +1,17 @@
 /* Rules, controls, camera and screens. */
 const Game = (() => {
-  const T = THREE, { clamp, lerp, ground, snowHeight, centre } = World;
+  const T = THREE, { clamp, lerp, ground, snowHeight, centre, trek } = World;
   const $ = id => document.getElementById(id);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Tuning. Speeds are in metres per second.
   const TUNE = {
-    pull: 7.5, topUpright: 24, topTuck: 33, brake: 15, minSpeed: 5, gravity: 21, hop: 6.2, pop: 3.8,
-    gateBoost: 2.2, spinRate: 7.2, avStart: 19.5, avMax: 30.5, avRamp: 340, gapStart: 75, gapMax: 105, downTime: 1.35
+    topUpright: 24, topTuck: 33, brake: 15, minSpeed: 5, gravity: 21, hop: 6.2, pop: 3.8,
+    gateBoost: 2.2, spinRate: 7.2, slide: [19, 24.5, 28.5], gapStart: 75, gapMax: 105, net: 12, downTime: 1.35
   };
+
+  // How hard the hill pulls, and how much faster everything goes, compared with a 30% slope
+  const pull = d => 2.2 + 17.7 * clamp(World.grade(d), 0.04, 0.7), swift = d => Math.sqrt(pull(d) / 7.5);
 
   const store = Arcade.store;
   let muted = store.get('muted', false), hinted = false;
@@ -43,12 +46,20 @@ const Game = (() => {
 
   // ---------- state ----------
   const G = { state: 'title' };
-  const fresh = () => ({
-    x: 0, d: 0, y: ground(0, 0), v: 0, a: 0, move: 0, vy: 0, vg: 0, grounded: true, big: false, airT: 0, spin: 0, flip: 0, latchX: false, latchY: false,
-    down: 0, safe: 0, squash: 0, av: -TUNE.gapStart, gap: TUNE.gapStart, score: 0, mult: 1, streak: 0, bestStreak: 0, gates: 0, nextGate: 0,
-    trickPts: 0, trickName: '', time: 0, overT: 0, shake: 0, steer: 0, tuck: 0, tumble: 0, edge: 0, nx: 0, ny: 1, nz: -World.SLOPE
+  const fresh = (from = 0) => ({
+    x: from ? World.line(from) : 0, d: from, y: ground(from ? World.line(from) : 0, from), v: 0, a: 0, move: 0, vy: 0, vg: 0, grounded: true, big: false, airT: 0, spin: 0, flip: 0, latchX: false, latchY: false,
+    down: 0, safe: 0, squash: 0, av: from - TUNE.gapStart, gap: TUNE.gapStart, score: 0, mult: 1, streak: 0, bestStreak: 0, gates: 0, nextGate: Math.max(0, Math.ceil((from + 15 - World.GATE0) / World.GATE_GAP)),
+    trickPts: 0, trickName: '', time: 0, overT: 0, shake: 0, steer: 0, tuck: 0, tumble: 0, edge: 0, nx: 0, ny: 1, nz: -World.grade(from), win: false, why: '', tipIce: false
   });
-  Object.assign(G, fresh());
+  Object.assign(G, fresh()); Trek.mount(trek, d => begin(d)); const party = Kit.particles(World.scene, 260), stageGate = Trek.gates(World.scene, trek);
+
+  // A snow groomer that climbs the piste towards you
+  const cat = { on: false, d: 0, o: 0, next: 0, near: false }, catMesh = new T.Group(); { const m = new T.Mesh(Forge.geo('groomer'), Forge.solid); m.castShadow = true; const lamp = new T.Mesh(new T.SphereGeometry(0.22, 10, 8), new T.MeshBasicMaterial({ color: '#ff9a1f' })); lamp.position.set(0, 3.1, 0); catMesh.add(m, lamp); catMesh.userData.lamp = lamp; catMesh.scale.setScalar(1.15); catMesh.visible = false; World.scene.add(catMesh); }
+  function groomer(dt) {
+    const p = World.stageAt(G.d).p; if (!cat.on) { if (p.cats > 0 && G.d > cat.next && G.d < trek.len - 400) Object.assign(cat, { on: true, near: false, d: G.d + 250, o: (Math.random() - 0.5) * 22 }); return; }
+    const was = cat.d - G.d; cat.d -= 6.5 * dt; const gap = cat.d - G.d, dx = Math.abs(centre(cat.d) + cat.o - G.x); if (Math.abs(gap) < 3.2 && dx < 2.5 && G.y - snowHeight(G.x, G.d) < 2.6) crash('Snow groomer', centre(cat.d) + cat.o < G.x ? 1 : -1); else if (was > 0 && gap <= 0 && dx < 5 && G.down <= 0) points(150, 'Close call');
+    if (gap < -16) { cat.on = false; cat.next = G.d + lerp(1100, 380, p.cats) * (0.7 + Math.random() * 0.6); }
+  }
 
   const pops = $('pops');
   function say(text, cls = '') {
@@ -71,23 +82,24 @@ const Game = (() => {
     place: d => ({ x: World.line(d) + (Math.random() - 0.5) * 5 }), pos: (o, out) => out.set(o.x, World.snowHeight(o.x, o.d) + 1.3, -o.d), me: g => g,
     perk(g) { g.av -= 35; return 'Avalanche pushed back 35 m'; }, say, tone: (n, o) => Sound.note(n, o)
   });
-  function begin() {
-    if (Live.watching) return; World.reset(Live.seed()); Live.start('ski'); Effects.clear();
-    Object.assign(G, fresh()); letters.reset(G.d); G.v = 9; wantJump = 0; pops.textContent = $('hints').textContent = '';
+  function begin(d) {
+    if (Live.watching) return; d = typeof d === 'number' ? d : 0; World.reset(Live.seed(), d); Live.start('ski'); Effects.clear(); party.clear();
+    Object.assign(G, fresh(d)); Trek.begin(trek, G, d); Object.assign(cat, { on: false, next: d + 300 }); letters.reset(G.d); G.v = 9; wantJump = 0; pops.textContent = $('hints').textContent = '';
     camBlend = G.state === 'title' ? 0 : 1; camReady = false;
     Sound.start(); Arcade.startRun('ski'); setState('play'); if (document.activeElement) document.activeElement.blur();
   }
   function pause(on) {
-    if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); Sound.sleep(); $('resume').focus(); }
+    if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); Sound.sleep(); $('resume').focus(); Trek.paused(G.d); }
     else if (!on && G.state === 'pause') { setState('play'); Sound.wake(); keys.clear(); document.activeElement.blur(); }
   }
 
   // ---------- rules ----------
+  function hurt(title) { if (!Trek.hurt(G, say)) return false; finish(title); return true; }
   function crash(why, side = 0) {
-    if (G.down > 0 || G.safe > 0) return;
+    if (G.down > 0 || G.safe > 0 || G.won > 0) return;
     G.down = TUNE.downTime; G.v *= 0.32; G.mult = 1; G.streak = 0; G.shake = 1; G.tumble = 1;
     G.spin = G.flip = 0; G.big = false; if (side) G.x += side * 1.3;
-    Effects.burst(G.x, G.y, -G.d, 90, 8, 0.8); Sound.crash(); say(why, 'bad');
+    Effects.burst(G.x, G.y, -G.d, 90, 8, 0.8); Sound.crash(); say(why, 'bad'); hurt('Wiped out');
   }
 
   function land() {
@@ -108,8 +120,14 @@ const Game = (() => {
       const label = names.join(' '), raw = (s * 350 + f * 450) * (s && f ? 1.5 : 1) * (s + f > 1 ? 1.4 : 1);
       const p = points(raw, label[0].toUpperCase() + label.slice(1), 'big');
       if (p > G.trickPts) { G.trickPts = p; G.trickName = label[0].toUpperCase() + label.slice(1); }
-      G.v = Math.min(36, G.v + 3); Sound.trick();
+      G.v = Math.min(44, G.v + 3); Sound.trick();
     } else if (G.airT > 0.9) points(80, 'Big air');
+  }
+
+  // Would leaving the snow now keep the skier in the air for this many seconds?
+  function floats(g, secs) {
+    for (let t = 0.15; t <= secs; t += 0.1) { const x = g.x + Math.sin(g.move) * g.v * t, d = g.d + Math.cos(g.move) * g.v * t; if (g.y + g.vg * t - TUNE.gravity * t * t / 2 < ground(x, d) + 0.02) return false; }
+    return true;
   }
 
   function step(dt) {
@@ -128,12 +146,14 @@ const Game = (() => {
       g.tuck = lerp(g.tuck, big ? 0.35 : Math.max(0, iy), 1 - Math.exp(-dt * 8));
       if (g.grounded) {
         g.a = lerp(g.a, g.steer * (0.98 - 0.36 * g.tuck), 1 - Math.exp(-dt * lerp(6.2, 4, clamp(g.v / 34, 0, 1))));
-        g.move = lerp(g.move, g.a, 1 - Math.exp(-dt * 6.5)); // skis lead, momentum follows
+        g.ice = World.icy(g.x, g.d); if (g.ice && !g.tipIce) { g.tipIce = true; say('Ice! No grip', 'hint'); }
+        g.move = lerp(g.move, g.a, 1 - Math.exp(-dt * (g.ice ? 1.3 : 6.5))); // skis lead, momentum follows
         const top = lerp(TUNE.topUpright, TUNE.topTuck, g.tuck), off = Math.abs(g.x - centre(g.d)) - World.HALF;
-        let acc = TUNE.pull * Math.cos(g.move) - TUNE.pull * (g.v / top) ** 2 - Math.abs(g.a - g.move) * g.v * 0.32;
-        if (iy < -0.1) acc += TUNE.brake * iy;
+        let acc = pull(g.d) * Math.cos(g.move) - 7.5 * (g.v / top) ** 2 - Math.abs(g.a - g.move) * g.v * 0.32;
+        if (iy < -0.1) acc += TUNE.brake * iy * (g.ice ? 0.2 : 1);
         if (off > 0) acc -= Math.min(9, off * 0.9) * (g.v / 20);
-        g.v = clamp(g.v + acc * dt, TUNE.minSpeed, 38);
+        g.v = clamp(g.v + acc * dt, TUNE.minSpeed, 46);
+        if (off > 0) g.x -= Math.sign(g.x - centre(g.d)) * Math.min(7, off * 0.55) * dt; // the bank slides you back
       } else if (big) {
         if (Math.abs(ix) < 0.2) g.latchX = false;
         if (Math.abs(iy) < 0.2) g.latchY = false;
@@ -147,23 +167,30 @@ const Game = (() => {
     }
 
     g.x += Math.sin(g.move) * g.v * dt; g.d += Math.cos(g.move) * g.v * dt;
-    const c = centre(g.d), lim = World.HALF + 22;
-    g.x = clamp(g.x, c - lim, c + lim);
+    // Safety net or deep drift: both throw you back towards the piste
+    const c = centre(g.d), lim = World.HALF + TUNE.net, over = g.x - c, s0 = Math.sign(over);
+    if (Math.abs(over) > lim) {
+      const hit = Math.max(0, Math.sin(g.move) * s0 - World.bend(g.d) * s0) * g.v; g.x = c + s0 * (lim - 0.05); g.a = g.move = -s0 * 0.3 + World.bend(g.d);
+      if (hit > 2.5) { g.v *= 0.72; g.shake = Math.max(g.shake, 0.5); Effects.burst(g.x, g.y, -g.d, 40, 6, 0.8); Sound.land(); say(World.netAt(s0, g.d) ? 'Into the net' : 'Deep snow', 'bad'); if (g.streak) { g.streak = 0; g.mult = 1; } }
+    }
 
     // Height, take-off and landing
     const h = ground(g.x, g.d), onRamp = World.rampAt(g.d) && Math.abs(g.x - World.rampAt(g.d).g.x) < 3.2;
     if (g.grounded) {
-      const vg = clamp((h - g.y) / dt, -30, 14);
+      const vg = clamp((h - g.y) / dt, -40, 14);
       if (g.wasRamp && !onRamp && g.vg - vg > 3) { // off the lip
         g.grounded = false; g.big = g.down <= 0; g.airT = 0; g.vy = Math.max(3, g.vg) + (wantJump ? TUNE.pop : 0); wantJump = 0;
         g.latchX = Math.abs(ix) > 0.2; g.latchY = Math.abs(iy) > 0.2; g.y += g.vy * dt; Sound.jump();
         if (!hinted && g.big) { hinted = true; say(matchMedia('(pointer: coarse)').matches ? 'Drag to spin or flip, let go to land' : 'Arrows spin and flip, let go to land', 'hint'); }
+      } else if (!onRamp && !g.wasRamp && g.v > 14 && g.vg - vg > 0.25 && floats(g, 0.45)) { // over a roll: the snow drops away
+        const long = floats(g, 0.75); g.grounded = false; g.big = g.down <= 0 && long; g.airT = 0; g.vy = g.vg + (wantJump ? TUNE.pop : 0); wantJump = 0;
+        g.latchX = Math.abs(ix) > 0.2; g.latchY = Math.abs(iy) > 0.2; g.y += g.vy * dt; if (g.big) Sound.jump();
       } else if (wantJump && g.down <= 0 && !onRamp) {
         g.grounded = false; g.big = false; g.airT = 0; g.vy = vg + TUNE.hop; g.y += g.vy * dt; wantJump = 0; Sound.jump();
       } else { g.y = h; g.vg = g.vg * 0.5 + vg * 0.5; }
     } else {
       g.airT += dt; g.vy -= TUNE.gravity * dt; g.y += g.vy * dt;
-      if (g.y <= h) { g.y = h; g.vg = -World.SLOPE * g.v; land(); }
+      if (g.y <= h) { g.y = h; g.vg = -World.grade(g.d) * g.v; land(); }
     }
     g.wasRamp = onRamp;
 
@@ -174,6 +201,7 @@ const Game = (() => {
       else if (gapX < 1.4 && g.v > 15 && g.down <= 0 && g.safe <= 0) { points(50, 'Close call'); Sound.near(); }
     }
 
+    if (g.state !== 'play') return; groomer(dt); if (g.state !== 'play') return;
     // Gates
     const gt = World.gate(g.nextGate);
     if (g.d >= gt.d) {
@@ -182,7 +210,7 @@ const Game = (() => {
         gt.state = 1; g.gates++; g.streak++; g.bestStreak = Math.max(g.bestStreak, g.streak);
         const up = Math.min(8, 1 + Math.floor(g.streak / 2)); points(100, 'Gate');
         if (up > g.mult) g.mult = up;
-        g.v = Math.min(36, g.v + TUNE.gateBoost); Sound.gate(g.streak);
+        g.v = Math.min(44, g.v + TUNE.gateBoost); Sound.gate(g.streak);
       } else {
         gt.state = -1; if (g.streak > 1) say('Streak lost', 'bad');
         g.streak = 0; g.mult = 1; Sound.miss();
@@ -193,9 +221,11 @@ const Game = (() => {
     g.score += (g.d - prevD);
 
     // Avalanche: speeds up with distance, eases off while you are on the ground
-    const as = Math.min(TUNE.avMax, TUNE.avStart + g.d / TUNE.avRamp) * (g.down > 0 ? 0.85 : 1);
+    const as = trek.ramp(g.d, ...TUNE.slide) * swift(Math.max(0, (g.av + g.d) / 2)) * (g.down > 0 ? 0.85 : 1);
     g.av = Math.max(g.av + as * dt, g.d - TUNE.gapMax); g.gap = g.d - g.av;
-    if (g.gap < 2.5) finish(); else if (g.down <= 0) letters.step(g);
+    if (g.won > 0) { g.safe = 1; g.av = Math.min(g.av, g.d - 60); }
+    if (g.gap < 2.5) { if (hurt('Buried')) return; Object.assign(g, { av: g.d - 75, v: 15, down: 0, tumble: 0, safe: 2.4, shake: 1, gap: 75, streak: 0, mult: 1 }); Effects.powder(g.d - 3, 50); Sound.crash(); say('Buried! Dug yourself out', 'bad'); } else if (g.down <= 0) letters.step(g);
+    const stage = g.stage, done = Trek.step(trek, g, dt, say, (n, o) => Sound.note(n, o)); if (g.stage !== stage) g.av -= 25; if (done) { finish(`You beat ${Arcade.GAMES.ski.name}`, true); return; }
 
     const edge = Math.min(1, Math.abs(g.a) * 0.9 + (iy < -0.1 ? 0.7 : 0));
     g.edge = edge; snow(dt);
@@ -211,17 +241,18 @@ const Game = (() => {
     if (g.gap < 60 && Math.random() < dt * 90 * (1 - g.gap / 60)) Effects.powder(g.av, 2);
   }
 
-  const pack = () => ({ _L: letters.pack() });
-  function finish() {
-    Live.end(G, pack); G.overT = 0; G.v = 0; G.gap = 0; G.shake = 1;
+  const pack = () => ({ _L: letters.pack(), _ct: cat.on ? [Math.round(cat.d * 10) / 10, Math.round(cat.o * 10) / 10] : 0 });
+  function finish(title, win = false) {
+    if (G.state !== 'play') return; Live.end(G, pack); G.overT = 0; G.win = win; G.why = title; if (!win) { G.v = 0; G.shake = 1; } if (title === 'Buried') G.gap = 0;
     const trick = G.trickName ? `${G.trickName}, ${G.trickPts.toLocaleString()}` : 'None yet';
-    Shell.over({ score: G.score, title: 'Buried', stats: [['Distance', `${Math.round(G.d).toLocaleString()} m`], ['Gates', G.gates], ['Longest streak', G.bestStreak], ['Best trick', trick]], note: G.trickName });
-    Effects.powder(G.av + 4, 60); Sound.over(); setState('over'); $('over').hidden = true;
+    Shell.over({ score: G.score, title, win, stats: [['Distance', `${Math.round(G.d).toLocaleString()} m`], ['Gates', G.gates], ['Longest streak', G.bestStreak], ['Best trick', trick]], note: win ? (G.from ? '' : 'Finished') : `Reached stage ${G.stage + 1}` });
+    if (!win) { Effects.powder(G.av + 4, 60); Sound.over(); } setState('over'); $('over').hidden = true; Trek.ended(G.d, win);
   }
 
   // ---------- drawing ----------
   const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
+  const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null;
   const cam = new T.PerspectiveCamera(60, 1, 0.2, 2000), rear = new T.PerspectiveCamera(42, 3, 0.5, 2000);
   const pos = new T.Vector3(), look = new T.Vector3(), tp = new T.Vector3(), tl = new T.Vector3();
   let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), camBlend = 0, camReady = false, slow = 0;
@@ -245,8 +276,8 @@ const Game = (() => {
       tp.set(G.x + 5, G.y + 5 + t * 13, -G.d - 16 - t * 14); tl.set(G.x, G.y + 2, -G.d + 6);
     } else {
       const back = lerp(6.4, 7.6, fast), cx = G.x - Math.sin(G.move) * back * 0.55, cd = G.d - back;
-      tp.set(cx, Math.max(G.y + 3.5 + World.SLOPE * back * 0.55, snowHeight(cx, cd) + 1.6), -cd);
-      tl.set(G.x + Math.sin(G.move) * 5, G.y + 0.9 - World.SLOPE * 7, -G.d - 9);
+      tp.set(cx, Math.max(G.y + 3.4 + World.grade(G.d) * back * 0.6, snowHeight(cx, cd) + 1.7), -cd);
+      tl.set(G.x + Math.sin(G.move) * 5, G.y + 0.9 + clamp(World.height(G.d + 26) - World.height(G.d), -15, 0) * 0.27, -G.d - 9);
     }
     if (cam.aspect < 0.8) fov = Math.min(88, fov * 1.2);
     if (!camReady) { if (G.state === 'title' || camBlend === 1) { pos.copy(tp); look.copy(tl); } camReady = true; }
@@ -270,7 +301,7 @@ const Game = (() => {
   const hud = { score: $('score'), mult: $('mult'), speed: $('speed'), dist: $('dist'), gap: $('gap'), fill: $('gapfill'), danger: $('danger'), mirror: $('mirror') };
   const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
   function drawHud() {
-    Shell.tick(G.score, say); put(hud.score, Math.round(G.score).toLocaleString()); put(hud.mult, 'x' + G.mult); hud.mult.className = G.mult > 1 ? 'hot' : '';
+    Shell.tick(G.score, say); Trek.hud(G); put(hud.score, Math.round(G.score).toLocaleString()); put(hud.mult, 'x' + G.mult); hud.mult.className = G.mult > 1 ? 'hot' : '';
     put(hud.speed, String(Math.round(G.v * 3.6))); put(hud.dist, Math.round(G.d).toLocaleString() + ' m');
     put(hud.gap, Math.max(0, Math.round(G.gap)) + ' m'); hud.fill.style.transform = `scaleX(${clamp(G.gap / TUNE.gapMax, 0, 1)})`;
     hud.danger.className = G.gap < 45 ? 'near' : '';
@@ -290,17 +321,19 @@ const Game = (() => {
       crouch: title ? 0.16 : clamp(0.32 + G.tuck * 0.62 + G.squash * 0.6 + (G.grounded ? 0 : G.big ? 0.25 : 0.1), 0, 1),
       lean: title ? 0 : G.grounded ? G.a * 1.05 : G.steer * 0.3, air: G.grounded ? 0 : 1, wind: title ? 0.35 : clamp(G.v / 22, 0, 1), idle: title ? 1 : 0
     }, dt, clock);
-    Skier.root.visible = G.state !== 'over';
+    Skier.root.visible = !(G.state === 'over' && G.why === 'Buried') && !(G.state === 'play' && G.safe > 0 && G.down <= 0 && !(G.won > 0) && Math.floor(clock * 14) % 2);
+    catMesh.visible = cat.on && playing; if (catMesh.visible) { const x = centre(cat.d) + cat.o; catMesh.position.set(x, snowHeight(x, cat.d), -cat.d); catMesh.rotation.set(Math.atan(-World.grade(cat.d)), -Math.atan(World.bend(cat.d)), 0, 'YXZ'); catMesh.userData.lamp.material.color.setScalar(1).multiply(blink.set(Math.sin(clock * 9) > 0 ? '#ff9a1f' : '#5a2a08')).multiplyScalar(Math.sin(clock * 9) > 0 ? 4 : 1); }
+    stageGate(G.d); if (G.won > 0 && dt > 0) Trek.confetti(party, G.x, G.y, -G.d, dt); party.update(dt, cam, H * ratio);
 
     Effects.avalanche(title ? -74 : G.av, clock, title ? 0.12 : 1);
     camera(dt, clock);
-    const zone = World.atmosphere(G.d);
-    if (zone && G.state === 'play') say(zone, 'hint');
+    World.atmosphere(G.d);
     World.update(cam, G.x, G.y, G.d, clock);
     letters.draw(clock); Effects.update(dt, cam, clock, H * ratio);
 
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
-    renderer.shadowMap.needsUpdate = true; renderer.clear(); renderer.render(World.scene, cam);
+    if (--sort < 0) { sort = 90; Kit.twins(World.scene); }
+    renderer.shadowMap.needsUpdate = true; if (lens) lens.render(World.scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 20) / 30, 0, 1)); else { renderer.clear(); renderer.render(World.scene, cam); }
 
     // Rear view while the slide is close
     const show = playing && G.gap < 80 && G.d > 30;
@@ -309,21 +342,21 @@ const Game = (() => {
       const r = hud.mirror.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b;
       rear.position.set(G.x, snowHeight(G.x, G.d) + 3, -G.d - 1); rear.lookAt(lerp(G.x, centre(G.d - 40), 0.5), snowHeight(G.x, G.d - 40) + 4, -G.d + 40);
       Skier.root.visible = false;
-      renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.clear(); renderer.render(World.scene, rear);
+      if (lens) lens.inset(World.scene, rear, x, y, w, h); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.clear(); renderer.render(World.scene, rear); }
       Skier.root.visible = true;
     }
-    $('whiteout').style.opacity = G.state === 'over' ? clamp(1 - G.overT / 0.9, 0, 1) : playing ? clamp(1 - G.gap / 14, 0, 0.85) : 0;
+    $('whiteout').style.opacity = G.state === 'over' ? (G.why === 'Buried' ? clamp(1 - G.overT / 0.9, 0, 1) : 0) : playing ? clamp(1 - G.gap / 14, 0, 0.85) : 0;
     if (playing) drawHud();
   }
 
-  let last = 0, clock = 0;
+  let last = 0, clock = 0, sort = 0; const blink = new T.Color();
   function advance(dt) { // one drawn frame, simulated in small steps
     if (view2) { clock += dt; if (G.state === 'play') { G.shake = Math.max(0, G.shake - dt * 1.8); view2.apply(dt); } render(dt, clock); return; }
     if (G.state !== 'pause') clock += dt;
     if (G.state === 'play') for (let left = dt; left > 1e-5 && G.state === 'play';) { const s = Math.min(left, 1 / 90); step(s); left -= s; }
     if (G.state === 'play') Live.frame(G, dt, pack);
     else if (G.state === 'over') {
-      const before = G.overT; G.overT += dt; G.av += 24 * dt * Math.max(0, 1 - G.overT / 4);
+      const before = G.overT; G.overT += dt; if (!G.win) G.av += 24 * dt * Math.max(0, 1 - G.overT / 4);
       if (before < 1 && G.overT >= 1) { $('over').hidden = false; ($('nameform').hidden || matchMedia('(pointer: coarse)').matches ? $('again') : $('nameinput')).focus(); }
     }
     render(G.state === 'pause' ? 0 : dt, clock);
@@ -334,7 +367,7 @@ const Game = (() => {
     const raw = (t - last) / 1000; last = t;
     // Drop resolution on machines that cannot keep up
     if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5);
-    if (slow > 70 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.8); slow = 0; resize(); }
+    if (slow > 70 && ratio > 0.8) { slow = 0; if (lens && lens.level > 1) lens.level = 1; else { ratio = Math.max(0.75, ratio * 0.8); resize(); } }
     advance(clamp(raw, 0, 0.05));
   }
 
@@ -368,15 +401,15 @@ const Game = (() => {
   function toggleMute() { muted = !muted; store.set('muted', muted); showMute(); }
   function showMute() { Sound.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); }
   $('bmute').onclick = e => { toggleMute(); e.currentTarget.blur(); };
-  $('bpause').onclick = () => pause(true); $('play').onclick = begin; $('again').onclick = begin; $('quit').onclick = begin; $('resume').onclick = () => pause(false);
+  $('bpause').onclick = () => pause(true); $('play').onclick = () => begin(); $('again').onclick = () => begin(); $('quit').onclick = begin; $('resume').onclick = () => pause(false);
 
   showMute();
   World.reset(20); Object.assign(G, fresh());
   $('act').addEventListener('pointerdown', e => { e.preventDefault(); press(); });
   // Watching: the same drawing code, fed by somebody else's run
   const view2 = Live.watching ? Live.viewer('ski', {
-    G, say, advance, reset() { World.reset(Live.seed()); Effects.clear(); Object.assign(G, fresh()); letters.reset(0); camBlend = 1; camReady = false; setState('play'); },
-    unpack(g, X) { if (X._L) letters.unpack(X._L); },
+    G, say, advance, reset() { World.reset(Live.seed()); Effects.clear(); Object.assign(G, fresh()); Trek.begin(trek, G); letters.reset(0); camBlend = 1; camReady = false; setState('play'); },
+    unpack(g, X) { if (X._L) letters.unpack(X._L); if (X._ct !== undefined) { cat.on = Array.isArray(X._ct); if (cat.on) { cat.d = +X._ct[0] || 0; cat.o = clamp(+X._ct[1] || 0, -20, 20); } } },
     after(g, was, dt) {
       if (Math.abs(g.d - was.d) > 40) { camReady = false; Effects.clear(); } else snow(dt);
       if (g.down > 0 && !(was.down > 0)) { g.shake = 1; Effects.burst(g.x, g.y, -g.d, 90, 8, 0.8); } else if (g.grounded && !was.grounded) Effects.burst(g.x, g.y, -g.d, 24, 4, 0.55);
@@ -384,5 +417,5 @@ const Game = (() => {
     }
   }) : null;
   if (!window.HOLD && !Live.embedded) requestAnimationFrame(t => { last = t; frame(t); });
-  return { G, TUNE, keys, step, advance, begin, press };
+  return { G, TUNE, keys, step, advance, begin, press, trek, renderer, lens, scene: World.scene, cam, cat };
 })();

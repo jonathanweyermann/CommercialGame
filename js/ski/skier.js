@@ -7,9 +7,9 @@ const Skier = (() => {
   World.scene.add(root);
 
   const mat = (c, o) => new T.MeshLambertMaterial({ color: c, ...o });
-  const M = { jacket: mat('#e5301c'), dark: mat('#241a45'), skin: mat('#f2b48c'), helmet: mat('#ffffff'), lens: mat('#ffb400', { emissive: '#6b3a00' }), ski: mat('#ffd61f'), scarf: mat('#ffd61f', { side: T.DoubleSide }), pole: mat('#5c5780'), glove: mat('#1546d8'), boot: mat('#ffffff') };
+  const M = { jacket: mat('#e5301c'), scarf: mat('#ffd61f', { side: T.DoubleSide }) };
+  const part = (name, color, parent = rig) => Forge.mesh(name, color, parent), limb = part;
   const add = (geo, m, parent = rig) => { const o = new T.Mesh(geo, m); o.castShadow = true; parent.add(o); return o; };
-  const limb = (r, m) => add(new T.CapsuleGeometry(r, 1, 3, 8), m);
 
   function bibTexture() {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 128;
@@ -19,32 +19,16 @@ const Skier = (() => {
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
   }
 
-  // Skis with turned-up tips
-  const skis = [-1, 1].map(() => {
-    const g = new T.BoxGeometry(0.15, 0.035, 2.1, 1, 1, 14), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const z = p.getZ(i), f = clamp((-z - 0.72) / 0.33, 0, 1), b = clamp((z - 0.9) / 0.15, 0, 1);
-      p.setY(i, p.getY(i) + f * f * 0.2 + b * b * 0.05);
-      p.setX(i, p.getX(i) * (1 - f * f * 0.65) * (1 - 0.22 * (1 - Math.min(1, Math.abs(z) / 0.8))));
-    }
-    g.computeVertexNormals();
-    return add(g, M.ski);
-  });
-  const boots = [0, 1].map(() => add(new T.BoxGeometry(0.17, 0.26, 0.34), M.boot));
-  const thighs = [0, 1].map(() => limb(0.115, M.dark)), shins = [0, 1].map(() => limb(0.095, M.dark));
-  const torso = limb(0.215, M.jacket), hips = add(new T.SphereGeometry(0.21, 12, 8), M.dark);
+  const skis = [0, 1].map(() => part('ski', '#ffd61f')), boots = [0, 1].map(() => part('skiboot', '#ffffff'));
+  const thighs = [0, 1].map(() => limb('thigh', '#2c2152')), shins = [0, 1].map(() => limb('shin', '#2c2152'));
+  const torso = limb('torso', '#e5301c'), hips = part('pelvis', '#2c2152');
   // Race bib over the jacket
-  const bib = add(new T.CylinderGeometry(0.235, 0.232, 1, 14, 1, true), new T.MeshLambertMaterial({ map: bibTexture(), side: T.DoubleSide }));
-  const uppers = [0, 1].map(() => limb(0.085, M.jacket)), fores = [0, 1].map(() => limb(0.075, M.jacket));
-  const gloves = [0, 1].map(() => add(new T.SphereGeometry(0.1, 8, 6), M.glove));
-  const poles = [0, 1].map(() => add(new T.CylinderGeometry(0.018, 0.014, 1.2, 5), M.pole));
-  const baskets = [0, 1].map(() => add(new T.CylinderGeometry(0.07, 0.07, 0.02, 8), M.dark));
-  const head = new T.Group(); rig.add(head);
-  add(new T.SphereGeometry(0.2, 14, 10), M.helmet, head);
-  add(new T.SphereGeometry(0.165, 12, 8), M.skin, head).position.set(0, -0.06, -0.055);
-  const lens = add(new T.SphereGeometry(0.175, 14, 8, 0, Math.PI * 2, 1.1, 0.75), M.lens, head); lens.position.set(0, 0, -0.045); lens.scale.z = 1.02;
-  const stripe = add(new T.TorusGeometry(0.2, 0.022, 6, 20, Math.PI), M.jacket, head); stripe.rotation.y = Math.PI / 2; stripe.position.y = 0.01;
-  const pom = add(new T.SphereGeometry(0.065, 8, 6), M.jacket, head); pom.position.y = 0.22;
+  const bib = add(new T.CylinderGeometry(0.242, 0.222, 1, 18, 1, true), new T.MeshLambertMaterial({ map: bibTexture(), side: T.DoubleSide }));
+  const uppers = [0, 1].map(() => limb('upper', '#e5301c')), fores = [0, 1].map(() => limb('fore', '#e5301c'));
+  const gloves = [0, 1].map(() => part('hand', '#1546d8')); gloves[0].scale.set(-1.45, 1.45, 1.45); gloves[1].scale.setScalar(1.45);
+  const poles = [0, 1].map(() => part('pole'));
+  const head = new T.Group(); rig.add(head); part('head', '#f2b48c', head); part('face', null, head); part('skihelmet', '#ffffff', head); part('goggles', null, head);
+  const pom = add(new T.SphereGeometry(0.06, 8, 6), M.jacket, head); pom.position.y = 0.25;
 
   // Scarf, a ribbon that streams behind
   const SEG = 9, scarfGeo = new T.BufferGeometry(), sp = new Float32Array((SEG + 1) * 6), si = [];
@@ -54,12 +38,7 @@ const Skier = (() => {
   const knot = add(new T.TorusGeometry(0.13, 0.055, 6, 12), M.scarf);
 
   const V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0), dir = V(0, 0, 0);
-  function bone(m, a, b) {
-    dir.subVectors(b, a); const l = dir.length();
-    m.position.addVectors(a, b).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(UP, dir.divideScalar(l || 1));
-    m.scale.set(1, l, 1);
-  }
+  const bone = Forge.bone, ahead = V(0, 0, -1);
   // Middle joint of a two-part limb, bent towards `hint`
   function joint(a, b, len, hint) {
     const mid = V().addVectors(a, b).multiplyScalar(0.5), half = a.distanceTo(b) / 2;
@@ -83,23 +62,22 @@ const Skier = (() => {
       const s1 = i ? 1 : -1, stag = -s1 * L * 0.2;
       const foot = V(s1 * w, 0.26 + lift, 0.02 + stag);
       skis[i].position.set(s1 * w, 0.05 + lift, stag - 0.1); skis[i].rotation.set(p.air * -0.1, 0, -L * 0.25);
-      boots[i].position.set(s1 * w, 0.2 + lift, 0.03 + stag);
+      boots[i].position.set(s1 * w, 0.215 + lift, 0.03 + stag); boots[i].rotation.z = -L * 0.2;
       const hj = V(hip.x + s1 * 0.12, hip.y, hip.z), knee = joint(hj, foot, 0.44, V(s1 * 0.12, 0.25, -1).normalize());
-      bone(thighs[i], hj, knee); bone(shins[i], knee, foot);
+      bone(thighs[i], knee, hj, ahead); bone(shins[i], foot, knee, ahead);
       // Arms: planted poles when idle, tucked in front at speed, spread in the air
       const sh = V(chest.x + s1 * 0.25, chest.y + 0.02, chest.z);
       const out = lerp(0.42, 0.17, cr) + p.air * 0.28;
       const hand = V(chest.x + s1 * out - L * 0.08, lerp(chest.y - 0.3, chest.y - 0.2, cr) + p.air * 0.28 + Math.abs(L) * (s1 * L > 0 ? -0.08 : 0.16), chest.z - lerp(0.36, 0.5, cr) + p.air * 0.22);
       const elbow = joint(sh, hand, 0.31, V(s1 * 0.8, -0.6, 0.35).normalize());
-      bone(uppers[i], sh, elbow); bone(fores[i], elbow, hand); gloves[i].position.copy(hand);
+      bone(uppers[i], elbow, sh, ahead, 1.12); bone(fores[i], hand, elbow, ahead, 1.15); gloves[i].position.copy(hand); gloves[i].quaternion.copy(fores[i].quaternion);
       const back = lerp(1.0, 0.12, p.idle), tip = V(hand.x + s1 * 0.1, hand.y - lerp(0.42, 1.12, p.idle), hand.z + back * 1.1);
       dir.subVectors(tip, hand).normalize(); tip.copy(hand).addScaledVector(dir, 1.15);
-      poles[i].position.addVectors(hand, tip).multiplyScalar(0.5); poles[i].quaternion.setFromUnitVectors(UP, dir);
-      baskets[i].position.copy(tip).addScaledVector(dir, -0.09); baskets[i].quaternion.copy(poles[i].quaternion);
+      poles[i].position.addVectors(hand, tip).multiplyScalar(0.5); poles[i].quaternion.setFromUnitVectors(UP, dir.negate());
     }
-    hips.position.copy(hip);
-    bone(torso, hip, chest); torso.scale.x = 1.12;
-    bone(bib, V().lerpVectors(hip, chest, 0.3), V().lerpVectors(hip, chest, 0.98)); bib.scale.x = 1.12;
+    hips.position.copy(hip); hips.rotation.x = -bend * 0.5;
+    bone(torso, chest, hip, ahead, 1.12);
+    bone(bib, V().lerpVectors(hip, chest, 1.02), V().lerpVectors(hip, chest, 0.2), ahead); bib.scale.x = 1.04; bib.scale.z = 0.76;
     head.position.set(neck.x, neck.y + 0.06, neck.z - 0.03);
     head.rotation.set(-cr * 0.12, -L * 0.35, L * 0.4);
     knot.position.copy(neck).y -= 0.02; knot.rotation.x = Math.PI / 2 - bend * 0.4;
