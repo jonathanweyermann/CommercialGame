@@ -1,0 +1,46 @@
+/* The front page: pick a game, set your name, see the combined scoreboard. */
+(() => {
+  const { GAMES, me, store, el, setName, top, fill } = Arcade, $ = id => document.getElementById(id);
+  const PITCH = { ski: 'Outrun the avalanche', skate: 'Beat the clock downhill', moto: 'Never be last', surf: 'Stay ahead of the curl' };
+
+  function bestLine(id, best) {
+    const e = el('span', 'best'), m = Arcade.medal(id, best);
+    if (m.won) e.append(el('span', 'medal ' + m.won.toLowerCase(), m.won));
+    e.append(el('span', '', best ? `Your best: ${best.toLocaleString()}` : `${m.next} at ${m.at.toLocaleString()}`)); return e;
+  }
+  for (const id in GAMES) {
+    const g = GAMES[id], a = el('a', 'card'), best = store.get('best.' + id, 0), art = el('span', 'art'), text = el('span', 'text');
+    a.href = g.page; a.style.setProperty('--c', g.color); a.style.setProperty('--i', g.ink); art.style.backgroundImage = `url(img/${id}.webp)`;
+    text.append(el('small', '', g.sport), el('strong', '', g.name), el('span', 'pitch', PITCH[id]), bestLine(id, best));
+    a.append(art, text); $('games').append(a);
+  }
+
+  // Arrow keys move between games
+  $('games').addEventListener('keydown', e => {
+    const all = [...$('games').children], i = all.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (i >= 0 && step) { e.preventDefault(); all[(i + step + all.length) % all.length].focus(); }
+  });
+
+  const field = $('name'); field.value = me.name;
+  function named() { $('rider').classList.toggle('set', !!me.name); $('save').textContent = me.name ? 'Change' : 'Save'; }
+  $('rider').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!setName(field.value)) { $('namehelp').textContent = 'Type a nickname first, using letters or numbers.'; field.focus(); return; }
+    field.value = me.name; $('namehelp').textContent = `Riding as ${me.name}. Your next scores will use this name.`; field.blur(); named();
+  });
+  // Keep a typed name even if Save was not pressed before choosing a game
+  $('games').addEventListener('click', () => setName(field.value)); named();
+
+  let shown = 'all';
+  for (const id of ['all', ...Object.keys(GAMES), 'overall']) {
+    const b = el('button', '', id === 'all' ? 'All games' : id === 'overall' ? 'Overall' : GAMES[id].name); b.type = 'button'; b.dataset.game = id; b.onclick = () => show(id); $('filter').append(b);
+  }
+  async function show(id) {
+    shown = id; for (const b of $('filter').children) b.setAttribute('aria-pressed', b.dataset.game === id);
+    $('status').textContent = $('board').rows.length ? '' : 'Loading scores';
+    const r = await top(id, 50); if (shown !== id) return;
+    fill($('board'), r.scores, { full: true }); $('board').hidden = !r.scores.length;
+    $('status').textContent = !r.shared ? 'The shared scoreboard could not be reached. These are the scores from this device.' : r.scores.length ? (id === 'overall' ? 'Each rider\'s best score in every game, added up.' : '') : !GAMES[id] ? 'No scores yet. Play a game to set the first one.' : `Nobody has a score in ${GAMES[id].name} yet. Play it to set the first one.`;
+  }
+  show('all'); addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+})();

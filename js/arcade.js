@@ -1,0 +1,203 @@
+/* Shared by every page: the list of games, who is playing, the scoreboard, and the screens around a run. */
+const Arcade = (() => {
+  const GAMES = {
+    ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [10000, 28000, 60000] },
+    skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [10000, 25000, 55000] },
+    moto: { name: 'Holeshot', sport: 'Motocross', page: 'moto.html', color: '#ff8a1f', ink: '#1d1438', medals: [7000, 18000, 35000] },
+    surf: { name: 'Closeout', sport: 'Surfing', page: 'surf.html', color: '#00a79d', ink: '#1d1438', medals: [6000, 16000, 38000] }
+  };
+  const NAME_MAX = 16, MEDALS = ['Bronze', 'Silver', 'Gold'];
+  // What a score earned in a game, and what comes next: {won: 'Silver' or '', next: 'Gold', at: 45000}
+  function medal(game, score) { const m = GAMES[game].medals, n = m.filter(v => score >= v).length; return { won: n ? MEDALS[n - 1] : '', next: MEDALS[n] || '', at: m[n] }; }
+
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem('sendit.' + k)) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('sendit.' + k, JSON.stringify(v)); } catch { /* private mode */ } }
+  };
+  // Carry over a best score from when Fall Line was the only game.
+  try { const old = +localStorage.getItem('fallline.best'); if (old && !store.get('best.ski', 0)) store.set('best.ski', old); } catch { /* private mode */ }
+
+  // ---------- player ----------
+  const random = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => (b % 36).toString(36)).join('');
+  let me = store.get('player', null);
+  if (!me || !me.id || !me.key) { me = { id: random(10), key: random(28), name: '' }; store.set('player', me); }
+  const clean = s => String(s || '').normalize('NFC').replace(/[^\p{L}\p{N} _.'!-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+  function setName(s) { const n = clean(s); if (!n) return false; me.name = n; store.set('player', me); return true; }
+
+  // ---------- scoreboard ----------
+  async function api(path, body) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000);
+    try {
+      const r = await fetch('api/' + path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: stop.signal } : { signal: stop.signal });
+      const type = r.headers.get('content-type') || '';
+      if (!type.includes('json')) throw new Error('offline');
+      const data = await r.json();
+      if (!r.ok) throw Object.assign(new Error(data.error || 'offline'), { known: !!data.error });
+      return data;
+    } finally { clearTimeout(timer); }
+  }
+  // Scores kept on this device, used when the shared board cannot be reached.
+  const local = () => store.get('scores', []);
+  function keepLocal(game, score) {
+    const all = local(), old = all.find(s => s.game === game);
+    if (!old || score > old.score) store.set('scores', [...all.filter(s => s !== old), { id: me.id, name: me.name || 'You', game, score, at: Date.now() }]);
+  }
+  async function top(game = 'all', limit = 25) {
+    try { return { shared: true, scores: (await api(`scores?game=${game}&limit=${limit}`)).scores }; }
+    catch { if (game === 'overall') { const mine = local(); return { shared: false, scores: mine.length ? [{ id: me.id, name: me.name || 'You', score: mine.reduce((n, s) => n + s.score, 0), games: mine.map(s => s.game), at: Math.max(...mine.map(s => s.at)) }] : [] }; } return { shared: false, scores: local().filter(s => game === 'all' || s.game === game).sort((a, b) => b.score - a.score) }; }
+  }
+  let run = null;
+  function startRun(game) { Shell.chase(game); run = { game, token: api('runs', { game }).then(r => r.token).catch(() => null) }; }
+  async function submit(game, score, note) {
+    keepLocal(game, score);
+    const token = run && run.game === game ? await run.token : null;
+    if (!token) return { shared: false, ...(await top(game, 5)) };
+    try { return { shared: true, ...(await api('scores', { token, player: me.id, key: me.key, name: me.name, score, note })) }; }
+    catch (e) { return { shared: false, error: e.known ? e.message : '', scores: (await top(game, 5)).scores }; }
+  }
+
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  function ago(t) {
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 90) return 'just now';
+    if (s < 5400) return Math.round(s / 60) + ' min ago';
+    if (s < 129600) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' days ago';
+  }
+  // Fills a <table>. `full` adds the game and time columns.
+  function fill(table, scores, { full = false, from = 1 } = {}) {
+    table.textContent = '';
+    if (full) {
+      const h = table.createTHead().insertRow();
+      for (const [t, c] of [['Rank', 'n'], ['Rider', ''], [scores[0] && scores[0].games ? 'Games' : 'Game', ''], [scores[0] && scores[0].games ? 'Total' : 'Score', 's'], ['Set', 'w']]) { const th = el('th', c, t); th.scope = 'col'; h.append(th); }
+    }
+    const body = table.createTBody();
+    scores.forEach((s, i) => {
+      const r = body.insertRow(), g = GAMES[s.game];
+      if (s.id === me.id) r.className = 'me';
+      r.append(el('td', 'n', String(from + i)), el('td', 'who', s.name));
+      if (full && s.games) { const td = el('td', 'game'); for (const id in GAMES) { const has = s.games.includes(id), b = el('span', 'tag mini' + (has ? '' : ' off'), GAMES[id].name); if (has) { b.style.background = GAMES[id].color; b.style.color = GAMES[id].ink; } td.append(b); } r.append(td); }
+      else if (full) { const td = el('td', 'game'), tag = el('span', 'tag', g ? g.name : s.game); if (g) { tag.style.background = g.color; tag.style.color = g.ink; } td.append(tag); if (g) td.append(el('small', '', g.sport)); r.append(td); }
+      r.append(el('td', 's', s.score.toLocaleString()));
+      if (full) r.append(el('td', 'w', ago(s.at)));
+    });
+  }
+  return { GAMES, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, fill, el };
+})();
+
+/* Title, pause and end-of-run screens plus the in-run display. The game supplies the words. */
+const Shell = (() => {
+  const $ = id => document.getElementById(id), { el, store, me, GAMES } = Arcade;
+  let cfg, last = null;
+
+  function build(c) {
+    cfg = c; const g = GAMES[c.id]; const home = Live.town ? 'town.html' : './', back = Live.town ? 'Back to town' : 'All games';
+    document.body.dataset.state = 'title'; document.body.dataset.game = c.id;
+    document.body.insertAdjacentHTML('beforeend', `
+<canvas id="view" aria-label="${g.sport}"></canvas>
+<div id="whiteout"></div>
+<div id="hud" aria-hidden="true">
+  <div class="chip left"><b id="score">0</b><span id="mult">x1</span></div>
+  <div id="danger"><div class="track"><i id="gapfill"></i></div><p><span id="gaplabel">${c.meter}</span> <b id="gap"></b></p><div id="mirror"></div></div>
+  <div class="chip right"><b id="speed">0</b><span>km/h</span><em id="dist">0 m</em></div>
+</div>
+<div id="send" aria-hidden="true"><i>S</i><i>E</i><i>N</i><i>D</i></div>
+<div id="pops" aria-live="polite"></div><div id="combo"></div><div id="hints" aria-live="polite"></div>
+<section id="title" class="screen">
+  <a class="back" href="${home}">${back}</a>
+  <h1>${g.name}</h1>
+  <p>${c.blurb}</p>
+  <button id="play" class="go">${c.play}</button>
+  <p id="bestline" hidden></p>
+  <dl class="keys">${c.keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+  <p class="touch">${c.touch}</p>
+  <p id="sharing" hidden><span></span> <button class="plain" type="button"></button></p>
+</section>
+<section id="pause" class="screen panel" hidden>
+  <h2>Paused</h2>
+  <button id="resume" class="go">Keep going</button>
+  <p class="links"><button id="quit" class="plain">Start over</button><a class="plain" href="${home}">${back}</a></p>
+</section>
+<section id="over" class="screen panel wide" hidden>
+  <div>
+    <h2 id="overhead"></h2>
+    <p class="final"><b id="fscore">0</b> <span id="fbest"></span></p>
+    <p id="fmedal"></p>
+    <dl class="stats" id="fstats"></dl>
+    <button id="again" class="go">${c.again}</button>
+  </div>
+  <div class="side">
+    <form id="nameform" hidden><label for="nameinput">Put your name on the scoreboard</label><div><input id="nameinput" maxlength="${Arcade.NAME_MAX}" autocomplete="nickname" spellcheck="false" placeholder="Nickname"><button>Save</button></div><small>Everyone who plays can see it.</small></form>
+    <h3 id="boardhead"></h3>
+    <table id="miniboard" class="board"></table>
+    <p id="boardnote"></p>
+    <p class="links"><button id="share" class="plain" type="button">Share score</button><a class="plain" href="./#scores">Full scoreboard</a><a class="plain" href="${home}">${back}</a></p>
+  </div>
+</section>
+<div id="tools"><button id="bmute" aria-pressed="false">Sound on</button><button id="bpause">Pause</button></div>
+${c.action ? `<button id="act" aria-label="${c.action}">${c.action}</button>` : ''}`);
+    $('share').addEventListener('click', async () => {
+      const text = `I scored ${last.score.toLocaleString()} in ${g.name} (${g.sport.toLowerCase()}). Can you beat it?`, url = new URL(g.page, location.href).href;
+      try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); $('share').textContent = 'Copied'; setTimeout(() => { $('share').textContent = 'Share score'; }, 1800); } }
+      catch (e) { if (e.name !== 'AbortError') $('boardnote').textContent = `${text} ${url}`; }
+    });
+    $('nameform').addEventListener('submit', e => {
+      e.preventDefault();
+      if (!Arcade.setName($('nameinput').value)) { $('nameinput').focus(); return; }
+      $('nameform').hidden = true; if (last) post();
+    });
+    if (Live.on && !Live.watching) {
+      const draw = () => { const on = store.get('share', true); $('sharing').firstChild.textContent = on ? 'People in town can watch your runs live.' : 'Your runs are private.'; $('sharing').lastChild.textContent = on ? 'Keep them private' : 'Let people watch'; };
+      $('sharing').hidden = false; $('sharing').lastChild.onclick = e => { store.set('share', !store.get('share', true)); draw(); e.currentTarget.blur(); }; draw();
+    }
+    showBest();
+  }
+  const best = () => store.get('best.' + cfg.id, 0);
+  function showBest() { $('bestline').hidden = !best(); $('bestline').textContent = `Your best: ${best().toLocaleString()}`; }
+
+  function over({ score, title, stats, note = '' }) {
+    score = Math.max(0, Math.round(score));
+    const record = score > best(); if (record) store.set('best.' + cfg.id, score);
+    $('overhead').textContent = record ? 'Best run yet' : title;
+    $('fscore').textContent = score.toLocaleString();
+    $('fbest').textContent = record ? '' : `Best ${best().toLocaleString()}`;
+    const m = Arcade.medal(cfg.id, score); $('fmedal').textContent = '';
+    if (m.won) $('fmedal').append(el('span', 'medal ' + m.won.toLowerCase(), m.won + ' medal')); if (m.next) $('fmedal').append(el('span', '', `${m.next} at ${m.at.toLocaleString()}`));
+    $('fstats').textContent = '';
+    for (const [k, v] of stats) { const d = el('div'); d.append(el('dt', '', k), el('dd', '', String(v))); $('fstats').append(d); }
+    last = { score, note }; $('miniboard').textContent = ''; $('boardnote').textContent = ''; $('boardhead').textContent = '';
+    $('nameform').hidden = !!me.name; showBest();
+    if (me.name) post(); else Arcade.top(cfg.id, 5).then(r => { if (!me.name) show(r); });
+  }
+  function show(r) {
+    $('boardhead').textContent = r.shared === false ? 'On this device' : `Top of ${GAMES[cfg.id].name}`;
+    Arcade.fill($('miniboard'), r.scores.slice(0, 5));
+    $('boardnote').textContent = r.rank ? `You are number ${r.rank} in ${GAMES[cfg.id].name} and number ${r.overall} across all games.`
+      : r.error ? r.error : r.shared === false ? 'The shared scoreboard could not be reached, so this score is saved here only.' : r.scores.length ? '' : 'Nobody is on this board yet.';
+  }
+  async function post() {
+    const mine = last; $('boardhead').textContent = 'Sending your score';
+    const r = await Arcade.submit(cfg.id, mine.score, mine.note);
+    if (mine === last) show(r);
+  }
+
+  // Calls out the people you pass on the scoreboard while you are still riding.
+  let ahead = [], passed = 0;
+  function chase(game) { ahead = []; passed = 0; Arcade.top(game, 50).then(r => { if (r.shared) ahead = r.scores.filter(s => s.id !== me.id).reverse(); }); }
+  function tick(score, say) {
+    if (!ahead.length || score <= ahead[0].score || performance.now() - passed < 3500) return;
+    let who; while (ahead.length && score > ahead[0].score) who = ahead.shift(); passed = performance.now();
+    say(ahead.length ? `Passed ${who.name}. Next: ${ahead[0].name}, ${ahead[0].score.toLocaleString()}` : `Passed ${who.name}. You are in first place`, 'hint rank');
+  }
+  return { $, build, over, chase, tick };
+})();
+
+/* A plain message instead of an empty page when the 3D library or the graphics card is not available. */
+(() => {
+  if (!document.querySelector('script[src*="three"]')) return;
+  let gl = false; try { gl = !!document.createElement('canvas').getContext('webgl2'); } catch { /* reported below */ }
+  if (window.THREE && gl) return;
+  const box = Arcade.el('section', 'screen panel'), back = Arcade.el('a', 'plain', 'All games'), links = Arcade.el('p', 'links'), again = Arcade.el('a', 'plain', 'Try again'); back.href = './'; again.href = ''; links.append(again, back);
+  box.append(Arcade.el('h2', '', 'This game did not load'), Arcade.el('p', '', window.THREE ? 'It needs 3D graphics, which are turned off or missing in this browser. Try turning on hardware acceleration, or use another browser.' : 'Part of it could not be downloaded. Check your connection, then try again.'), links);
+  document.body.append(box);
+})();

@@ -1,0 +1,40 @@
+# Publishes the games and the scoreboard to AWS. Run it again after any change.
+#   Creates or updates the stack in site.yaml, uploads api/index.js and the site files, then clears the CDN cache.
+param([string]$StackName = 'fall-line', [string]$Region = 'us-west-2', [string]$AccountId = '509869771638')
+$ErrorActionPreference = 'Stop'
+$env:AWS_PAGER = ''
+$root = Split-Path $PSScriptRoot -Parent
+function Invoke-Aws { $out = & aws @args; if ($LASTEXITCODE) { throw "aws $($args -join ' ') failed" }; $out }
+
+$account = Invoke-Aws sts get-caller-identity --query Account --output text
+if ($account -ne $AccountId) { throw "Signed in to AWS account $account, expected $AccountId." }
+
+Invoke-Aws cloudformation deploy --stack-name $StackName --region $Region --template-file (Join-Path $PSScriptRoot 'site.yaml') --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset | Out-Host
+$site = @{}
+(Invoke-Aws cloudformation describe-stacks --stack-name $StackName --region $Region --query 'Stacks[0].Outputs' --output json | Out-String | ConvertFrom-Json) |
+  ForEach-Object { $site[$_.OutputKey] = $_.OutputValue }
+
+# Scoreboard code
+$zip = Join-Path ([IO.Path]::GetTempPath()) "$StackName-api.zip"
+Compress-Archive -Path (Join-Path $root 'api\*.js') -DestinationPath $zip -Force
+Invoke-Aws lambda update-function-code --function-name $site.ApiFunction --region $Region --zip-file "fileb://$zip" --query LastUpdateStatus --output text | Out-Host
+Invoke-Aws lambda wait function-updated --function-name $site.ApiFunction --region $Region
+Remove-Item $zip
+
+# File names never change, so browsers re-check each time; the CDN keeps its copy until the invalidation below.
+$cache = 'public, max-age=0, s-maxage=31536000, must-revalidate'
+$bucket = "s3://$($site.Bucket)"
+# Types are set here because Windows can label .js as text/plain, which the nosniff header would then block.
+Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.webp' --content-type 'image/webp' --cache-control $cache | Out-Host
+Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.jpg' --content-type 'image/jpeg' --cache-control $cache | Out-Host
+Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.svg' --content-type 'image/svg+xml' --cache-control $cache | Out-Host
+Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache | Out-Host
+foreach ($f in 'style.css', 'hub.css') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/css; charset=utf-8' --cache-control $cache | Out-Host }
+# Pages go last, so they never point at files that are not there yet.
+foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
+# Then drop scripts that are no longer part of the site.
+Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache --delete | Out-Host
+
+$inv = Invoke-Aws cloudfront create-invalidation --distribution-id $site.DistributionId --paths '/*' --query 'Invalidation.Id' --output text
+Invoke-Aws cloudfront wait invalidation-completed --distribution-id $site.DistributionId --id $inv
+$site.Url
