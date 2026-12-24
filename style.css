@@ -126,8 +126,7 @@ h3 { margin: 0 0 6px; font: 700 24px/1.1 "Barlow Condensed", sans-serif; }
 #stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fff; }
 #stick.on { opacity: .9; }
 body.thumbs[data-state=play] :is(#act, .padkey, #stick) { display: block; }
-.steering { display: none; } #title .steering { color: inherit; }
-.thumbs .steering { display: inline-flex; }
+body:not(.thumbs) .steering { display: none; } #title .steering { color: inherit; }
 .thumbs[data-state=play] #hints { bottom: 262px; }
 .thumbs[data-state=play] #combo { bottom: 306px; }
 /* While you ride, only a small pause button is left, away from the thumbs */
