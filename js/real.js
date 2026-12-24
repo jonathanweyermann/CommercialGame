@@ -18,6 +18,7 @@ const Real = (() => {
   }
   const texture = data => { const t = new T.DataTexture(data, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = coarse ? 2 : 8; t.needsUpdate = true; return t; };
   // Red and green: which way the surface leans. Blue: its height, broken by cracks. Alpha: cloudy patches.
+  const mean = [0, 0, 0, 0];   // the average of that picture, which stands in for it far away
   function grain() {
     const H = new Float32Array(N * N), soft = new Float32Array(N * N), D = new Uint8Array(N * N * 4), L = [4, 8, 16, 32, 64, 128].map((c, i) => layer(c, i + 1)), R = [[7, 61, 1], [17, 71, 0.6]].map(([c, s, a]) => [split(c, s), layer(5, s + 1), a]);
     const bx = layer(6, 41), by = layer(6, 42), cx = layer(20, 43), cy = layer(20, 44), M = N - 1; // the layers are bent, so that no grid shows
@@ -26,6 +27,7 @@ const Real = (() => {
       let k = 0; for (const [l, m, w] of R) k += Math.pow(Math.max(0, 1 - l[qk] * 10), 2) * Math.max(0, m[i] * 2.6 - 1.15) * w; soft[i] = h / 1.1; H[i] = h / 1.1 - k * 0.13;
     }
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, dx = H[y * N + (x + 1) % N] - H[y * N + (x + N - 1) % N], dy = H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x]; D[i * 4] = Math.max(0, Math.min(255, 127.5 + dx * 900)); D[i * 4 + 1] = Math.max(0, Math.min(255, 127.5 + dy * 900)); D[i * 4 + 2] = Math.max(0, Math.min(255, H[i] * 330)); D[i * 4 + 3] = Math.max(0, Math.min(255, (soft[i] - 0.25) * 510)); }
+    for (let i = 0; i < D.length; i++) mean[i & 3] += D[i] / 255 / N / N;
     return texture(D);
   }
   // Red: how light each leaf is, green: 0 in the gaps between leaves. Blue and alpha: the same for needles and blades of grass.
@@ -74,6 +76,16 @@ const Real = (() => {
   }
 
   const light = { rTop: u(new T.Color('#3a78c8')), rHor: u(new T.Color('#c8dcec')), rGlow: u(new T.Color('#fff2d8')), rLow: u(new T.Color('#b0a898')), rSunC: u(new T.Color('#fff')), rSun: u(new T.Vector3(0.4, 0.8, 0.4)), rSunI: u(3), rNight: u(0), rGlare: u(1), rWet: u(0), rTime: u(0), rPane: u(new T.Color('#000')) };
+  // Lamps that are off, or too far away to reach a spot, are skipped there. The picture stays the same and it is a good deal quicker.
+  const C = T.ShaderChunk, LIT = {
+    point: ['getPointLightInfo( pointLight, geometryPosition, directLight );', '(pointLight.color.r+pointLight.color.g+pointLight.color.b)>0.&&(pointLight.distance==0.||distance(pointLight.position,geometryPosition)<pointLight.distance)'],
+    spot: ['getSpotLightInfo( spotLight, geometryPosition, directLight );', '(spotLight.color.r+spotLight.color.g+spotLight.color.b)>0.&&(spotLight.distance==0.||distance(spotLight.position,geometryPosition)<spotLight.distance)'] };
+  C.lights_fragment_begin = C.lights_fragment_begin.split('#pragma unroll_loop_end').map(s => { for (const [call, near] of Object.values(LIT)) if (s.includes(call)) return s.replace(call, `if(${near}){ ${call}`).replace(/(RE_Direct\([^;]*;)(\s*\}\s*)$/, '$1 }$2'); return s; }).join('#pragma unroll_loop_end');
+  // Phones look the shadow up in 4 places instead of 16, in a picture with larger dots, which keeps the edges about as soft
+  if (coarse) C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/(#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \))[\s\S]*?(#elif defined\( SHADOWMAP_TYPE_VSM \))/, `$1
+      vec2 one=1./shadowMapSize, at=shadowCoord.xy*shadowMapSize-.5, f=fract(at), uv=(floor(at)+.5)*one;
+      shadow=mix(mix(texture2DCompare(shadowMap,uv,shadowCoord.z),texture2DCompare(shadowMap,uv+vec2(one.x,0.),shadowCoord.z),f.x),mix(texture2DCompare(shadowMap,uv+vec2(0.,one.y),shadowCoord.z),texture2DCompare(shadowMap,uv+one,shadowCoord.z),f.x),f.y);
+    $2`);
   let maps = null; const shared = () => maps ??= { rA: u(grain()), rB: u(growth()), rC: u(twigs()), ...light };
 
   // For the games' own water: wS is the slope of the ripples at a place in metres, wL lacy foam, wC the finished colour. Needs `v`-style vectors that point at the eye.
@@ -88,22 +100,45 @@ const Real = (() => {
   const PARS = `uniform sampler2D rA,rB,rC; varying vec2 rQ; uniform vec3 rTop,rHor,rGlow,rLow,rSunC,rSun; uniform float rSunI,rNight,rGlare,rWet; uniform vec3 rPane; varying vec3 rP,rN,rW; varying float rV; varying vec2 rK; flat varying mat3 rM;
     float rGloss=0.,rF0=0.,rThin=0.,rWrap=0.,rOcc=1.,rSheen=0.; vec3 rAlb=vec3(1.),rThru=vec3(1.);
     vec3 rX,rY; // how the place changes from one pixel to the next: passing it on lets the graphics card really skip the kinds of surface that a pixel is not
+    #ifdef REAL_LITE
+    // Phones: one sharpness worked out per spot instead of six slopes per look-up, and the fine layer is left out where it is too far away to see
+    float rL=0.; float lod(float s){ return rL+log2(s); } float lod(vec3 s){ return rL+log2(max(s.x,max(s.y,s.z))); }
+    #define T2(t,p,s) textureLod(t,p,lod(s))
+    vec4 r3(sampler2D t,vec3 p,vec3 s,vec3 w){ float l=lod(s); vec4 a=vec4(0.); if(w.x>0.) a+=textureLod(t,p.zy,l)*w.x; if(w.y>0.) a+=textureLod(t,p.xz,l)*w.y; if(w.z>0.) a+=textureLod(t,p.xy,l)*w.z; return a; }
+    vec4 r3n(vec3 p,vec3 s,vec3 w,out vec3 g){ float l=lod(s); vec4 o=vec4(0.),a; g=vec3(0.); if(w.x>0.){ a=textureLod(rA,p.zy,l); o+=a*w.x; g+=vec3(0.,a.y-.5,a.x-.5)*w.x; } if(w.y>0.){ a=textureLod(rA,p.xz,l); o+=a*w.y; g+=vec3(a.x-.5,0.,a.y-.5)*w.y; } if(w.z>0.){ a=textureLod(rA,p.xy,l); o+=a*w.z; g+=vec3(a.xy-.5,0.)*w.z; } return o; }
+    vec4 r3f(vec3 p,vec3 s,vec3 w,float d,float lim,out vec3 g){ g=vec3(0.); float f=smoothstep(lim,lim*.7,d); if(f<=0.) return REAL_AVG; vec4 a=r3n(p,s,w,g); return mix(REAL_AVG,a,f); }
+    #else
+    #define T2(t,p,s) texture2D(t,p)
+    #define r3f(p,s,w,d,lim,g) r3n(p,s,w,g)
     vec4 r3(sampler2D t,vec3 p,vec3 s,vec3 w){ vec3 X=rX*s,Y=rY*s; vec4 a=vec4(0.); if(w.x>.03) a+=textureGrad(t,p.zy,X.zy,Y.zy)*w.x; if(w.y>.03) a+=textureGrad(t,p.xz,X.xz,Y.xz)*w.y; if(w.z>.03) a+=textureGrad(t,p.xy,X.xy,Y.xy)*w.z; return a; }
     vec4 r3n(vec3 p,vec3 s,vec3 w,out vec3 g){ vec3 X=rX*s,Y=rY*s; vec4 o=vec4(0.),a; g=vec3(0.); if(w.x>.03){ a=textureGrad(rA,p.zy,X.zy,Y.zy); o+=a*w.x; g+=vec3(0.,a.y-.5,a.x-.5)*w.x; } if(w.y>.03){ a=textureGrad(rA,p.xz,X.xz,Y.xz); o+=a*w.y; g+=vec3(a.x-.5,0.,a.y-.5)*w.y; } if(w.z>.03){ a=textureGrad(rA,p.xy,X.xy,Y.xy); o+=a*w.z; g+=vec3(a.xy-.5,0.)*w.z; } return o; }
+    #endif
     vec3 rSky(vec3 d,float soft){ float h=d.y; vec3 c=mix(rLow*.4,rHor,smoothstep(-.12-soft*.5,.04+soft*.35,h)); c=mix(c,rTop,smoothstep(.02,.62+soft*.4,h)); return c+rGlow*pow(max(dot(d,rSun),0.),7.)*.3*(1.-rNight*.7)*rGlare; }
     #define RK(n) (rKind==n)
   `;
   // Runs once the plain colour and direction of the surface are known, and before the light falls on it
   const BODY = `
-  { vec3 k=diffuseColor.rgb, n0=normalize(rN), bw=pow(abs(n0),vec3(5.)); bw/=bw.x+bw.y+bw.z; bw*=step(.03,bw); bw/=bw.x+bw.y+bw.z; rX=dFdx(rP); rY=dFdy(rP); float dist=length(vViewPosition), near=smoothstep(REAL_FAR,REAL_FAR*.12,dist), close=smoothstep(26.,5.,dist); vec3 g=vec3(0.),g2=vec3(0.); float bump=0.;
+  { vec3 k=diffuseColor.rgb, n0=normalize(rN), bw=pow(abs(n0),vec3(5.)); bw/=bw.x+bw.y+bw.z; rX=dFdx(rP); rY=dFdy(rP);
+    #ifdef REAL_LITE
+      bw=max(bw-.12,0.); { float a=dot(rX,rX), b=dot(rY,rY); rL=9.+max(.25*log2(max(a*b,1e-20)),.5*log2(max(max(a,b),1e-10))-1.); }
+    #else
+      bw*=step(.03,bw);
+    #endif
+    bw/=bw.x+bw.y+bw.z; float dist=length(vViewPosition), near=smoothstep(REAL_FAR,REAL_FAR*.12,dist), close=smoothstep(26.,5.,dist); vec3 g=vec3(0.),g2=vec3(0.); float bump=0.;
     float mx=max(k.r,max(k.g,k.b)), mn=min(k.r,min(k.g,k.b)), sat=(mx-mn)/max(mx,.001), green=smoothstep(.0,.12,(k.g-max(k.r,k.b))/max(mx,.001));
     #ifdef REAL_GROUND
-      vec3 p=rP; float up=REAL_UP, wall=smoothstep(.80,.58,up+(texture2D(rA,p.xz*.0625).a-.5)*.25), snow=smoothstep(SNOW_AT-.07,SNOW_AT+.07,mn+((texture2D(rA,(p.xz+p.yy*vec2(.9,.4))*.21).b-.5)*.42+(texture2D(rA,(p.xz+p.yy*vec2(.3,1.))*.83).a-.5)*SNOW_EDGE)*step(.2,mn))*smoothstep(.38,.18,sat); k*=mix(1.,min(1.,.34/max(mn,.001)),smoothstep(.34,.2,sat)); vec3 lw=wall>.01?bw:vec3(0.,1.,0.);
-      vec4 a=r3n(p*.125,vec3(.125),lw,g), b=r3n(p*.5,vec3(.5),lw,g2); float patches=texture2D(rA,p.xz*.015625).a;
-      float grass=green*(1.-wall)*(1.-snow); vec4 bl=texture2D(rB,p.xz*.5), bl2=texture2D(rB,p.zx*.171875+.37); float blade=mix(bl2.b,bl.b,close);
+      vec3 p=rP; float up=REAL_UP, wall=smoothstep(.80,.58,up+(T2(rA,p.xz*.0625,.0625).a-.5)*.25), snow=0.; if(mn>.2&&sat<.38) snow=smoothstep(SNOW_AT-.07,SNOW_AT+.07,mn+((T2(rA,(p.xz+p.yy*vec2(.9,.4))*.21,.21).b-.5)*.42+(T2(rA,(p.xz+p.yy*vec2(.3,1.))*.83,.83).a-.5)*SNOW_EDGE))*smoothstep(.38,.18,sat); k*=mix(1.,min(1.,.34/max(mn,.001)),smoothstep(.34,.2,sat)); vec3 lw=wall>.01?bw:vec3(0.,1.,0.);
+      vec4 a=r3n(p*.125,vec3(.125),lw,g), b=r3f(p*.5,vec3(.5),lw,dist,REAL_FAR,g2); float patches=T2(rA,p.xz*.015625,.015625).a;
+      float grass=green*(1.-wall)*(1.-snow); vec4 bl=vec4(.5), bl2=bl;
+      #ifdef REAL_LITE
+        if(grass>.01&&near>0.){ bl2=T2(rB,p.zx*.171875+.37,.171875); if(close>0.) bl=T2(rB,p.xz*.5,.5); }
+      #else
+        bl=texture2D(rB,p.xz*.5); bl2=texture2D(rB,p.zx*.171875+.37);
+      #endif
+      float blade=mix(bl2.b,bl.b,close);
       vec3 turf=k*mix(vec3(.62,.60,.5),vec3(1.18,1.12,.82),patches)*(.42+1.05*mix(.5,blade,near)); turf=mix(turf,turf.grr*vec3(1.05,.92,.6),smoothstep(.55,.85,patches+a.a*.35-.1)*.45);
       vec3 soil=k*(.62+.62*mix(.55,a.b,near))*(.86+.28*b.a); soil*=mix(vec3(1.),vec3(.84,.8,.78),smoothstep(.4,.75,patches)); float peb=smoothstep(.62,.72,b.b)*close*(1.-snow); soil=mix(soil,soil*1.35,peb);
-      float lay=texture2D(rA,vec2(p.y*.09+patches*.12,(p.x+p.z)*.011)).a; vec3 stone=mix(k,vec3(dot(k,vec3(.33))),.25)*(.42+.95*a.b)*mix(.72,1.18,smoothstep(.3,.7,lay));
+      float lay=.5; if(wall>.01||REAL_FULL) lay=T2(rA,vec2(p.y*.09+patches*.12,(p.x+p.z)*.011),.09).a; vec3 stone=mix(k,vec3(dot(k,vec3(.33))),.25)*(.42+.95*a.b)*mix(.72,1.18,smoothstep(.3,.7,lay));
       k=mix(soil,turf,grass); k=mix(k,stone,wall*(1.-snow)); vec3 ice=mix(diffuseColor.rgb*max(1.,.6/max(mx,.001)),vec3(max(mx,.6)),.35)*(.86+.2*a.a+.06*b.a); k=mix(k,ice,snow*(1.-wall*.6));
       float tar=smoothstep(.13,.09,mx)*smoothstep(.45,.3,sat)*(1.-wall); k=mix(k,diffuseColor.rgb*(.82+.2*patches+.3*(b.a-.5)*near),tar); // laid asphalt
       bump=mix(1.5,mix(.55,2.1,wall),1.-grass)*(1.-tar*.8)*(1.-snow*.72); g=g*(1.+wall)+g2*mix(.55,1.,wall)*close; g+=vec3(bl.b-.5,0.,bl.a-.5)*grass*.5*close; rGloss=mix(.12,.45,snow)+rWet*.5*(1.-grass)*smoothstep(.5,.2,a.a); rF0=mix(.02,.035,snow)+rWet*.03; rOcc=mix(1.,.55+.6*a.b,near*(1.-snow)); rWrap=snow*.3; rThin=grass*.35; rThru=vec3(.9,1.1,.35);
@@ -113,7 +148,7 @@ const Real = (() => {
       if(rKind>15){ vec4 c=textureGrad(rC,LEAF,lX,lY); if(c.a<mix(.42,.16,smoothstep(12.,70.,dist))) discard; // a leafy plate
         float tone=fract(v*7.3); k*=mix(vec3(1.),vec3(1.14,1.02,.72),tone*.6); k*=.16+1.62*c.r*mix(1.,.8,smoothstep(90.,20.,dist)); k=mix(k,vec3(.17,.12,.08)*(.4+c.r),c.g*.8); vec3 petal=tone<.4?vec3(.82,.16,.38):tone<.7?vec3(.9,.88,.84):vec3(.86,.42,.12); k=mix(k,petal*c.r,c.b);
         rGloss=.3; rF0=.028; rThin=.85; rThru=vec3(1.1,1.2,.38); rOcc=.55+.7*c.r; g=vec3(c.r-.5,0.,.5-c.r)*.35; bump=1.; }
-      else if(RK(1)){ vec4 a=r3n(p*.23+v,vec3(.23),bw,g), b=r3n(p*.9+v,vec3(.9),bw,g2); float top=smoothstep(.35,.9,n0.y), lay=textureGrad(rA,vec2(p.y*.16+a.a*.1,(p.x+p.z)*.03+v),vec2(rX.y*.16,(rX.x+rX.z)*.03),vec2(rY.y*.16,(rY.x+rY.z)*.03)).a; k=mix(k,vec3(dot(k,vec3(.33))),.22); k*=(.38+1.0*a.b)*(.74+.52*b.a)*mix(.78,1.16,lay); k=mix(k,k*1.3+.012,top*.45*b.a); float moss=smoothstep(.6,.78,a.a+top*.12)*.35; k=mix(k,k*vec3(1.12,1.08,.72),moss); g=g*2.+g2*1.1*near; bump=2.2; rOcc=.5+.7*a.b; rGloss=.16+rWet*.5; rF0=.03; }
+      else if(RK(1)){ vec4 a=r3n(p*.23+v,vec3(.23),bw,g), b=r3f(p*.9+v,vec3(.9),bw,dist,REAL_FAR,g2); float top=smoothstep(.35,.9,n0.y), lay=textureGrad(rA,vec2(p.y*.16+a.a*.1,(p.x+p.z)*.03+v),vec2(rX.y*.16,(rX.x+rX.z)*.03),vec2(rY.y*.16,(rY.x+rY.z)*.03)).a; k=mix(k,vec3(dot(k,vec3(.33))),.22); k*=(.38+1.0*a.b)*(.74+.52*b.a)*mix(.78,1.16,lay); k=mix(k,k*1.3+.012,top*.45*b.a); float moss=smoothstep(.6,.78,a.a+top*.12)*.35; k=mix(k,k*vec3(1.12,1.08,.72),moss); g=g*2.+g2*1.1*near; bump=2.2; rOcc=.5+.7*a.b; rGloss=.16+rWet*.5; rF0=.03; }
       else if(RK(2)){ vec4 l=r3(rB,p*.62+v,vec3(.62),bw), m=r3(rB,p*.27+v*.7,vec3(.27),bw); float leaf=mix(m.r,l.r,near), gap=mix(m.g,l.g,near), rim=abs(dot(normalize(vViewPosition),normal));
         if(dist<REAL_FAR*1.6){ if(gap<mix(.74,.30,smoothstep(.0,.55,rim))) discard; }
         float deep=smoothstep(.25,.75,gap); k=mix(k,k*vec3(1.25,1.02,.55),smoothstep(.4,.9,fract(v*7.3+m.r*.8))*.5); k*=mix(.28,1.,deep)*(.5+.95*leaf); g=vec3(l.r-.5,l.g-.5,m.r-.5)*1.3; bump=1.1; rGloss=.34; rF0=.03; rThin=.75*deep; rThru=vec3(1.05,1.2,.32); rOcc=mix(.5,1.,deep); }
@@ -127,11 +162,11 @@ const Real = (() => {
           k=k*.45+vec3(.006,.008,.012);
         #endif
         rGloss=.97; rF0=.16; }
-      else if(RK(7)){ vec4 a=r3n(vec3(p.x,p.y*.45,p.z)*.8+v,vec3(.8,.36,.8),bw,g), b=r3n(p*9.,vec3(9.),bw,g2); k=mix(vec3(dot(k,vec3(.3,.6,.1))),k,.8)*(.80+.32*a.a)*(.93+.14*b.b); g=g*.75+g2*.35*close; bump=.8; rGloss=.08; rF0=.02; rSheen=.45; rOcc=.72+.4*a.b; }
+      else if(RK(7)){ vec4 a=r3n(vec3(p.x,p.y*.45,p.z)*.8+v,vec3(.8,.36,.8),bw,g), b=r3f(p*9.,vec3(9.),bw,dist,26.,g2); k=mix(vec3(dot(k,vec3(.3,.6,.1))),k,.8)*(.80+.32*a.a)*(.93+.14*b.b); g=g*.75+g2*.35*close; bump=.8; rGloss=.08; rF0=.02; rSheen=.45; rOcc=.72+.4*a.b; }
       else if(RK(8)){ vec4 a=r3n(p*3.,vec3(3.),bw,g); k*=.93+.14*a.a; k=mix(k,k*vec3(1.1,.84,.8),smoothstep(.5,.75,a.a)*.3); bump=.25; rGloss=.38; rF0=.03; rWrap=.35; }
-      else if(RK(9)){ vec4 a=r3n(p*.25+v,vec3(.25),bw,g), b=r3n(p*1.4+v,vec3(1.4),bw,g2); float side=1.-abs(n0.y), drip=textureGrad(rA,vec2((p.x+p.z)*.55,p.y*.05),vec2((rX.x+rX.z)*.55,rX.y*.05),vec2((rY.x+rY.z)*.55,rY.y*.05)).a; k*=(.8+.3*a.a)*(.92+.14*b.b); k*=1.-side*.16*smoothstep(.5,.8,drip); g=g*.35+g2*.75*near; bump=.8; rGloss=.1; rF0=.025; rOcc=.8+.25*b.b; }
+      else if(RK(9)){ vec4 a=r3n(p*.25+v,vec3(.25),bw,g), b=r3f(p*1.4+v,vec3(1.4),bw,dist,REAL_FAR,g2); float side=1.-abs(n0.y), drip=textureGrad(rA,vec2((p.x+p.z)*.55,p.y*.05),vec2((rX.x+rX.z)*.55,rX.y*.05),vec2((rY.x+rY.z)*.55,rY.y*.05)).a; k*=(.8+.3*a.a)*(.92+.14*b.b); k*=1.-side*.16*smoothstep(.5,.8,drip); g=g*.35+g2*.75*near; bump=.8; rGloss=.1; rF0=.025; rOcc=.8+.25*b.b; }
       else if(RK(10)){ float ax=abs(n0.y)>.6?p.x:p.y; float pl=ax*5., seam=smoothstep(.0,.07,abs(fract(pl)-.5)*2.-.0)*1.; seam=smoothstep(.02,.1,min(fract(pl),1.-fract(pl))); vec4 a=r3n(vec3(p.x*.3,p.y*2.2,p.z*.3)+floor(pl)*.37+v,vec3(.3,2.2,.3),bw,g); k*=(.6+.6*a.b)*(.86+.28*fract(sin(floor(pl)*12.9+v*9.)*43.))*mix(.45,1.,mix(1.,seam,near)); bump=.9; rGloss=.16; rF0=.03; }
-      else if(RK(11)){ vec4 a=r3n(p*.3+v,vec3(.3),bw,g), b=r3n(p*2.2,vec3(2.2),bw,g2); k=mix(k,vec3(dot(k,vec3(.33))),.3)*(.88+.18*a.a); g=g*.5+g2*.3*near; bump=.7; rGloss=.4; rF0=.03; rWrap=.35; }
+      else if(RK(11)){ vec4 a=r3n(p*.3+v,vec3(.3),bw,g), b=r3f(p*2.2,vec3(2.2),bw,dist,REAL_FAR,g2); k=mix(k,vec3(dot(k,vec3(.33))),.3)*(.88+.18*a.a); g=g*.5+g2*.3*near; bump=.7; rGloss=.4; rF0=.03; rWrap=.35; }
       else if(RK(12)){ vec4 a=r3n(p*1.2+v,vec3(1.2),bw,g); k*=.55+.3*a.a; rGloss=.74-.3*a.a; rF0=.32; bump=.25; }
       else if(RK(13)){ vec4 a=r3n(p*2.4,vec3(2.4),bw,g); k=mix(k,vec3(dot(k,vec3(.33))),.8)*(.7+.5*a.a); bump=.8; rGloss=.3; rF0=.035; }
       else if(RK(15)){ float row=p.y*2.6, col=(abs(n0.x)>abs(n0.z)?p.z:p.x)*2.2+floor(row)*.5; float s=fract(sin(dot(vec2(floor(row),floor(col)),vec2(12.9,78.2)))*43.7), lip=smoothstep(.0,.16,fract(row)), gap=smoothstep(.0,.05,min(fract(col),1.-fract(col))); vec4 a=r3n(p*.7+v,vec3(.7),bw,g); k*=(.68+.42*s)*mix(1.,mix(.5,1.,lip*gap),near)*(.8+.35*a.a); bump=.9; rGloss=.18; rF0=.03; }
@@ -171,7 +206,7 @@ const Real = (() => {
       #endif
         float h=max(position.y,0.), w=rTime*1.7+at.x*.13+at.z*.11; transformed+=vec3(sin(w)+sin(w*2.3+position.y),sin(w*3.1+position.x*2.)*.4,cos(w*.9))*min(h*.007+.004,.09)*(.4+card.x); }`).replace('void main() {', `#define REAL_VARY ${o.still ? '0.' : '1.'}\nvoid main() {`);
     const up = m.flatShading ? 'abs(dot(normal,normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz)))' : 'n0.y';
-    s.fragmentShader = `#define LEAF ${LEAF}\n#define REAL_FAR ${(o.far || (ground ? 120 : 70)).toFixed(1)}\n#define REAL_SPEC ${std ? '0.' : '1.'}\n#define REAL_UP ${up}\n${ground ? `#define REAL_GROUND\n#define SNOW_AT ${(o.snowAt || 0.38).toFixed(2)}\n#define SNOW_EDGE ${o.snowAt ? '.5' : '.12'}\n` : ''}${o.pane ? '#define REAL_PANE\n' : ''}` + s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BODY).replace('#include <opaque_fragment>', SHINE + '\n#include <opaque_fragment>').replace('#include <fog_fragment>', FOG);
+    s.fragmentShader = `${coarse ? `#define REAL_LITE\n#define REAL_FULL false\n#define REAL_AVG vec4(${mean.map(n => n.toFixed(3))})\n` : '#define REAL_FULL true\n'}#define LEAF ${LEAF}\n#define REAL_FAR ${(o.far || (ground ? 120 : 70)).toFixed(1)}\n#define REAL_SPEC ${std ? '0.' : '1.'}\n#define REAL_UP ${up}\n${ground ? `#define REAL_GROUND\n#define SNOW_AT ${(o.snowAt || 0.38).toFixed(2)}\n#define SNOW_EDGE ${o.snowAt ? '.5' : '.12'}\n` : ''}${o.pane ? '#define REAL_PANE\n' : ''}` + s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BODY).replace('#include <opaque_fragment>', SHINE + '\n#include <opaque_fragment>').replace('#include <fog_fragment>', FOG);
   }
   // Works for every lit material, with whatever a game changes in it on top
   for (const M of [T.MeshLambertMaterial, T.MeshStandardMaterial]) {

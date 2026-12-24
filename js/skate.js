@@ -76,7 +76,7 @@ const Game = (() => {
 
   // ---------- look ----------
   const A = Kit.atmos(scene, {
-    sunDir: [0.66, 0.5, -0.42], trek, fogNear: 130, fogFar: 560, shadow: 48, sunSize: 0.9965,
+    sunDir: [0.66, 0.5, -0.42], trek, skyFirst: true, fogNear: 130, fogFar: 560, shadow: 48, sunSize: 0.9965,
     zones: [
       { name: 'Late afternoon', top: '#2f8fe0', hor: '#ffe3b8', fog: '#ffdcb8', glow: '#fff3c4', cloud: '#fff8ee', sun: '#ffe2b0', sunI: 3, amb: '#a9cfff', low: '#ffd9c0', ambI: 1.7, city: '#c79ac4', glass: '#5b7fae', night: 0, bay: '#5fa8dc' },
       { name: 'Sunset', top: '#5a57c8', hor: '#ff9d6e', fog: '#ff9f86', glow: '#ffdf8a', cloud: '#ffb59a', sun: '#ff9a5c', sunI: 2.9, amb: '#a68cf5', low: '#ffb3a0', ambI: 1.5, city: '#a45a94', glass: '#ffb45e', night: 0.05, bay: '#c07aa8' },

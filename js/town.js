@@ -2,8 +2,8 @@
 const Town = (() => {
   const T = THREE, { V, clamp, lerp, damp, smooth, rng, rnd, merge, at, box, cyl, canvas, TAU, calm, coarse } = Kit, { GAMES, GUESTS, store, me, el } = Arcade, $ = id => document.getElementById(id);
   const scene = new T.Scene(), solid = new T.MeshLambertMaterial({ vertexColors: true }), q0 = new URLSearchParams(location.search);
-  const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const cam = new T.PerspectiveCamera(60, 1, 0.1, 2400); let W = 1, H = 1, ratio = Math.min(devicePixelRatio || 1, 2);
+  const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !coarse, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const cam = new T.PerspectiveCamera(60, 1, 0.1, 2400); let W = 1, H = 1, ratio = Math.min(devicePixelRatio || 1, Kit.SHARP);
   function resize() { W = innerWidth || 1; H = innerHeight || 1; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 72 : 58; cam.updateProjectionMatrix(); } addEventListener('resize', resize); resize();
 
   // ---------- light: everyone in town shares the same time of day, a full day takes 24 minutes ----------
@@ -422,7 +422,7 @@ const Town = (() => {
   }
   let last = 0, sort = 0, lens = Look.make(renderer); const film = lens;
   // On a slow machine the effects go down and then off, and last of all the sharpness. A big screen hides the town, so nothing is judged while one is open.
-  const pace = Kit.pacer(film ? film.level : 0, 0, ratio, (l, r) => { lens = l ? film : null; if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } }, 80);
+  const pace = Kit.pacer(film ? film.level : 0, 0, ratio, (l, r) => { lens = l || coarse ? film : null; if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } }, 80, 'town');
   function frame(t) { requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (!big) pace.tick(raw); advance(clamp(raw, 0, 0.05)); }
 
   function enter() {

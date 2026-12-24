@@ -152,7 +152,7 @@ const Kit = (() => {
     const sunDir = V(...o.sunDir).normalize(), SUN = 1.18, SHADE = 0.8; Real.sky({ now, sunDir });
     scene.fog = new T.Fog('#fff', o.fogNear || 80, o.fogFar || 300);
     const sun = new T.DirectionalLight('#fff', 2.5), amb = new T.HemisphereLight('#fff', '#fff', 1.4), B = o.shadow || 55;
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = true; sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
     Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B, near: 1, far: 280 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; scene.add(sun, sun.target, amb);
     const U = { top: { value: now.top }, hor: { value: now.hor }, fog: { value: now.fog }, glow: { value: now.glow }, cloud: { value: now.cloud }, sun: { value: sunDir }, night: { value: 0 }, veil: { value: 0 }, aurora: { value: 0 }, glare: { value: 1 }, time: { value: 0 }, size: { value: 0.99993 }, rA: Real.shared().rA };
@@ -183,7 +183,7 @@ const Kit = (() => {
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }` }));
-    sky.frustumCulled = false; sky.renderOrder = -3; scene.add(sky);
+    sky.frustumCulled = false; sky.renderOrder = o.skyFirst ? -3 : 2; scene.add(sky);   // the sky comes last: most of it is hidden, and hidden parts cost nothing
     let zone = 0; scene.userData.air = { now, sunDir }; const wet = typeof Look !== 'undefined' && o.trek ? Look.weather(scene) : null, fogN = scene.fog.near, fogF = scene.fog.far; let wx = null;
     // Returns the zone's name when a new one begins. With a trek, each stage names its own sky and weather instead.
     function set(d) {
@@ -225,7 +225,7 @@ const Kit = (() => {
         gl_FragColor=vec4(mix(fog,k,smoothstep(.0,.6,t)*haze),1.);
         #include <colorspace_fragment>
       }` }));
-    m.frustumCulled = false; m.renderOrder = -2; scene.add(m); return m;
+    m.frustumCulled = false; m.renderOrder = A.sky.renderOrder > 0 ? 1.5 : -2; scene.add(m); return m;
   }
 
   // Far mountains as a real height field round the camera: sharp crests with spurs, rock where it is steep, snow where it lies, woods lower down
@@ -254,7 +254,7 @@ const Kit = (() => {
           #include <colorspace_fragment>
         }` });
     // Cut like a cake, so that only the slices in view are drawn
-    const all = new T.Group(), CUTS = 12; for (let k = 0; k < CUTS; k++) { const q = new T.BufferGeometry(), per = N / CUTS * R * 6, part = idx.slice(k * per, (k + 1) * per), box = new T.Box3(), v = V(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(part); for (const i of part) box.expandByPoint(v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(q, mat); m.renderOrder = -2; all.add(m); }
+    const all = new T.Group(), CUTS = 12; for (let k = 0; k < CUTS; k++) { const q = new T.BufferGeometry(), per = N / CUTS * R * 6, part = idx.slice(k * per, (k + 1) * per), box = new T.Box3(), v = V(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(part); for (const i of part) box.expandByPoint(v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new T.Sphere()); const m = new T.Mesh(q, mat); m.renderOrder = 1.5; all.add(m); }
     return all;
   }
 
@@ -443,9 +443,9 @@ const Kit = (() => {
     // A crash that costs a life; the last one ends the run
     function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; [62, 58, 55, 50].forEach((n, i) => S.tone(n, { t: i * 0.17, len: 0.7, vol: 0.2 })); finish(title || 'Out of lives', game.stats(G), `Reached stage ${G.stage + 1}`); return true; }
 
-    const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+    const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !coarse || typeof Look === 'undefined', powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-    const cam = new T.PerspectiveCamera(60, 1, 0.2, 2400), scene = game.scene, FX = game.fx, pos = V(), look = V(); let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), cut = true;
+    const cam = new T.PerspectiveCamera(60, 1, 0.2, 2400), scene = game.scene, FX = game.fx, pos = V(), look = V(); let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, SHARP), cut = true;
     function resize() { W = innerWidth || 1; H = innerHeight || 1; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H; }
     addEventListener('resize', resize); resize();
     // Camera helper: eases towards a position and target; k is stiffness for [sideways, up, along].
@@ -484,7 +484,7 @@ const Kit = (() => {
       else if (G.state === 'over') { const b = G.overT; G.overT += dt; G.shake = Math.max(0, G.shake - dt * 1.8); if (b < 1.3 && G.overT >= 1.3) { $('over').hidden = false; ($('nameform').hidden || coarse ? $('again') : $('nameinput')).focus(); } }
       render(G.state === 'pause' ? 0 : dt); if (S.on && G.state !== 'pause') game.hear(S, G);
     }
-    const pace = pacer(lens ? lens.level : 1, 1, ratio, (l, r) => { if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } });
+    const pace = pacer(lens ? lens.level : 1, coarse ? 0 : 1, ratio, (l, r) => { if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } }, 70, id);
     function frame(t) {
       requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t;
       pace.tick(raw);
@@ -522,15 +522,19 @@ const Kit = (() => {
   // Picture quality follows the frame rate: a slow spell takes it down a step, and a smooth one brings it back up.
   // Effects go first, from level top to low, then sharpness from ratio down. show(level, ratio) puts a step on screen.
   // A step up that turns out too heavy is undone quickly, and the next try waits three times as long, so it never keeps switching.
-  function pacer(top, low, ratio, show, limit = 70) {
-    const steps = []; for (let l = top; l >= low; l--) steps.push([l, ratio]); for (let r = ratio; r > 0.8;) { r = Math.max(0.75, r * 0.8); steps.push([low, r]); }
-    let k = 0, slow = 0, easy = 0, wait = 12, trial = 0;
+  // Phones give up a little sharpness first and the glow later, decide sooner, and remember under `key` what suited them last time.
+  const SHARP = coarse ? 1.5 : 2;
+  function pacer(top, low, ratio, show, limit = 70, key = '') {
+    const steps = []; if (coarse) { for (const f of [1, 0.86, 0.73]) steps.push([top, ratio * f]); for (const f of [0.73, 0.6, 0.48]) steps.push([low, Math.max(0.75, ratio * f)]); limit = 40; }
+    else { for (let l = top; l >= low; l--) steps.push([l, ratio]); for (let r = ratio; r > 0.8;) { r = Math.max(0.75, r * 0.8); steps.push([low, r]); } }
+    const keep = coarse && key ? 'pace.' + key : ''; let k = 0, slow = 0, easy = 0, wait = 12, trial = 0, warm = coarse ? 2.5 : 0, first = !!keep; const go = n => { k = n; show(...steps[k]); if (keep) Arcade.store.set(keep, k); };
     return {
       get slow() { return slow; },
       tick(raw) {
-        if (!(raw > 0 && raw < 0.2)) return; trial = Math.max(0, trial - raw); if (raw > 0.024) { slow++; easy = Math.max(0, easy - 0.5); } else { slow = Math.max(0, slow - 0.5); easy += raw; }
-        if (slow > (trial > 0 ? 30 : limit) && k < steps.length - 1) { if (trial > 0) wait = Math.min(300, wait * 3); slow = easy = trial = 0; show(...steps[++k]); }
-        else if (easy > wait && k > 0) { slow = easy = 0; trial = 15; show(...steps[--k]); }
+        if (first) { first = false; const n = Math.min(steps.length - 1, Arcade.store.get(keep, 0) | 0); if (n > 0) { k = n; show(...steps[k]); } }
+        if (!(raw > 0 && raw < 0.2)) return; if (warm > 0) { warm -= raw; return; } trial = Math.max(0, trial - raw); if (raw > 0.024) { slow++; easy = Math.max(0, easy - 0.5); } else { slow = Math.max(0, slow - 0.5); easy += raw; }
+        if (slow > (trial > 0 ? 30 : limit) && k < steps.length - 1) { if (trial > 0) wait = Math.min(300, wait * 3); slow = easy = trial = 0; go(k + 1); }
+        else if (easy > wait && k > 0) { slow = easy = 0; trial = 15; go(k - 1); }
       }
     };
   }
@@ -538,5 +542,5 @@ const Kit = (() => {
   // Adds live values (getters included) to the object a game exposes.
   const expose = (o, more) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(more));
 
-  return { live, pacer, twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, range, particles, stream, strip, props, sound, run };
+  return { live, pacer, SHARP, twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, range, particles, stream, strip, props, sound, run };
 })();

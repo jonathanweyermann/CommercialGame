@@ -10,9 +10,10 @@ const Look = (() => {
     if (typeof Live !== 'undefined' && Live.embedded || !renderer.capabilities.isWebGL2 || !renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) return null;
     const quad = new T.Mesh(new T.PlaneGeometry(2, 2)), stage = new T.Scene(), flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; stage.add(quad);
     const target = (o = {}) => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, depthBuffer: false, ...o }), main = target({ depthBuffer: true, samples: coarse ? 2 : 4 }), glass = target({ depthBuffer: true, samples: 2 });
-    main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); main.depthTexture.format = T.DepthFormat;
+    if (!coarse) { main.depthTexture = new T.DepthTexture(4, 4, T.UnsignedIntType); main.depthTexture.format = T.DepthFormat; }   // only the creases and sun rays need it, and phones have neither
     const ao = target({ type: T.UnsignedByteType }), ao2 = target({ type: T.UnsignedByteType }), rays = target(), down = [0, 1, 2, 3, 4].map(() => target()), up = [0, 1, 2, 3].map(() => target());
     let level = coarse ? 1 : 2, W = 4, H = 4;
+    const tip = coarse ? 1 : 0;   // where the glow ends: phones leave out the last and largest step of it
     const NEAR = 'uniform sampler2D depth; uniform vec2 nf; float far(vec2 p){ float z=textureLod(depth,p,0.).x; return nf.x*nf.y/(nf.y-z*(nf.y-nf.x)); }\n';
     // Creases: how much of the surroundings of each point is closed in
     const aoM = pass({ depth: u(main.depthTexture), nf: u(new T.Vector2()), k: u(new T.Vector2()), px: u(new T.Vector2()) }, NEAR + `uniform vec2 k,px;
@@ -29,9 +30,13 @@ const Look = (() => {
         if(first>.5){ float l=max(c.r,max(c.g,c.b)); c*=smoothstep(.92,1.5,l)*.85+.035; } gl_FragColor=vec4(c,1.); }`);
     const upM = pass({ t: u(null), b: u(null), px: u(new T.Vector2()) }, 'uniform sampler2D t,b; uniform vec2 px; vec3 g(vec2 o){ return texture2D(t,uv0+o*px).rgb; } void main(){ vec3 c=g(vec2(0.))*.25+(g(vec2(1.,0.))+g(vec2(-1.,0.))+g(vec2(0.,1.))+g(vec2(0.,-1.)))*.125+(g(vec2(1.,1.))+g(vec2(-1.,1.))+g(vec2(1.,-1.))+g(vec2(-1.,-1.)))*.0625; gl_FragColor=vec4(texture2D(b,uv0).rgb+c,1.); }');
     const rayM = pass({ t: u(down[0].texture), depth: u(main.depthTexture), nf: aoM.uniforms.nf, sun: u(new T.Vector2()) }, 'uniform sampler2D t,depth; uniform vec2 sun; void main(){ vec2 s=(sun-uv0)/22.,p=uv0+s*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); float o=0.,w=1.; for(int i=0;i<22;i++){ float open=step(.99999,textureLod(depth,p,0.).x); o+=open*w*smoothstep(.62,0.,length(p-sun)); w*=.955; p+=s; } gl_FragColor=vec4(vec3(o/14.),1.); }');
-    const endM = pass({ t: u(main.texture), ao: u(ao.texture), bloom: u(up[0].texture), rays: u(rays.texture), depth: u(main.depthTexture), glow: u(new T.Color()), sun: u(new T.Vector3()), on: u(new T.Vector3(1, 1, 1)), time: u(0), night: u(0), rush: u(0), ratio: u(1), glare: u(1) }, `uniform sampler2D t,ao,bloom,rays,depth; uniform vec3 glow,sun,on; uniform float time,night,rush,ratio,glare;
+    const endM = pass({ t: u(main.texture), ao: u(ao.texture), bloom: u(up[tip].texture), rays: u(rays.texture), depth: u(main.depthTexture), glow: u(new T.Color()), sun: u(new T.Vector3()), on: u(new T.Vector3(1, 1, 1)), time: u(0), night: u(0), rush: u(0), ratio: u(1), glare: u(1), crisp: u(new T.Vector2()) }, `uniform vec2 crisp; uniform sampler2D t,ao,bloom,rays,depth; uniform vec3 glow,sun,on; uniform float time,night,rush,ratio,glare;
       vec3 film(vec3 x){ vec3 k=max(x-.72,0.); return min(x,vec3(.72))+.28*(1.-exp(-k/.28*.8)); }
       void main(){ vec2 p=uv0-.5; vec3 c=texture2D(t,uv0).rgb;
+        #ifdef CRISP
+          vec2 q=crisp; vec3 a1=texture2D(t,uv0+vec2(q.x,0.)).rgb,a2=texture2D(t,uv0-vec2(q.x,0.)).rgb,a3=texture2D(t,uv0+vec2(0.,q.y)).rgb,a4=texture2D(t,uv0-vec2(0.,q.y)).rgb;   // phones draw fewer dots and make up for it with crisper edges
+          c=clamp(c+(c-(a1+a2+a3+a4)*.25)*.6,min(c,min(min(a1,a2),min(a3,a4))),max(c,max(max(a1,a2),max(a3,a4))));
+        #endif
         if(rush>.01){ vec2 s=p*dot(p,p)*rush*.016; for(int i=1;i<7;i++) c+=textureLod(t,uv0-s*float(i),0.).rgb; c/=7.; }   // the edges streak a little at speed
         float a=on.x>.5?texture2D(ao,uv0).x:1.; float open=step(.99999,texture2D(depth,uv0).x); a=mix(a,1.,open); c*=mix(vec3(.30,.26,.42),vec3(1.),a);
         c+=texture2D(bloom,uv0).rgb*(.20+night*.16)*glare; if(on.y>.5) c+=glow*texture2D(rays,uv0).x*sun.z*.30*glare;
@@ -39,11 +44,11 @@ const Look = (() => {
         c*=1.-.30*smoothstep(.32,.95,length(p*vec2(min(1.,ratio*.75),1.))*1.25); c+=(fract(sin(dot(gl_FragCoord.xy+time*60.,vec2(12.99,78.23)))*43758.5)-.5)/190.;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
-      }`);
+      }`, coarse ? { CRISP: 1 } : {});
     const copyM = pass({ t: u(glass.texture) }, 'uniform sampler2D t; void main(){ gl_FragColor=vec4(texture2D(t,uv0).rgb,1.);\n#include <colorspace_fragment>\n}');
     const go = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(stage, flat); };
     function size(w, h) {
-      W = w; H = h; main.setSize(w, h); const a = Math.max(2, w >> 1), b = Math.max(2, h >> 1); ao.setSize(a, b); ao2.setSize(a, b); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); down.forEach((q, i) => q.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1))); up.forEach((q, i) => q.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1)));
+      W = w; H = h; main.setSize(w, h); endM.uniforms.crisp.value.set(1 / w, 1 / h); const a = Math.max(2, w >> 1), b = Math.max(2, h >> 1); if (!coarse) { ao.setSize(a, b); ao2.setSize(a, b); rays.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2)); } down.forEach((q, i) => q.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1))); up.forEach((q, i) => q.setSize(Math.max(2, w >> i + 1), Math.max(2, h >> i + 1)));
     }
     const v = new T.Vector3(), s2 = new T.Vector2();
     function render(scene, cam, clock = 0, rush = 0) {
@@ -51,10 +56,10 @@ const Look = (() => {
       const auto = renderer.autoClear, sh = renderer.shadowMap.needsUpdate; renderer.autoClear = true; renderer.setScissorTest(false); renderer.shadowMap.needsUpdate = sh; renderer.setRenderTarget(main); renderer.render(scene, cam);
       const A = scene.userData.air, E = endM.uniforms; aoM.uniforms.nf.value.set(cam.near, cam.far);
       if (level > 1) { const t = Math.tan(cam.fov * Math.PI / 360); aoM.uniforms.k.value.set(t * cam.aspect, t); aoM.uniforms.px.value.set(1 / ao.width, 1 / ao.height); go(aoM, ao); blurM.uniforms.t.value = ao.texture; blurM.uniforms.s.value.set(1 / ao.width, 0); go(blurM, ao2); blurM.uniforms.t.value = ao2.texture; blurM.uniforms.s.value.set(0, 1 / ao.height); go(blurM, ao); }
-      down.forEach((q, i) => { const src = i ? down[i - 1] : main; downM.uniforms.t.value = src.texture; downM.uniforms.px.value.set(1 / src.width, 1 / src.height); downM.uniforms.first.value = i ? 0 : 1; go(downM, q); });
-      for (let i = 3; i >= 0; i--) { const src = i === 3 ? down[4] : up[i + 1]; upM.uniforms.t.value = src.texture; upM.uniforms.b.value = down[i].texture; upM.uniforms.px.value.set(1 / src.width, 1 / src.height); go(upM, up[i]); }
+      if (level > 0) down.forEach((q, i) => { const src = i ? down[i - 1] : main; downM.uniforms.t.value = src.texture; downM.uniforms.px.value.set(1 / src.width, 1 / src.height); downM.uniforms.first.value = i ? 0 : 1; go(downM, q); });
+      if (level > 0) for (let i = 3; i >= tip; i--) { const src = i === 3 ? down[4] : up[i + 1]; upM.uniforms.t.value = src.texture; upM.uniforms.b.value = down[i].texture; upM.uniforms.px.value.set(1 / src.width, 1 / src.height); go(upM, up[i]); }
       let ray = 0; if (A && level > 1) { v.copy(A.sunDir).transformDirection(cam.matrixWorldInverse); if (v.z < -0.15) { v.copy(cam.position).addScaledVector(A.sunDir, 100).project(cam); ray = Math.max(0, 1 - Math.max(0, Math.max(Math.abs(v.x), Math.abs(v.y)) - 0.9) * 1.6) * (1 - 0.75 * (A.now.night || 0)); if (ray > 0) { rayM.uniforms.sun.value.set(v.x / 2 + 0.5, v.y / 2 + 0.5); go(rayM, rays); } } E.glow.value.copy(A.now.glow); }
-      E.on.value.set(level > 1 ? 1 : 0, ray > 0 ? 1 : 0, 1); E.sun.value.set(0, 0, ray); E.night.value = A ? A.now.night || 0 : 0; E.glare.value = A ? A.now.glare ?? 1 : 1; E.time.value = clock % 7; E.rush.value = rush; E.ratio.value = cam.aspect; go(endM, null); renderer.autoClear = auto;
+      E.on.value.set(level > 1 ? 1 : 0, ray > 0 ? 1 : 0, 1); E.sun.value.set(0, 0, ray); E.night.value = A ? A.now.night || 0 : 0; E.glare.value = level < 1 ? 0 : (A ? A.now.glare ?? 1 : 1) * (tip ? 1.25 : 1); E.time.value = clock % 7; E.rush.value = rush; E.ratio.value = cam.aspect; go(endM, null); renderer.autoClear = auto;
     }
     // A second view drawn over part of the screen, such as a rear-view mirror. x, y, w, h in CSS pixels from the bottom left. With fresh off, the last picture is shown again.
     function inset(scene, cam, x, y, w, h, fresh = true) { const r = renderer.getPixelRatio(); glass.setSize(Math.max(2, Math.round(w * r)), Math.max(2, Math.round(h * r))); const auto = renderer.autoClear; if (fresh) { renderer.autoClear = true; renderer.setRenderTarget(glass); renderer.render(scene, cam); } renderer.autoClear = false; renderer.setRenderTarget(null); renderer.setViewport(x, y, w, h); quad.material = copyM; renderer.render(stage, flat); renderer.setViewport(0, 0, s2.x / r, s2.y / r); renderer.autoClear = auto; }

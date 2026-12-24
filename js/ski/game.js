@@ -251,12 +251,12 @@ const Game = (() => {
   }
 
   // ---------- drawing ----------
-  const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+  const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !Kit.coarse, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
   const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null;
   const cam = new T.PerspectiveCamera(60, 1, 0.2, 2000), rear = new T.PerspectiveCamera(42, 3, 0.5, 2000);
   const pos = new T.Vector3(), look = new T.Vector3(), tp = new T.Vector3(), tl = new T.Vector3();
-  let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), camBlend = 0, camReady = false;
+  let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, Kit.SHARP), camBlend = 0, camReady = false;
   function resize() {
     W = innerWidth || 1; H = innerHeight || 1;
     renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H;
@@ -363,7 +363,7 @@ const Game = (() => {
     render(G.state === 'pause' ? 0 : dt, clock);
     Sound.update({ active: G.state === 'play', speed: G.v, grounded: G.grounded && G.down <= 0, edge: G.edge || 0, gap: G.gap, mult: G.mult });
   }
-  const pace = Kit.pacer(lens ? lens.level : 1, 1, ratio, (l, r) => { if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } });
+  const pace = Kit.pacer(lens ? lens.level : 1, Kit.coarse ? 0 : 1, ratio, (l, r) => { if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } }, 70, 'ski');
   function frame(t) {
     requestAnimationFrame(frame);
     const raw = (t - last) / 1000; last = t;
