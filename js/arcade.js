@@ -10,6 +10,10 @@ const Arcade = (() => {
     kayak: { name: 'Big Drop', sport: 'Kayaking', page: 'kayak.html', color: '#1fb0ff', ink: '#1d1438', medals: [60000, 200000, 400000] },
     wing: { name: 'Ground Rush', sport: 'Wingsuit', page: 'wing.html', color: '#7ed321', ink: '#1d1438', medals: [60000, 200000, 450000] }
   };
+  // Games that live on a site of their own. They have a door and a card, but no part in the scoreboard or live runs.
+  const GUESTS = {
+    choir: { name: 'Choirbreaker', sport: 'Starfighter', page: 'choir.html', color: '#22337a', ink: '#7df0ff', clip: 'img/choir.mp4', pitch: 'Silence the star that burned the Earth. The first four sectors are free' }
+  };
   const NAME_MAX = 16, MEDALS = ['Bronze', 'Silver', 'Gold'];
   // What a score earned in a game, and what comes next: {won: 'Silver' or '', next: 'Gold', at: 45000}
   function medal(game, score) { const m = GAMES[game].medals, n = m.filter(v => score >= v).length; return { won: n ? MEDALS[n - 1] : '', next: MEDALS[n] || '', at: m[n] }; }
@@ -31,8 +35,10 @@ const Arcade = (() => {
     top: ['#ffd61f', '#1546d8', '#ff5a7a', '#00a79d', '#ff8a1f', '#8a5cff'], legs: ['#2c3f8f', '#1d1438', '#6b5b4b', '#e8e2f5', '#2f7d5a'], style: ['Cap', 'Hair', 'Beanie', 'Crown'],   // the crown is for finding every star
     hat: ['#ff5a7a', '#3a2417', '#ffcf5a', '#1d1438', '#c4522a', '#5ec8f2'], skin: ['#f2c39c', '#d99a6c', '#a86a43', '#6d4128']
   }, LOCKS = ['#3a2417', '#1d1420', '#8a4a26', '#d9a85a'], KEYS = Object.keys(LOOK);
+  const DECKS = ['#ff5a7a', '#ffd61f', '#00a79d', '#1f6bff', '#ff8a1f', '#8a5cff'];   // the skateboards in the board shop
   const looks = {
-    LOOK, KEYS,
+    LOOK, KEYS, DECKS,
+    deck() { const n = store.get('deck', 0); return Number.isInteger(n) && n > 0 && n <= DECKS.length ? n : 0; },   // which one you own, 0 for none
     parse(s) { const o = {}; KEYS.forEach((k, i) => { const n = parseInt(String(s)[i], 10); o[k] = (Number.isFinite(n) ? n : 0) % LOOK[k].length; }); return o; },
     random: () => KEYS.map(k => Math.floor(Math.random() * (k === 'style' ? 3 : LOOK[k].length))).join(''),
     mine() { let l = store.get('look', ''); if (!/^\d{5}$/.test(l)) store.set('look', l = looks.random()); return l; },
@@ -110,7 +116,7 @@ const Arcade = (() => {
       if (full) r.append(el('td', 'w', ago(s.at)));
     });
   }
-  return { looks, random, GAMES, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
+  return { looks, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
 })();
 
 /* Title, pause and end-of-run screens plus the in-run display. The game supplies the words. */

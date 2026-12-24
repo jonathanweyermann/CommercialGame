@@ -24,6 +24,8 @@
 <div id="hint" aria-live="polite"></div>
 <div id="area" aria-live="polite"></div>
 <div id="stick" hidden><i></i></div>
+<div id="deck" hidden><button id="bdeck">Skate <kbd>B</kbd></button><button id="bollie" hidden>Ollie <kbd>Space</kbd></button></div>
+<section id="talk" role="dialog" aria-labelledby="talkh" hidden><h2 id="talkh"></h2><p></p><div class="decks"></div><div class="say"></div></section>
 <nav id="bar">
   <button data-open="emotes" aria-expanded="false">Emotes</button><button data-open="phrases" aria-expanded="false">Say</button><button data-open="looks" aria-expanded="false">Look</button><button id="bmute" aria-pressed="false">Sound on</button>
 </nav>
@@ -48,8 +50,15 @@
 <script src="js/forge.js"></script>
 <script src="js/models/town.js"></script>
 <script src="js/models/townfolk.js"></script>
+<script src="js/models/plaza.js"></script>
+<script src="js/models/streets.js"></script>
+<script src="js/models/outskirts.js"></script>
+<script src="js/models/doors.js"></script>
+<script src="js/models/starship.js"></script>
+<script src="js/models/life.js"></script>
 <script src="js/people.js"></script>
 <script src="js/land.js"></script>
+<script src="js/plaza.js"></script>
 <script src="js/town.js"></script>
 </body>
 </html>

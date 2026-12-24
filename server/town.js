@@ -7,26 +7,32 @@ const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.m
 const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".jpg": "image/jpeg" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 const server = http.createServer((req, res) => {
   let url; try { url = decodeURIComponent(req.url.split("?")[0]); } catch { res.writeHead(400).end(); return; }
   if (url === "/live/status") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ ok: true, people: people.size, riding: [...runs.values()].filter(r => r.owner).length })); return; }
   if (url === "/") url = "/index.html";
   // Only pages, styles, scripts and pictures: nothing from server/, api/ or tools/
-  if (!/^\/([a-z]+\.(html|css)|js\/([a-z]+\/)?[a-z]+\.js|img\/[a-z]+\.(svg|webp|jpg))$/.test(url)) { res.writeHead(404).end("Not found"); return; }
-  fs.readFile(path.join(ROOT, url), (e, b) => e ? res.writeHead(404).end("Not found") : res.writeHead(200, { "content-type": TYPES[path.extname(url)], "cache-control": "no-cache", "x-content-type-options": "nosniff" }).end(b));
+  if (!/^\/([a-z]+\.(html|css)|js\/([a-z]+\/)?[a-z]+\.js|img\/[a-z]+\.(svg|webp|jpg|mp4))$/.test(url)) { res.writeHead(404).end("Not found"); return; }
+  fs.readFile(path.join(ROOT, url), (e, b) => {
+    if (e) { res.writeHead(404).end("Not found"); return; }
+    const head = { "content-type": TYPES[path.extname(url)], "cache-control": "no-cache", "x-content-type-options": "nosniff", "accept-ranges": "bytes" }, part = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ""); // Safari asks for video in parts
+    if (!part) { res.writeHead(200, head).end(b); return; }
+    const from = +part[1], to = Math.min(part[2] ? +part[2] : b.length - 1, b.length - 1); if (from > to) { res.writeHead(416, { "content-range": `bytes */${b.length}` }).end(); return; }
+    res.writeHead(206, { ...head, "content-range": `bytes ${from}-${to}/${b.length}` }).end(b.subarray(from, to + 1));
+  });
 });
 
 // ---------- people ----------
 const people = new Map(), rooms = [], homes = new Map(), // homes: which visitor each browser's secret belongs to, so nobody is in town twice
    num = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : 0;
 let ids = 0;
-const card = p => [p.id, p.name, p.look, p.x, p.z, p.r, p.a];
+const card = p => [p.id, p.name, p.look, p.x, p.z, p.r, p.a, p.b || 0];
 const toRoom = (room, o, but) => { const b = encode(o); for (const p of room) if (p !== but && p.c) p.c.sendRaw(b); };
 function enter(p) { let room = rooms.find(r => r.size < ROOM); if (!room) rooms.push(room = new Set()); p.room = room; toRoom(room, { t: "join", p: card(p) }); room.add(p); people.set(p.id, p); }
 function leave(p) { if (!p.room) return; p.room.delete(p); people.delete(p.id); toRoom(p.room, { t: "bye", id: p.id }); if (!p.room.size) rooms.splice(rooms.indexOf(p.room), 1); p.room = null; }
 setInterval(() => { // everyone who moved, ten times a second
-  for (const room of rooms) { const moved = []; for (const p of room) if (p.dirty) { p.dirty = false; moved.push([p.id, p.x, p.z, p.r, p.a]); } if (moved.length) toRoom(room, { t: "mv", p: moved }); }
+  for (const room of rooms) { const moved = []; for (const p of room) if (p.dirty) { p.dirty = false; moved.push([p.id, p.x, p.z, p.r, p.a, p.b || 0]); } if (moved.length) toRoom(room, { t: "mv", p: moved }); }
 }, 100);
 
 // ---------- runs ----------
@@ -73,7 +79,7 @@ function tidy(v, deep = 0) {
 }
 
 attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin).host === req.headers.host, c => {
-  const p = { id: ++ids, c, name: "", look: "", x: 0, z: 0, r: 0, a: 0, budget: 60 }, w = { c, game: "", run: null };
+  const p = { id: ++ids, c, name: "", look: "", x: 0, z: 0, r: 0, a: 0, b: 0, budget: 60 }, w = { c, game: "", run: null };
   const refill = setInterval(() => { p.budget = Math.min(90, p.budget + 15); }, 500);
   const rename = n => { p.name = cleanName(n) || "Visitor"; };
   c.onclose = () => { clearInterval(refill); clearTimeout(w.next); watchers.delete(w); endRun(p, false); leave(p); if (homes.get(p.who) === p) homes.delete(p.who); };
@@ -92,7 +98,8 @@ attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin
   };
 });
 // What someone is doing: an emote, or 10 and up for a seat on a ride, in steps of 30 for each emote in it
-function move(p, at) { if (!Array.isArray(at)) return; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= EMOTES) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
+// The last number is a skateboard: which of the six, plus 10 when riding it and 20 in the air
+function move(p, at) { if (!Array.isArray(at)) return; p.b = Number.isInteger(at[4]) && at[4] > 0 && at[4] < 27 && at[4] % 10 > 0 && at[4] % 10 < 7 ? at[4] : 0; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= EMOTES) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
 
 // ---------- extras for testing ----------
 const EXTRA = ["Ada", "Bo", "Cruz", "Dev", "Esme", "Finn", "Gus", "Hana", "Iris", "Jun", "Kai", "Lola", "Milo", "Nia", "Otto", "Pia"];

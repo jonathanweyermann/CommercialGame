@@ -223,7 +223,7 @@ const Game = (() => {
   const root = new T.Group(), body = new T.Group(); scene.add(root); root.add(body);
   const R = Forge.rider(body, { top: '#ffd61f', legs: '#2c3f8f', skin: '#c98a62', hat: '#ff5a7a', shoe: '#ffffff', head: 'cap', sleeves: false, own: ['top', 'legs', 'skin', 'hat', 'shoe'] });
   const board = new T.Group(); body.add(board);
-  Forge.mesh('deck', null, board);
+  { const n = Live.watching ? 0 : Arcade.looks.deck(); if (n) { Forge.mesh('fdeck', null, board); Forge.mesh('fdeckart', Arcade.looks.DECKS[n - 1], board); } else Forge.mesh('deck', null, board); } // the one from the board shop, once you have it
   const P = { crouch: 0.3, lean: 0, air: 0, arms: 0, slide: 0 };
   function pose(G, dt, clock) {
     const title = G.state === 'title', tr = G.trick, tp = tr ? clamp(tr.t / tr.len, 0, 1) : 0, hop = tr ? Math.sin(tp * Math.PI) : 0;

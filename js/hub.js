@@ -1,6 +1,6 @@
 /* The front page: pick a game, set your name, see the combined scoreboard. */
 (() => {
-  const { GAMES, me, store, el, setName, top, fill } = Arcade, $ = id => document.getElementById(id);
+  const { GAMES, GUESTS, me, store, el, setName, top, fill } = Arcade, $ = id => document.getElementById(id);
   const PITCH = { ski: 'Outrun the avalanche', skate: 'Beat the clock downhill', moto: 'Never be last', surf: 'Stay ahead of the curl', climb: 'Leap clear of the storm', drive: 'Slide before the fuel runs out', kayak: 'Ride the falls without sinking', wing: 'Fly as low as you dare' };
 
   function bestLine(id, best) {
@@ -16,7 +16,15 @@
     a.append(art, text); $('games').append(a);
   }
 
-  // Arrow keys move between games, which sit in two rows of four on a wide screen
+  // Guests get a wide card that plays a clip of the game
+  for (const id in GUESTS) {
+    const g = GUESTS[id], a = el('a', 'card wide'), v = el('video', 'art'), text = el('span', 'text'); a.href = g.page; a.style.setProperty('--c', g.color); a.style.setProperty('--i', g.ink);
+    Object.assign(v, { poster: `img/${id}.webp`, muted: true, loop: true, playsInline: true, preload: 'none', src: g.clip }); v.setAttribute('aria-hidden', 'true');
+    text.append(el('small', '', g.sport), el('strong', '', g.name), el('span', 'pitch', g.pitch)); a.append(v, text); $('games').append(a);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) new IntersectionObserver(([e]) => { if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }, { threshold: 0.3 }).observe(v);
+  }
+
+  // Arrow keys move between games, which sit in rows of four on a wide screen
   $('games').addEventListener('keydown', e => {
     const all = [...$('games').children], i = all.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 4, ArrowUp: -4 }[e.key];
     if (i >= 0 && step && (Math.abs(step) === 1 || all[i + step])) { e.preventDefault(); all[(i + step + all.length) % all.length].focus(); }

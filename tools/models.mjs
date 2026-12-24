@@ -30,11 +30,21 @@ const DIRS = [...Array(40)].map((_, i) => { const y = 1 - 2 * (i + 0.5) / 40, r 
 function shade(M) { // how open to the sky each corner is, 0..1
   const T = M.tri, n = T.length / 9, seen = new Map(), out = [], box = [0, 1, 2].map(q => { let a = 1e9, b = -1e9; for (let i = q; i < T.length; i += 3) { a = Math.min(a, T[i]); b = Math.max(b, T[i]); } return b - a; }), reach = Math.min(2.2, Math.max(...box) * 0.35);
   const E = []; for (let t = 0; t < n; t++) { const a = T.slice(t * 9, t * 9 + 3), e1 = sub(T.slice(t * 9 + 3, t * 9 + 6), a), e2 = sub(T.slice(t * 9 + 6, t * 9 + 9), a), c = [0, 1, 2].map(q => (T[t * 9 + q] + T[t * 9 + 3 + q] + T[t * 9 + 6 + q]) / 3); E.push([a, e1, e2, c, Math.max(...[0, 3, 6].map(k => Math.hypot(...sub(T.slice(t * 9 + k, t * 9 + k + 3), c))))]); }
+  const NEAR = new Float64Array(n * 9);
   for (let i = 0; i < T.length; i += 3) {
     const N = M.nor.slice(i, i + 3), t0 = Math.floor(i / 9), c = E[t0][3], o = [0, 1, 2].map(q => T[i + q] * 0.94 + c[q] * 0.06 + N[q] * 0.012), k = o.concat(N).map(v => Math.round(v * 50)).join(); let s = seen.get(k);
     if (s === undefined) {
-      const near = E.filter(e => Math.hypot(...sub(e[3], o)) < reach + e[4]); let hit = 0, all = 0;
-      for (const d of DIRS) { const w = dot(d, N); if (w < 0.08) continue; all += w; let best = reach; for (const [a, e1, e2] of near) { const p = cross(d, e2), det = dot(e1, p); if (Math.abs(det) < 1e-9) continue; const tv = sub(o, a), u = dot(tv, p) / det; if (u < 0 || u > 1) continue; const q = cross(tv, e1), v = dot(d, q) / det; if (v < 0 || u + v > 1) continue; const l = dot(e2, q) / det; if (l > 0.004 && l < best) best = l; } hit += w * (1 - best / reach); }
+      const [ox, oy, oz] = o; let m = 0, hit = 0, all = 0; // plain numbers in here: this runs millions of times
+      for (const [a, p, q, c, r] of E) { const x = c[0] - ox, y = c[1] - oy, z = c[2] - oz, l = reach + r; if (x * x + y * y + z * z < l * l) { NEAR[m] = ox - a[0]; NEAR[m + 1] = oy - a[1]; NEAR[m + 2] = oz - a[2]; NEAR[m + 3] = p[0]; NEAR[m + 4] = p[1]; NEAR[m + 5] = p[2]; NEAR[m + 6] = q[0]; NEAR[m + 7] = q[1]; NEAR[m + 8] = q[2]; m += 9; } }
+      for (const d of DIRS) {
+        const w = dot(d, N); if (w < 0.08) continue; all += w; let best = reach; const [dx, dy, dz] = d;
+        for (let k = 0; k < m; k += 9) {
+          const ax = NEAR[k + 3], ay = NEAR[k + 4], az = NEAR[k + 5], bx = NEAR[k + 6], by = NEAR[k + 7], bz = NEAR[k + 8], px = dy * bz - dz * by, py = dz * bx - dx * bz, pz = dx * by - dy * bx, det = ax * px + ay * py + az * pz; if (det < 1e-9 && det > -1e-9) continue;
+          const tx = NEAR[k], ty = NEAR[k + 1], tz = NEAR[k + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue;
+          const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue; const l = (bx * qx + by * qy + bz * qz) / det; if (l > 0.004 && l < best) best = l;
+        }
+        hit += w * (1 - best / reach);
+      }
       s = 1 - hit / (all || 1); seen.set(k, s);
     }
     out.push(s);
@@ -55,13 +65,17 @@ function pack(M) { // welds equal corners, then stores 16-bit positions, 8-bit n
 
 for (const f of readdirSync(src).filter(f => f.endsWith('.forma') && (!only.length || only.includes(basename(f, '.forma'))))) {
   const name = basename(f, '.forma'), file = join(src, f), parts = [...readFileSync(file, 'utf8').matchAll(/^([a-z]\w*?)__(\w+) =/gm)].map(m => [m[1], m[0].slice(0, -2).trim()]), tmp = mkdtempSync(join(tmpdir(), 'forma-')), models = {}, got = {};
+  // When every line is a piece of its own, each run gets just its line: Forma works out the whole file otherwise, every time
+  const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(l => l.trim() && l[0] !== '#'), alone = lines.length === parts.length && lines.every(l => l.match(/[a-z]\w*?__\w+/g)?.length === 1);
   try {
-    const queue = [...parts]; await Promise.all(cpus().slice(0, 10).map(async () => { for (let q; (q = queue.shift());) { const out = join(tmp, q[1] + '.glb'); await run('forma', ['eval', '--strict', '--part', q[1], '--out', out, file], { maxBuffer: 1e8 }).catch(e => { throw Error(`${f} ${q[1]}: ${(e.stdout || '') + (e.stderr || e.message)}`.slice(0, 900)); }); got[q[1]] = triangles(readFileSync(out)); } }));
+    const bad = [], queue = [...parts]; await Promise.all(cpus().slice(0, 10).map(async () => { for (let q; (q = queue.shift());) { const out = join(tmp, q[1] + '.glb'), from = alone ? join(tmp, q[1] + '.forma') : file; if (alone) writeFileSync(from, lines.find(l => l.startsWith(q[1] + ' ')) + '\n'); await run('forma', ['eval', '--strict', '--part', q[1], '--out', out, from], { maxBuffer: 1e8 }).then(() => { got[q[1]] = triangles(readFileSync(out)); }, e => bad.push(`${f} ${q[1]}: ${(e.stdout || '') + (e.stderr || e.message)}`.slice(0, 400))); } }));
+    if (bad.length) throw Error(bad.join('\n'));
   } finally { rmSync(tmp, { recursive: true, force: true }); }
   for (const [m, part] of parts) {
     const { tri, color } = got[part], M = models[m] ??= { tri: [], nor: [], col: [] }, { nor, fn } = normals(tri, /flat/.test(part) ? 5 : 42), snowy = /snowy/.test(part);
     for (let i = 0; i < tri.length; i += 3) { M.tri.push(tri[i], tri[i + 1], tri[i + 2]); M.nor.push(nor[i], nor[i + 1], nor[i + 2]); M.col.push(...(snowy && fn[Math.floor(i / 9)][1] > 0.5 ? [0.96, 0.98, 1] : color)); }
   }
+  if (process.env.PARTS) console.log(parts.map(([, p]) => `${p} ${got[p].tri.length / 9}`).join('\n'));
   const out = {}; let total = 0; for (const [k, M] of Object.entries(models)) { M.ao = shade(M); out[k] = pack(M); total += M.tri.length / 9; }
   const text = `/* Made by tools/models.mjs from tools/models/${f}: do not edit. */\nObject.assign(globalThis.MODELS ??= {}, ${JSON.stringify(out)});\n`; writeFileSync(join(dst, name + '.js'), text);
   console.log(name + ':', Object.entries(models).map(([k, M]) => `${k} ${M.tri.length / 9}`).join(', '), `= ${total} triangles, ${Math.round(text.length / 1024)} KB`);

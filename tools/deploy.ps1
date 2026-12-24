@@ -27,11 +27,12 @@ $bucket = "s3://$($site.Bucket)"
 # Types are set here because Windows can label .js as text/plain, which the nosniff header would then block.
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.webp' --content-type 'image/webp' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.jpg' --content-type 'image/jpeg' --cache-control $cache | Out-Host
+Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.mp4' --content-type 'video/mp4' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.svg' --content-type 'image/svg+xml' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache | Out-Host
 foreach ($f in 'style.css', 'hub.css') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/css; charset=utf-8' --cache-control $cache | Out-Host }
 # Pages go last, so they never point at files that are not there yet.
-foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'climb.html', 'drive.html', 'kayak.html', 'wing.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
+foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'climb.html', 'drive.html', 'kayak.html', 'wing.html', 'choir.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
 # Then drop scripts that are no longer part of the site.
 Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache --delete | Out-Host
 

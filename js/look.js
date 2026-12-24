@@ -58,7 +58,9 @@ const Look = (() => {
     }
     // A second view drawn over part of the screen, such as a rear-view mirror. x, y, w, h in CSS pixels from the bottom left.
     function inset(scene, cam, x, y, w, h) { const r = renderer.getPixelRatio(); glass.setSize(Math.max(2, Math.round(w * r)), Math.max(2, Math.round(h * r))); const auto = renderer.autoClear; renderer.autoClear = true; renderer.setRenderTarget(glass); renderer.render(scene, cam); renderer.autoClear = false; renderer.setRenderTarget(null); renderer.setViewport(x, y, w, h); quad.material = copyM; renderer.render(stage, flat); renderer.setViewport(0, 0, s2.x / r, s2.y / r); renderer.autoClear = auto; }
-    return { render, inset, get level() { return level; }, set level(n) { level = n; } };
+    // Lets the graphics card prepare every material at once before the first picture, instead of one by one during it
+    async function warm(scene, cam) { try { renderer.setRenderTarget(main); const all = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await Promise.race([all, new Promise(r => setTimeout(r, 4000))]); } catch { renderer.setRenderTarget(null); } }
+    return { render, inset, warm, get level() { return level; }, set level(n) { level = n; } };
   }
   // Snow, rain and blown dust around the camera. set() takes how much of each there is, 0 to 1, and the wind.
   function weather(scene) {

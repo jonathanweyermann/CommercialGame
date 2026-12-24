@@ -1,0 +1,44 @@
+# Animals and camp comforts: node tools/models.mjs life
+# Z is up and the front faces -Y. White and grey pieces take each copy's colour.
+
+# ---------- a cat, sitting; its tail moves ----------
+lcat__body = loft([(0,[(.16,-.14),(.16,.16),(-.16,.16),(-.16,-.14)]),(.12,[(.17,-.13),(.17,.17),(-.17,.17),(-.17,-.13)]),(.3,[(.12,-.12),(.12,.08),(-.12,.08),(-.12,-.12)]),(.42,[(.08,-.11),(.08,.02),(-.08,.02),(-.08,-.11)])]) | bevel(all,.03) | color(1,1,1)
+lcat__head = sphere(0.135,segs=10) | scale(1.08,0.95,0.92) | move(0,-0.1,0.5) | add(sphere(0.05,segs=7) | scale(1.3,1,0.8) | move(0,-0.215,0.465)) | color(1,1,1)
+lcat__ears = cone(.055,.005,.11,segs=5,z0=0) | rot(8,-10,0) | move(-.085,-.09,.59) | add(cone(.055,.005,.11,segs=5,z0=0) | rot(8,10,0),at=(.085,-.09,.59)) | color(.72,.72,.72)
+lcat__chest = sphere(0.09,segs=10) | scale(0.9,0.6,1.35) | move(0,-0.105,0.28) | color(.99,.96,.90)
+lcat__paws = sphere(0.05,segs=7) | scale(1,1.5,0.7) | move(-0.07,-0.17,0.03) | add(sphere(0.05,segs=7) | scale(1,1.5,0.7) | move(0.07,-0.17,0.03)) | color(.99,.96,.90)
+lcat__eyes = sphere(.022,segs=6) | move(-.055,-.215,.53) | add(sphere(.022,segs=6),at=(.055,-.215,.53)) | color(.20,.62,.34)
+lcat__nose = sphere(.014,segs=5) | move(0,-.263,.48) | color(1,.50,.56)
+lcattail__tail = tube([(0,0,0),(0,.16,.02),(.05,.28,.1),(.03,.32,.24),(-.03,.3,.33)],r=.035,segs=7) | color(.80,.80,.80)
+
+# ---------- a dog, lying down ----------
+ldog__body = sphere(0.2,segs=12) | scale(1,1.75,0.85) | move(0,0.1,0.17) | add(sphere(0.16,segs=10) | scale(1.05,1.1,1.05) | move(0,-0.2,0.24)) | color(1,1,1)
+ldog__head = sphere(0.15,segs=10) | scale(1,1.05,0.95) | move(0,-0.38,0.42) | add(sphere(0.085,segs=8) | scale(1,1.45,0.8) | move(0,-0.53,0.375)) | color(1,1,1)
+ldog__ears = sphere(0.075,segs=7) | scale(0.45,0.8,1.35) | move(-0.15,-0.36,0.4) | add(sphere(0.075,segs=7) | scale(0.45,0.8,1.35) | move(0.15,-0.36,0.4)) | color(.55,.55,.55)
+ldog__legs = sphere(0.055,segs=7) | scale(1,2.6,0.8) | move(-0.12,-0.42,0.05) | add(sphere(0.055,segs=7) | scale(1,2.6,0.8) | move(0.12,-0.42,0.05)) | add(sphere(0.075,segs=7) | scale(1,2,0.8) | move(-0.2,0.32,0.07)) | add(sphere(0.075,segs=7) | scale(1,2,0.8) | move(0.2,0.32,0.07)) | color(1,1,1)
+ldog__nose = sphere(.032,segs=6) | move(0,-.655,.395) | add(sphere(.02,segs=6),at=(-.06,-.51,.475)) | add(sphere(.02,segs=6),at=(.06,-.51,.475)) | color(.11,.08,.22)
+ldog__collar = torus(.135,.025,segs=14,sides=5) | rot(35,0,0) | move(0,-.29,.32) | color(.92,.16,.20)
+ldogtail__tail = tube([(0,0,0),(0,.14,.05),(0,.24,.15)],r=.032,segs=6) | color(1,1,1)
+
+# ---------- a butterfly's wing ----------
+lwing__wing = extrude2d([(0,-.05),(.09,-.13),(.17,-.12),(.17,-.03),(.1,.01),(.14,.07),(.1,.13),(.02,.08)],-.004,.004) | color(1,1,1)
+lwing__dot = cyl(.02,.014,segs=6) | move(.125,-.08,0) | color(.98,.96,.93)
+
+# ---------- the lookout and the camp ----------
+lround__seat = pipe(3.0,2.45,.07,segs=24) | move(0,0,.78) | cut(box(2.6,3,1),at=(0,-3,.8)) | color(.80,.55,.33)
+lround__legs = box(.08,.4,.46,z0=.3) | move(0,2.72,0) | pattern_radial(8) | rot(0,0,22.5) | color(.98,.96,.93)
+lround__table = cyl(.6,.07,segs=16,z0=.95) | add(cyl(.09,.7,segs=8,z0=.28)) | color(.80,.55,.33)
+lround__pots = cone(.16,.22,.3,segs=10,z0=1.02) | color(.80,.45,.33)
+lround__bush = sphere(.24,segs=8) | move(0,0,1.45) | color(.26,.58,.33)
+lround__blooms = sphere(.055,segs=5) | move(0.2,0,1.5) | add(sphere(.055,segs=5),at=(0.124,0.157,1.57)) | add(sphere(.055,segs=5),at=(-0.045,0.195,1.64)) | add(sphere(.055,segs=5),at=(-0.181,0.085,1.5)) | add(sphere(.055,segs=5),at=(-0.179,-0.089,1.57)) | add(sphere(.055,segs=5),at=(-0.042,-0.196,1.64)) | add(sphere(.055,segs=5),at=(0.127,-0.155,1.5)) | color(1,.45,.60)
+lroundglow__lanterns = box(.18,.18,.26) | move(0,2.9,2.75) | pattern_radial(8) | color(1,1,1)
+lchair__cloth = extrude2d([(-.05,.38),(.42,.36),(.44,.4),(-.02,.42),(-.28,.98),(-.33,.96)],-.29,.29) | rot(90,0,0) | rot(0,0,-90) | color(1,1,1)
+lchair__frame = tube([(-0.3,-.42,0),(-0.3,.16,.42)],r=.02,segs=5) | add(tube([(0.3,-.42,0),(0.3,.16,.42)],r=.02,segs=5)) | add(tube([(-0.33,.22,0),(-0.33,-.42,.40)],r=.02,segs=5)) | add(tube([(0.33,.22,0),(0.33,-.42,.40)],r=.02,segs=5)) | add(tube([(-0.32,-.42,.62),(-0.32,.24,.64)],r=.024,segs=5)) | add(tube([(0.32,-.42,.62),(0.32,.24,.64)],r=.024,segs=5)) | color(.11,.08,.22)
+lguitar__body = cyl(.2,.09,segs=16,axis=y) | move(0,0,.2) | add(cyl(.15,.088,segs=16,axis=y),at=(0,0,.44)) | color(.90,.58,.26)
+lguitar__hole = cyl(.06,.1,segs=12,axis=y) | move(0,0,.36) | color(.11,.08,.22)
+lguitar__neck = box(.055,.05,.62) | move(0,-.01,.86) | add(box(.1,.05,.14),at=(0,-.01,1.2)) | color(.42,.26,.17)
+llantern__glass = cyl(.085,.18,segs=8,z0=.06) | color(1,1,1)
+lcrate__box = box(.6,.45,.36,z0=0) | color(.80,.55,.33)
+lcrate__slats = box(0.64,0.49,0.05) | move(0,0,0.05) | add(box(0.64,0.49,0.05),at=(0,0,0.19)) | add(box(0.64,0.49,0.05),at=(0,0,0.33)) | color(.70,.46,.28)
+lcrate__kettle = revolve([(0,.36),(.12,.36),(.13,.44),(.08,.52),(0,.54)],segs=10) | color(.16,.46,.60)
+lcrate__mug = cone(.045,.055,.1,segs=8,z0=.36) | move(.2,.05,0) | color(1,.35,.38)

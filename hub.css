@@ -15,6 +15,10 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
 .card { position: relative; flex: 1 1 25%; min-width: 0; height: clamp(300px, calc(50dvh - 66px), 470px); margin-left: calc(var(--cut) * -1 + 6px); color: var(--i); text-decoration: none; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: flex-grow .35s cubic-bezier(.2, .8, .2, 1); }
 .card:nth-child(4n+1) { margin-left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
 .card:nth-child(4n) { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+.card.wide:nth-child(n) { flex: 0 0 100%; margin-left: 0; clip-path: none; }
+.wide .art { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.wide:nth-child(n) .text { inset: 0 auto 0 0; width: min(560px, 46%); align-content: center; padding-right: 110px; clip-path: polygon(0 0, 100% 0, calc(100% - 90px) 100%, 0 100%); }
+.wide:hover .art, .wide:focus-visible .art { transform: none; }
 .art { position: absolute; inset: 0 0 138px; background: var(--c) 50% 62% / cover; transition: transform .5s cubic-bezier(.2, .8, .2, 1); }
 .text { position: absolute; inset: auto 0 0; display: grid; padding: 10px calc(var(--cut) + 6px) 14px calc(var(--cut) * .8); background: var(--c); }
 .card:nth-child(4n+1) .text { padding-left: clamp(16px, 3vw, 44px); }
@@ -52,6 +56,7 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
   .card, .card:nth-child(4n+1), .card:nth-child(4n) { margin: 0; height: 160px; flex: none; clip-path: none; }
   .text, .card:nth-child(4n+1) .text { inset: 0 auto 0 0; width: 56%; align-content: center; padding: 12px 34px 12px 16px; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); }
   .art { inset: 0 0 0 40%; }
+  .card.wide:nth-child(n) { flex: none; } .wide:nth-child(n) .text { width: 62%; padding: 12px 40px 12px 16px; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); } .wide .art { inset: 0 0 0 40%; width: 60%; }
   .text strong { font-size: 42px; margin-bottom: 4px; }
   .pitch { font-size: 18px; }
   .game small, .hub .board .w { display: none; }

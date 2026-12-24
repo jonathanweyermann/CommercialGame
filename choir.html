@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Choirbreaker - Send It</title>
+<meta name="description" content="Fly a starfighter against the choir that burned the Earth. The first four sectors are free.">
+<meta name="viewport"sectors and break the choir that burned the Earth.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1438">
+<meta property="og:title" content="Choirbreaker: starfighter combat on Send It">
+<meta property="og:description" content="Fly a starfighter against the choir that burned the Earth. The first four sectors are free.">
+<meta property="og:image" content="https://d2fo8dv6l2rbnz.cloudfront.net/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: #050a1c; color: #fff; font: 600 22px/1.35 "Barlow Condensed", "Arial Narrow", sans-serif; overflow: hidden; }
+#clip { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#start { position: fixed; inset: 0 auto 0 0; width: min(620px, 100%); padding: clamp(20px, 4vw, 56px) clamp(60px, 9vw, 130px) clamp(20px, 4vw, 56px) clamp(20px, 4vw, 56px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 16px; background: #0b1438; clip-path: polygon(0 0, 100% 0, 84% 100%, 0 100%); overflow-y: auto; }
+h1 { font: italic 900 clamp(54px, 8vw, 96px)/.86 "Barlow Condensed", "Arial Narrow", sans-serif; letter-spacing: -.01em; }
+#start p { max-width: 25em; }
+#start .note { font-size: 19px; color: #b9c6ee; }
+button, .link { min-height: 48px; border: 0; padding: 0 20px; display: inline-flex; align-items: center; font: 700 22px "Barlow Condensed", "Arial Narrow", sans-serif; color: #fff; background: #26346e; text-decoration: none; cursor: pointer; }
+button:hover, .link:hover { background: #35468c; }
+#play { background: #ffd61f; color: #1d1438; font: italic 900 34px "Barlow Condensed", "Arial Narrow", sans-serif; padding: 6px 40px; }
+#play:hover { background: #ffe566; }
+:focus-visible { outline: 4px solid #7df0ff; outline-offset: 3px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #050a1c; }
+#leave { position: fixed; top: 62px; left: max(28px, env(safe-area-inset-left)); min-height: 40px; font-size: 19px; opacity: .8; }
+#leave:hover, #leave:focus-visible { opacity: 1; }
+[hidden] { display: none !important; }
+.touch { display: none; }
+@media (pointer: coarse) { .touch { display: inline; } .mouse { display: none; } }
+@media (max-width: 640px) { #start { inset: auto 0 0; width: 100%; padding: 60px 20px 24px; clip-path: polygon(0 40px, 100% 0, 100% 100%, 0 100%); max-height: 80dvh; justify-content: flex-start; gap: 12px; } h1 { font-size: 54px; } #clip { height: 52dvh; } }
+</style>
+</head>
+<body>
+<video id="clip" src="img/choir.mp4" poster="img/choir.webp" muted loop playsinline aria-hidden="true"></video>
+<main id="start">
+  <h1>Choirbreaker</h1>
+  <p>A red star sang, and nine days later its swarm burned the Earth. Take a fighter built from the wreck of one of theirs into its sectors and silence it. The first four are free, and the full game has 36.</p>
+  <button id="play" type="button">Play</button>
+  <p class="note"><span class="mouse">Best with a mouse and headphones. Press Esc to pause. </span><span class="touch">Hold your phone sideways. </span>Your progress here is saved separately from the game's own site, and its scores stay out of the shared scoreboard.</p>
+  <div class="row"><a class="link" id="back" href="./">All games</a><a class="link" href="https://jonathanweyermann.github.io/Choirbreaker/play/">Open the game's own site</a></div>
+</main>
+<a class="link" id="leave" href="./" hidden>All games</a>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), town = new URLSearchParams(location.search).has('town');
+  if (town) for (const id of ['back', 'leave']) { $(id).href = 'town.html'; $(id).textContent = 'Back to town'; }
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('clip').play().catch(() => {});
+  $('play').onclick = () => {
+    const f = document.createElement('iframe'); f.title = 'Choirbreaker'; f.allow = 'autoplay; fullscreen; gamepad; clipboard-write'; f.src = 'https://jonathanweyermann.github.io/Choirbreaker/play/';
+    $('clip').pause(); $('clip').remove(); $('start').hidden = true; document.body.prepend(f); $('leave').hidden = false; f.onload = () => f.focus();
+  };
+  $('play').focus({ preventScroll: true });
+})();
+</script>
+</body>
+</html>
