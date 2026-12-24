@@ -104,5 +104,21 @@
   // Name, lightest and heaviest in kilos, how common by day and by night, how hard it pulls, length in metres at the top weight, colour
   const FISH = [['Roach', 0.2, 1.2, 24, 12, 0.25, 0.4, '#c9d3dc'], ['Perch', 0.2, 2, 22, 10, 0.35, 0.45, '#8fb54a'], ['Trout', 0.5, 5, 14, 8, 0.55, 0.7, '#c98a5a'], ['Carp', 2, 16, 12, 10, 0.7, 0.9, '#c79a3a'], ['Pike', 2, 14, 8, 8, 0.9, 1.1, '#6f8f4a'], ['Eel', 0.3, 3, 3, 16, 0.6, 0.9, '#4a4a3a'], ['Catfish', 4, 30, 3, 14, 1, 1.4, '#5d5a66'], ['Golden koi', 1, 8, 2, 3, 0.8, 0.8, '#ffb020'], ['Old boot', 0.5, 0.5, 6, 6, 0.1, 0.35, '#6b4a33']]
     .map(([name, lo, hi, day, night, pull, len, color]) => ({ name, lo, hi, day, night, pull, len, color }));
-  return { GAMES, TABLES, seat, POND, JETTY, edge, onJetty, wet, FISH, BOOT: FISH.length - 1, sidesOf };
+  // The paint wall, west of the fountain and facing it. In metres: where it stands, which way it faces, its size and how high it starts. Paint counts in units, W by H of them.
+  const MURAL = {
+    x: -25.5, z: 8.5, r: 1.92, wide: 11, tall: 3.85, base: 0.45, W: 2400, H: 840, over: 80, RATE: 25, PART: 40, SIZES: [11, 26, 60],
+    CANS: ['#ffffff', '#1d1438', '#e8331f', '#ff5a9e', '#ff8a1f', '#ffd61f', '#6cc820', '#00a79d', '#35b8ff', '#1f4fe0', '#8a5cff', '#8a5a3c'],
+    near(x, z, reach = 6) { const dx = x - MURAL.x, dz = z - MURAL.z, s = Math.sin(MURAL.r), c = Math.cos(MURAL.r), out = dx * s + dz * c; return out > 0 && out < reach && Math.abs(dx * c - dz * s) < MURAL.wide / 2 + 0.6; },
+    // A piece of spraying as it may be kept: c the colour, s the nozzle, n the seed, p the points as x, y, x, y, and j when it goes on from the piece before. null when it is anything else.
+    tidy(k) {
+      const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi; if (!k || typeof k !== 'object' || !whole(k.c, 0, MURAL.CANS.length - 1) || !whole(k.s, 0, 2) || !whole(k.n, 0, 4294967295) || !Array.isArray(k.p) || k.p.length < 2 || k.p.length > MURAL.PART * 2 || k.p.length % 2) return null;
+      return k.p.every((v, i) => whole(v, -MURAL.over, (i % 2 ? MURAL.H : MURAL.W) + MURAL.over)) ? { c: k.c, s: k.s, n: k.n, p: k.p, ...(k.j === 1 && { j: 1 }) } : null;
+    },
+    // Everything on the wall, oldest first. Past `most` points the oldest paint wears off.
+    wall(most, old) {
+      const list = []; let n = 0; const w = { list, add(k) { list.push(k); n += k.p.length / 2; let i = 0; while (n > most) n -= list[i++].p.length / 2; if (i) list.splice(0, i); }, clear() { list.length = n = 0; } };
+      if (Array.isArray(old)) for (const k of old) { const t = MURAL.tidy(k); if (t) w.add(k.by ? { ...t, by: k.by } : t); } return w;
+    }
+  };
+  return { GAMES, TABLES, seat, MURAL, POND, JETTY, edge, onJetty, wet, FISH, BOOT: FISH.length - 1, sidesOf };
 });

@@ -117,6 +117,23 @@ video.feed { object-fit: contain; background: #050a1c; }
 #tacts .main { background: var(--sun); } #tacts button:hover { filter: brightness(.94); }
 .attable #riding, .attable #hint { display: none; }
 
+/* The paint wall */
+#paint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; display: flex; align-items: stretch; gap: 14px; padding: 12px 14px; background: #1d1438f0; }
+#paint[hidden], .arriving #paint, #paint button[hidden] { display: none; }
+#paint div { display: flex; gap: 6px; }
+#paint button { min-height: 48px; padding: 0 14px; border: 0; background: #4a3d78; color: #fff; font: 700 20px "Barlow Condensed", sans-serif; white-space: nowrap; cursor: pointer; }
+#paint button:disabled { opacity: .4; cursor: default; }
+#pcans button { width: 40px; padding: 0; background: linear-gradient(#c9ccd6 0 9px, var(--sw) 9px); }
+#pcans button[aria-pressed=true] { transform: translateY(-8px); box-shadow: 0 0 0 3px #fff; }
+#pcaps button { width: 48px; padding: 0; display: grid; place-items: center; } #pcaps i { display: block; border-radius: 50%; background: #fff; }
+#pcaps button[aria-pressed=true] { background: #fff; } #pcaps button[aria-pressed=true] i { background: var(--ink); }
+#paint #pstop { background: var(--sun); color: var(--ink); }
+body:not(.solo) #pclean { display: none; }
+.painting #near, .painting #bar, .painting #deck, .painting #riding, .painting #area { display: none; } .painting #hint { bottom: 104px; } .painting #view { cursor: crosshair; touch-action: none; }
+@media (max-width: 960px) {   .painting #hint { bottom: 176px; } #paint { flex-wrap: wrap; justify-content: center; gap: 8px; width: min(520px, calc(100vw - 16px)); box-sizing: border-box; padding: 10px; } #pcans { width: 100%; display: grid !important; grid-template-columns: repeat(12, 1fr); } #pcans button { width: auto; } }
+@media (max-width: 520px) { #pcans { grid-template-columns: repeat(6, 1fr); row-gap: 12px !important; } #pcaps button { width: 44px; } #paint button { padding: 0 11px; } #pcans button { padding: 0; min-height: 44px; } .painting #hint { bottom: 262px; font-size: 19px; } }
+@media (max-height: 480px) { #paint { flex-wrap: nowrap; width: auto; bottom: 6px; gap: 8px; padding: 7px 9px; } #pcans { width: auto; display: flex !important; gap: 4px !important; } #pcans button { width: 29px; } #paint button { min-height: 44px; } #paint #pacts button { padding: 0 10px; } .painting #hint { bottom: 76px; } .painting #top p, .painting #rank { display: none; } }
+
 /* Fishing */
 #fish { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; width: min(440px, calc(100vw - 24px)); padding: 14px 16px 16px; box-sizing: border-box; background: #1d1438f0; color: #fff; }
 #fish p { width: 100%; margin: 0; font-size: 24px; font-weight: 700; line-height: 1.15; text-align: center; }

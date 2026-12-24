@@ -2,16 +2,17 @@
 //   node server/town.js [--port 5200] [--crowd 12]     then open http://localhost:5200/town.html
 // When the site itself is somewhere else, name it: --host 0.0.0.0 --site https://example.com, and give this server's address in js/arcade.js (SERVER).
 // It also serves the site, so this one command is enough to try everything on your own computer. --crowd adds walking extras for testing.
-const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js"), Rules = require("../js/rules.js"), { createHash } = require("node:crypto");
+const http = require("node:http"), fs = require("node:fs"), zlib = require("node:zlib"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js"), Rules = require("../js/rules.js"), { createHash } = require("node:crypto");
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
-const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json"), CATCHES = path.join(__dirname, "data", "catches.json");
-const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, TOP_LEVEL = 81, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
+const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json"), CATCHES = path.join(__dirname, "data", "catches.json"), MURAL = path.join(__dirname, "data", "mural.json");
+const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, PAINTING = 7, TOP_LEVEL = 81, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 const server = http.createServer((req, res) => {
   let url; try { url = decodeURIComponent(req.url.split("?")[0]); } catch { res.writeHead(400).end(); return; }
   if (url === "/live/status") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", ...(SITE && { "access-control-allow-origin": SITE }) }).end(JSON.stringify({ ok: true, people: people.size, riding: [...runs.values()].filter(r => r.owner).length })); return; }
+  if (url === "/live/mural") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "content-encoding": "gzip", ...(SITE && { "access-control-allow-origin": SITE }) }).end(zlib.gzipSync(JSON.stringify({ i: painted, list: wall.list.map(({ by, ...k }) => k) }), { level: 4 })); return; }
   if (url === "/") url = "/index.html";
   // Only pages, styles, scripts and pictures: nothing from server/, api/ or tools/
   if (!/^\/([a-z]+\.(html|css)|js\/([a-z]+\/)?[a-z]+\.js|img\/[a-z]+\.(svg|webp|jpg|mp4))$/.test(url)) { res.writeHead(404).end("Not found"); return; }
@@ -48,6 +49,16 @@ function caught(p, k, kg) {
   const f = Rules.FISH[k], now = Date.now(); if (!f || p.a !== FISHING || !(kg >= f.lo && kg <= f.hi) || now - (p.fished || 0) < 4000 || Rules.edge(p.x, p.z) > 6) return; p.fished = now; kg = Math.round(kg * 10) / 10; toRoom(p.room, { t: "fish", id: p.id, k, kg });
   if (k === Rules.BOOT || (catches.length > 4 && kg <= catches[4].kg)) return; const by = p.who ? createHash("sha256").update(p.who).digest("hex").slice(0, 12) : "", mine = catches.find(q => q.by === by); if (mine && mine.kg >= kg) return;
   catches = [...catches.filter(q => q !== mine), { name: p.name, k, kg, by }].sort((a, b) => b.kg - a.kg).slice(0, 5); for (const room of rooms) toRoom(room, { t: "catches", list: board() }); fs.mkdir(path.dirname(CATCHES), { recursive: true }, () => fs.writeFile(CATCHES, JSON.stringify(catches), () => {}));
+}
+
+// ---------- the paint wall ----------
+// One wall for the whole town. `by` says who sprayed what, the same way as with the fish, so that someone's paint can be taken off again. It stays here.
+let oldPaint = []; try { oldPaint = JSON.parse(fs.readFileSync(MURAL, "utf8")); } catch { /* a clean wall */ }
+const wall = Rules.MURAL.wall(120000, oldPaint); let painted = 0, drying = 0; oldPaint = null;
+function saveWall() { drying = 0; fs.mkdir(path.dirname(MURAL), { recursive: true }, () => fs.writeFile(MURAL + ".new", JSON.stringify(wall.list), e => { if (!e) fs.rename(MURAL + ".new", MURAL, () => {}); })); }
+function spray(p, raw) {
+  const k = Rules.MURAL.tidy(raw), now = Date.now(); if (!k || p.a !== PAINTING || !Rules.MURAL.near(p.x, p.z, 8)) return; const n = k.p.length / 2, had = Math.min(160, (p.paint ?? 160) + (now - (p.painted || now)) / 1000 * Rules.MURAL.RATE * 1.6); p.painted = now; p.paint = had; if (n > had) return; p.paint = had - n;
+  wall.add({ ...k, by: p.who ? createHash("sha256").update(p.who).digest("hex").slice(0, 12) : "" }); const b = encode({ t: "paint", i: ++painted, k }); for (const o of people.values()) if (o !== p && o.c) o.c.sendRaw(b); if (!drying) drying = setTimeout(saveWall, 2000);
 }
 
 // ---------- runs ----------
@@ -112,6 +123,7 @@ attach(server, "/live", req => { const from = req.headers.origin; if (!from || f
       case "play": if (p.room) tables.play(p, m.m); break;
       case "look": if (p.room) tables.look(p, m.n); break;
       case "fish": if (p.room) caught(p, m.k, m.kg); break;
+      case "paint": if (p.room) spray(p, m.k); break;
       case "start": endRun(p, false); if (!GAMES.includes(m.game) || !Number.isInteger(m.seed)) return; rename(m.name); p.riding = { id: "run-" + (++ids), owner: p, game: m.game, name: p.name, look: /^[0-9]{5}$/.test(m.look) ? m.look : "", seed: m.seed, state: {}, ts: 0, rec: [] }; runs.set(p.riding.id, p.riding); break;
       case "s": { const r = p.riding; if (!r || !m.s || typeof m.s !== "object" || !(m.ts > r.ts)) return; const s = tidy(m.s); if (r.rec.length < MAX_FRAMES) r.rec.push([m.ts, s]); const first = !r.ts; apply(r, m.ts, s); if (first) for (const q of watchers) if (q.game === r.game && (!q.run || !q.run.owner)) show(q, r); break; }
       case "end": endRun(p, true); break;
@@ -119,9 +131,9 @@ attach(server, "/live", req => { const from = req.headers.origin; if (!from || f
     }
   };
 });
-// What someone is doing: an emote, 6 for fishing, or 10 and up for a seat on a ride, in steps of 30 for each emote in it
+// What someone is doing: an emote, 6 for fishing, 7 for painting, or 10 and up for a seat on a ride, in steps of 30 for each emote in it
 // The last number is a skateboard: which of the six, plus 10 when riding it and 20 in the air
-function move(p, at) { if (!Array.isArray(at)) return; p.b = Number.isInteger(at[4]) && at[4] > 0 && at[4] < 27 && at[4] % 10 > 0 && at[4] % 10 < 7 ? at[4] : 0; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= FISHING) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
+function move(p, at) { if (!Array.isArray(at)) return; p.b = Number.isInteger(at[4]) && at[4] > 0 && at[4] < 27 && at[4] % 10 > 0 && at[4] % 10 < 7 ? at[4] : 0; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= PAINTING) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
 
 // ---------- extras for testing ----------
 const EXTRA = ["Ada", "Bo", "Cruz", "Dev", "Esme", "Finn", "Gus", "Hana", "Iris", "Jun", "Kai", "Lola", "Milo", "Nia", "Otto", "Pia"];

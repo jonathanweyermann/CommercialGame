@@ -115,10 +115,10 @@ const Town = (() => {
     for (const p of PLACES) { const a = along(p, o.x, o.z), c = across(p, o.x, o.z), W2 = 9.05 + radius; if (Math.abs(c) >= W2 || a < p.f - 0.15 - radius || a > p.f + 5.5 + radius) continue; if (Math.abs(c) < 1.75 && a < p.f + 0.7) continue; const f = a - (p.f - 0.15 - radius), b = p.f + 5.5 + radius - a, s = W2 - Math.abs(c); if (Math.abs(c) < 1.75 && a < p.f + 1.6) { o.x -= p.nx * (a - p.f - 0.7); o.z -= p.nz * (a - p.f - 0.7); } else if (s < f && s < b) { const k = s * Math.sign(c); o.x -= p.nz * k; o.z += p.nx * k; } else { const k = f < b ? -f : b; o.x += p.nx * k; o.z += p.nz * k; } }
   }
   // The two rides. You get the cabin or chair that is nearest the ground there, and keep it until you hop off.
-  const DEZ = { talk: true, g: { name: 'Dez', color: '#ff5a7a', ink: '#1d1438' } }, GIL = { talk: true, g: { name: 'Gil', color: '#1fb0ff', ink: '#1d1438' } }, WATER = { fish: true, g: { name: 'The pond', color: '#1fb0ff', ink: '#1d1438' } }, RIDES = [{ first: 0, n: 10, name: 'Ferris wheel', color: '#1546d8', at: Land.WHEEL, near: (x, z) => Math.abs(x) < 6.5 && Math.abs(z) < 5.6 && Land.floor(mine.x, mine.z) > 1 }, { first: 10, n: 14, name: 'Chairlift', color: '#e8331f', at: Land.LIFTS, near: (x, z) => Math.hypot(x, z) < 5 }].map(r => ({ ...r, ride: true, g: { name: r.name, color: r.color, ink: '#fff' } })); let off = null, facing = 0;
+  const DEZ = { talk: true, g: { name: 'Dez', color: '#ff5a7a', ink: '#1d1438' } }, GIL = { talk: true, g: { name: 'Gil', color: '#1fb0ff', ink: '#1d1438' } }, WALL = { paint: true, g: { name: 'The paint wall', color: '#ff5a9e', ink: '#1d1438' } }, WATER = { fish: true, g: { name: 'The pond', color: '#1fb0ff', ink: '#1d1438' } }, RIDES = [{ first: 0, n: 10, name: 'Ferris wheel', color: '#1546d8', at: Land.WHEEL, near: (x, z) => Math.abs(x) < 6.5 && Math.abs(z) < 5.6 && Land.floor(mine.x, mine.z) > 1 }, { first: 10, n: 14, name: 'Chairlift', color: '#e8331f', at: Land.LIFTS, near: (x, z) => Math.hypot(x, z) < 5 }].map(r => ({ ...r, ride: true, g: { name: r.name, color: r.color, ink: '#fff' } })); let off = null, facing = 0;
   const riding = () => !!mine && mine.seat >= 0, rideHere = () => RIDES.find(r => riding() ? mine.seat >= r.first && mine.seat < r.first + r.n : r.near(mine.x - r.at[0], mine.z - r.at[1]));
   function hop() {
-    if (!mine || leaving || tables.seat || pond.on) return; held.clear(); if (skating()) setDeck(deckNow()); mine.vx = mine.vz = mine.v = 0;
+    if (!mine || leaving || tables.seat || busy()) return; held.clear(); if (skating()) setDeck(deckNow()); mine.vx = mine.vz = mine.v = 0;
     if (riding()) {
       // From the wheel you step back onto the pier. From the lift you drop into the snow below, or below the last spot you could walk to.
       const c = land.seats[mine.seat]; if (c.chair) { off = { x: c.x, z: c.z }; if (c.z < -103) { off.x = -20 + 8 * 56 / 71 + (c.x > -20 + 8 * (-47 - c.z) / 71 ? 1.9 : -1.9); off.z = -103; } } else { yaw = off.yaw; pitch = 0.16; }
@@ -127,11 +127,11 @@ const Town = (() => {
     else { const r = rideHere(); if (!r) return; let low = r.first; for (let i = r.first; i < r.first + r.n; i++) if (land.seats[i].y < land.seats[low].y - 0.001 || (r.first && land.seats[i].y < land.seats[low].y + 0.001 && Math.random() < 0.5)) low = i; off = { x: mine.x, z: mine.z, yaw }; people.pose(mine, 10 + low); facing = land.seats[low].r; if (r.first) yaw = facing; hint(coarse ? 'Drag on the right to look around' : 'Drag or use the arrow keys to look around'); [72, 76, 79].forEach((n, i) => S.tone(n, { t: i * 0.09, len: 0.3 })); }
     tell(true);
   }
-  const nearest = () => { const r = rideHere(); if (r) return r; if (Math.hypot(mine.x - Land.DEZ[0], mine.z - Land.DEZ[1]) < 3.4) return DEZ; if (Math.hypot(mine.x - Land.GIL[0], mine.z - Land.GIL[1]) < 2.4) return GIL; const t = tables.near(mine.x, mine.z); if (t) return t.near = t.near || { table: t, get key() { return tables.free(t); }, g: { name: t.def.name, color: tables.colors(t)[0], ink: tables.colors(t)[1] } }; if (pond.near(mine.x, mine.z, mine.r)) return WATER; let best = null, bd = 18; for (const p of PLACES) { if (!p.open || along(p, mine.x, mine.z) > p.f + 1) continue; const d = Math.hypot(mine.x - p.nx * p.f, mine.z - p.nz * p.f); if (d < bd) { bd = d; best = p; } } return best; };
+  const nearest = () => { const r = rideHere(); if (r) return r; if (Math.hypot(mine.x - Land.DEZ[0], mine.z - Land.DEZ[1]) < 3.4) return DEZ; if (Math.hypot(mine.x - Land.GIL[0], mine.z - Land.GIL[1]) < 2.4) return GIL; const t = tables.near(mine.x, mine.z); if (t) return t.near = t.near || { table: t, get key() { return tables.free(t); }, g: { name: t.def.name, color: tables.colors(t)[0], ink: tables.colors(t)[1] } }; if (pond.near(mine.x, mine.z, mine.r)) return WATER; if (mural.near(mine.x, mine.z)) return WALL; let best = null, bd = 18; for (const p of PLACES) { if (!p.open || along(p, mine.x, mine.z) > p.f + 1) continue; const d = Math.hypot(mine.x - p.nx * p.f, mine.z - p.nz * p.f); if (d < bd) { bd = d; best = p; } } return best; };
   function walk(dt) {
     let x = held.has('r') - held.has('l'), y = held.has('u') - held.has('d'); if (stick.id !== null) { x += stick.dx / 46; y -= stick.dy / 46; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (mine.a && riding() && (away -= dt) <= 0) emote(0); if (riding()) { yaw -= x * dt * 1.6; pitch = clamp(pitch + y * dt * 0.7, -0.12, 0.9); mine.r += Math.atan2(Math.sin(yaw - mine.r), Math.cos(yaw - mine.r)) * (1 - Math.exp(-5 * dt)); return; }
-    if (tables.seat) { mine.v = 0; yaw -= x * dt * 1.6; pitch = clamp(pitch + y * dt * 0.7, -0.12, 0.9); return; } if (pond.on) { mine.v = 0; if (l > 0.3 && pond.state.st !== 'reel') packUp(); else return; }
+    if (tables.seat) { mine.v = 0; yaw -= x * dt * 1.6; pitch = clamp(pitch + y * dt * 0.7, -0.12, 0.9); return; } if (mural.on) { mine.v = 0; return; } if (pond.on) { mine.v = 0; if (l > 0.3 && pond.state.st !== 'reel') packUp(); else return; }
     if (skating()) roll(dt, x, y); else {
     const go = Math.hypot(x, y), ice = Land.onIce(mine.x, mine.z); let gx = 0, gz = 0; if (go > 0.12) {
       const a = yaw - Math.atan2(x, y), sp = (held.has('run') ? 8.6 : 5.6) * Math.min(1, go), turn = Math.atan2(Math.sin(a - mine.r), Math.cos(a - mine.r)); mine.r += turn * (1 - Math.exp(-13 * dt)); gx = -Math.sin(mine.r) * sp; gz = -Math.cos(mine.r) * sp; if (drag.id === null) yaw -= x * dt * (calm ? 0.7 : 1.25); if (mine.a) emote(0);
@@ -150,7 +150,7 @@ const Town = (() => {
   function setDeck(b) { if (!mine) return; people.deck(mine, b); showDeck(); tell(true); }
   function showDeck() { $('deck').hidden = !mine || !deckNow(); $('bdeck').firstChild.textContent = skating() ? 'Carry board ' : 'Skate '; $('bollie').hidden = !skating(); }
   function toggleDeck() {
-    const n = deckNow(); if (!n || !mine || leaving || big || tables.seat || pond.on) return; if (riding()) { hint('Hop off first'); return; }
+    const n = deckNow(); if (!n || !mine || leaving || big || tables.seat || busy()) return; if (riding()) { hint('Hop off first'); return; }
     if (skating()) { setDeck(n); S.tone(62, { len: 0.12 }); } else { if (mine.a === 2 || mine.a === 3) emote(0); speed = Math.min(7, mine.v || 0); setDeck(10 + n); S.tone(55, { len: 0.1 }); S.tone(67, { t: 0.06, len: 0.14 }); if (!store.get('rolled', false)) { store.set('rolled', true); hint(coarse ? 'Push the stick up to go, sideways to turn, down to brake' : 'Up to push, left and right to turn, down to brake, Space to ollie', 9); } }
   }
   function ollie() { if (!skating() || mine.hop) return; setDeck(20 + deckNow()); S.tone(50, { len: 0.08, vol: 0.3 }); }
@@ -196,10 +196,15 @@ const Town = (() => {
   }
   function takeLure() { store.set('lure', 'got'); hush(); for (let k = 0; k < 30; k++) fx.puff(mine.x, (mine.gy || 0) + 1.2, mine.z, rnd(4), 1 + Math.random() * 4, rnd(4), 0.16 + Math.random() * 0.16, 0.9, k % 3 ? '#1fb0ff' : '#ffffff', 6, 0.2); [72, 76, 79, 84].forEach((q, i) => S.tone(q, { t: i * 0.08, len: 0.35 })); people.say('gil', 'Try the end of the jetty'); hint(coarse ? 'You have a lure. Go to the water and tap Fish' : 'You have a lure. Go to the water and press E to fish', 9); }
   function fish() {
-    if (!mine || leaving || pond.on) return; if (!hasLure()) { hint('You need a lure to fish. Ask Gil, by the jetty.'); return; } if (skating()) setDeck(deckNow()); held.clear(); menu(); mine.vx = mine.vz = mine.v = 0; if (!pond.start(mine)) { hint('There is no open water to cast into from here'); return; }
+    if (!mine || leaving || busy()) return; if (!hasLure()) { hint('You need a lure to fish. Ask Gil, by the jetty.'); return; } if (skating()) setDeck(deckNow()); held.clear(); menu(); mine.vx = mine.vz = mine.v = 0; if (!pond.start(mine)) { hint('There is no open water to cast into from here'); return; }
     people.pose(mine, 6); mine.tx = mine.x; mine.tz = mine.z; mine.tr = mine.r; yaw = mine.r - 0.35; pitch = 0.2; tell(true); if (!store.get('fished', false)) { store.set('fished', true); hint(coarse ? 'When the float goes under, tap Pull. Then hold Reel, and let go when the fish runs.' : 'When the float goes under, press E. Then hold E to reel, and let go when the fish runs.', 10); }
   }
-  function packUp() { if (!pond.on) return; pond.stop(); if (mine && mine.a === 6) { people.pose(mine, 0); tell(true); } view.focus(); }
+  // ---------- the paint wall ----------
+  function paint() {
+    if (!mine || leaving || busy()) return; if (!mural.start(mine)) { hint('One moment, the paint is still drying'); return; } if (skating()) setDeck(deckNow()); held.clear(); menu(); mine.vx = mine.vz = mine.v = 0; mine.r = Rules.MURAL.r; mine.hide = true; people.pose(mine, 7); tell(true);
+    if (!store.get('painted', false)) { store.set('painted', true); hint(coarse ? 'Drag on the wall to spray. Hold still and it drips.' : 'Drag on the wall to spray, or use the arrow keys and Space. Hold still and it drips.', 7); } else hint('');
+  }
+  function packUp() { if (mural.on) { mural.stop(); if (mine) { mine.hide = false; if (mine.a === 7) people.pose(mine, 0); tell(true); } yaw = Rules.MURAL.r; view.focus(); return; } if (!pond.on) return; pond.stop(); if (mine && mine.a === 6) { people.pose(mine, 0); tell(true); } view.focus(); }
   function speak(text, buttons, choose) {
     const t = $('talk'), [h, p, decks, row] = t.children; h.textContent = host.name; h.style.background = host === gil ? '#1fb0ff' : ''; p.textContent = text; decks.textContent = row.textContent = ''; t.hidden = false; document.body.classList.add('talking');
     if (choose) Arcade.looks.DECKS.forEach((c, i) => { const b = el('button'); b.style.setProperty('--sw', c); b.setAttribute('aria-label', `${['Pink', 'Yellow', 'Teal', 'Blue', 'Orange', 'Purple'][i]} board`); b.setAttribute('aria-pressed', deckNow() === i + 1); b.onclick = () => choose(i + 1); decks.append(b); });
@@ -219,7 +224,7 @@ const Town = (() => {
   }
   function play(p) { if (leaving) return; leaving = true; const spot = { x: p.nx * (p.f - 5.5), z: p.nz * (p.f - 5.5), r: Math.atan2(p.nx, p.nz) }; sessionStorage.town = JSON.stringify(spot); store.set('spot', spot); S.tone(72, { len: 0.2 }); S.tone(79, { t: 0.08, len: 0.4 }); document.body.classList.add('arriving'); setTimeout(() => { location.href = p.g.page + '?town'; }, 160); }
   let sitTold = store.get('sat', false); // benches, café chairs and the rim of the fountain
-  function emote(n) { if (!mine || tables.seat || pond.on || ((riding() || skating()) && (n === 2 || n === 3))) return; mine.a = mine.a === n ? 0 : n;
+  function emote(n) { if (!mine || tables.seat || busy() || ((riding() || skating()) && (n === 2 || n === 3))) return; mine.a = mine.a === n ? 0 : n;
     if (mine.a === 3) { const p = land.perch(mine.x, mine.z, 2.1); if (p && ![...people.all.values()].some(o => o !== mine && o.a === 3 && Math.hypot(o.x - p[0], o.z - p[1]) < 0.35)) { [mine.x, mine.z, mine.r] = p; mine.vx = mine.vz = mine.v = 0; store.set('sat', true); } }
     away = 3.2; tell(true); }
 
@@ -231,12 +236,13 @@ const Town = (() => {
   function camera(dt) {
     if (fixed) { cam.position.set(...fixed.slice(0, 3)); cam.lookAt(...fixed.slice(3)); return; }
     if (!mine) { const a = clock * (calm ? 0 : 0.04) + 0.6; tp.set(Math.sin(a) * 17, 6.4, Math.cos(a) * 17); tl.set(-Math.sin(a) * 14 - Math.cos(a) * 5, 5.6, -Math.cos(a) * 14 + Math.sin(a) * 5); }
+    else if (mural.on) mural.camera(cam, W, H, tp, tl);
     else if (tables.seat) { // round the table, which is moved aside to make room for the board
       const t = tables.list[tables.seat.n], cp = Math.cos(pitch), wide = W > 700; let d = 5.2; for (; d > 2; d -= 0.4) if (clear(t.x + Math.sin(yaw) * d + (wide ? Math.cos(yaw) * 1.3 : 0), t.y + 1 + Math.sin(pitch) * d, t.z + Math.cos(yaw) * d - (wide ? Math.sin(yaw) * 1.3 : 0))) break; tp.set(t.x + Math.sin(yaw) * d * cp, t.y + 1 + Math.sin(pitch) * d, t.z + Math.cos(yaw) * d * cp); tl.set(t.x + (wide ? Math.cos(yaw) * 1.3 : 0), t.y + (wide ? 0.9 : -0.9), t.z - (wide ? Math.sin(yaw) * 1.3 : 0)); tp.x += tl.x - t.x; tp.z += tl.z - t.z;
     } else {
       let d = W < H ? 7.4 : 6.6; const cp = Math.cos(pitch); for (; d > 1.6; d -= 0.4) { if (clear(mine.x + Math.sin(yaw) * d * cp, mine.gy + 1.5 + Math.sin(pitch) * d, mine.z + Math.cos(yaw) * d * cp)) break; }
       // Looks up at a screen as you walk towards it
-      let lift = 0; for (const p of PLACES) { const f = -Math.sin(yaw) * p.nx - Math.cos(yaw) * p.nz, a = p.f - along(p, mine.x, mine.z); if (a > -1 && a < 26 && f > 0.5 && Math.abs(across(p, mine.x, mine.z)) < 13) lift = Math.max(lift, smooth(0.5, 0.95, f) * (1 - smooth(9, 25, a)) * smooth(-1, 5, a)); }
+      let lift = 0; if (!mural.near(mine.x, mine.z, 11)) for (const p of PLACES) { const f = -Math.sin(yaw) * p.nx - Math.cos(yaw) * p.nz, a = p.f - along(p, mine.x, mine.z); if (a > -1 && a < 26 && f > 0.5 && Math.abs(across(p, mine.x, mine.z)) < 13) lift = Math.max(lift, smooth(0.5, 0.95, f) * (1 - smooth(9, 25, a)) * smooth(-1, 5, a)); }
       tp.set(mine.x + Math.sin(yaw) * d * cp, 1.55 + Math.sin(pitch) * d + 0.75 - lift * 0.9, mine.z + Math.cos(yaw) * d * cp); tp.y = Math.max(Land.floor(tp.x, tp.z) + 0.5, mine.gy + tp.y); tl.set(mine.x - Math.sin(yaw) * 3, mine.gy + (pond.on ? 0.55 : 1.75 + lift * 3.7), mine.z - Math.cos(yaw) * 3);
     }
     if (snapCam) { pos.copy(tp); look.copy(tl); snapCam = false; } else { const k = 1 - Math.exp(-dt * 11); pos.lerp(tp, k); look.lerp(tl, k); } cam.position.copy(pos); cam.lookAt(look);
@@ -304,13 +310,15 @@ const Town = (() => {
     send({ t: 'town', who, name: me.name, look: looks(), lv: level, at: place() });
     s.onmessage = e => {
       const m = JSON.parse(e.data), put = p => { if (p[0] !== mineId) people.deck(people.add(p[0], p[1], p[2], p[3], p[4], p[5], p[6], false, p[8]), p[7]); };
-      if (m.t === 'moved') { keepSpot(); elsewhere = true; } else if (m.t === 'all') { mineId = m.you; people.clear(MINE); m.p.forEach(put); runs = m.list; old = m.old; listRuns(); status(); tables.all(mineId, m.tables); pond.records(m.catches, ws.solo); }
-      else if (m.t === 'table') tables.got(m.b); else if (m.t === 'catches') pond.records(m.list, ws.solo); else if (m.t === 'fish') { if (m.id !== mineId) pond.landed(m.id, m.k, m.kg); }
+      if (m.t === 'moved') { keepSpot(); elsewhere = true; } else if (m.t === 'all') { mineId = m.you; people.clear(MINE); m.p.forEach(put); runs = m.list; old = m.old; listRuns(); status(); tables.all(mineId, m.tables); pond.records(m.catches, ws.solo); if (!ws.solo) wholeWall(s); }
+      else if (m.t === 'mural') mural.load(m.list); else if (m.t === 'paint') mural.add(m.k, m.i); else if (m.t === 'table') tables.got(m.b); else if (m.t === 'catches') pond.records(m.list, ws.solo); else if (m.t === 'fish') { if (m.id !== mineId) pond.landed(m.id, m.k, m.kg); }
       else if (m.t === 'mv') for (const [id, x, z, r, a, b] of m.p) { const o = people.all.get(id); if (o) { o.tx = x; o.tz = z; o.tr = r; people.pose(o, a); people.deck(o, b); } }
       else if (m.t === 'join') { put(m.p); status(); } else if (m.t === 'bye') { people.remove(m.id); status(); } else if (m.t === 'say') people.say(m.id, SAY[m.i] || '');
       else if (m.t === 'me') { const o = people.all.get(m.id); if (o) { people.rename(o, m.name, m.lv); o.look = People.parse(m.look); } } else if (m.t === 'runs') { runs = m.list; old = m.old; listRuns(); }
     };
   }
+  // All the paint on the shared wall is too much for a message, so it comes as a file
+  function wholeWall(s, tries = 3) { mural.wait(); fetch(Live.url().replace(/^ws/, 'http') + '/mural').then(r => r.json()).then(d => { if (ws === s) mural.load(d.list, d.i); }).catch(() => { if (ws === s && tries) setTimeout(() => { if (ws === s) wholeWall(s, tries - 1); }, 3000); }); }
   function listRuns() {
     const box = $('riding').lastElementChild, keep = runs.filter(r => GAMES[r.game]).slice(0, W < 700 ? 2 : 4); $('riding').hidden = !keep.length; const have = new Map([...box.children].map(b => [b.dataset.run, b]));
     for (const r of keep) { let b = have.get(r.run); have.delete(r.run); if (!b) { b = el('button'); b.dataset.run = r.run; b.append(el('span', '', r.name), el('i', '', GAMES[r.game].name)); b.lastChild.style.background = GAMES[r.game].color; b.lastChild.style.color = GAMES[r.game].ink; b.title = 'Watch ' + r.name; b.onclick = () => watch(r.game, r.run); } box.append(b); } for (const b of have.values()) b.remove();
@@ -334,30 +342,32 @@ const Town = (() => {
   }
   for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => { menu(b.dataset.open); if (!coarse) b.blur(); };
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; S.start(); if (big) { if (e.code === 'Escape') unwatch(); return; } if (!mine || elsewhere) return; const k = KEY[e.code]; if (pond.on && (e.code === 'KeyE' || e.code === 'Space')) { e.preventDefault(); if (!e.repeat) pond.key(true); return; }
+    if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return; S.start(); if (big) { if (e.code === 'Escape') unwatch(); return; } if (!mine || elsewhere) return; const k = KEY[e.code]; if (mural.on && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { if (mural.key(e.code, true, e.repeat)) e.preventDefault(); else if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) packUp(); else if (e.code === 'KeyM') mute(); return; } if (pond.on && (e.code === 'KeyE' || e.code === 'Space')) { e.preventDefault(); if (!e.repeat) pond.key(true); return; }
     if (k) { held.add(k); if (k !== 'run') { e.preventDefault(); if ($('looks').hidden) menu(); } } else if (e.repeat) return; else if (/^Digit[1-5]$/.test(e.code)) emote(+e.code[5]); else if (e.code === 'KeyE' && near) use(near); else if (e.code === 'KeyB') toggleDeck(); else if (e.code === 'Space' && e.target.tagName !== 'BUTTON' && skating()) { e.preventDefault(); ollie(); } else if (e.code === 'KeyF' && near && near.table) lookAt(near.table); else if (e.code === 'KeyF' && near && near.id) watch(near.id); else if (e.code === 'KeyT') { if (ws && !ws.solo) menu('phrases'); } else if (e.code === 'KeyM') mute(); else if (e.code === 'Escape') { if (talking()) hush(); else if (pond.on) packUp(); else if (tables.open >= 0 && !tables.seat) tables.close(); else menu(); }
   });
-  addEventListener('keyup', e => { held.delete(KEY[e.code]); if (e.code === 'KeyE' || e.code === 'Space') pond.key(false); }); addEventListener('blur', () => held.clear());
+  addEventListener('keyup', e => { held.delete(KEY[e.code]); mural.key(e.code, false); if (e.code === 'KeyE' || e.code === 'Space') pond.key(false); }); addEventListener('blur', () => held.clear());
   const view = $('view'), ray = new T.Raycaster(), pt = new T.Vector2();
   view.addEventListener('contextmenu', e => e.preventDefault());
   view.addEventListener('pointerdown', e => {
-    S.start(); menu(); if (!mine) return; view.setPointerCapture(e.pointerId);
+    S.start(); menu(); if (!mine) return; view.setPointerCapture(e.pointerId); if (mural.on) { mural.down(e, cam); return; }
     if (e.pointerType !== 'mouse' && e.clientX < W * 0.5 && stick.id === null) { Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); const s = $('stick'); s.hidden = false; s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.firstChild.style.transform = ''; }
     else if (drag.id === null) Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 });
   });
   view.addEventListener('pointermove', e => {
+    if (mural.on) { mural.point(e, cam); return; }
     if (e.pointerId === stick.id) { let dx = e.clientX - stick.x, dy = e.clientY - stick.y; const l = Math.hypot(dx, dy); if (l > 46) { dx *= 46 / l; dy *= 46 / l; } stick.dx = dx; stick.dy = dy; $('stick').firstChild.style.transform = `translate(${dx}px, ${dy}px)`; }
     else if (e.pointerId === drag.id) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy); yaw -= dx * 0.0055; pitch = clamp(pitch + dy * 0.004, -0.12, 0.9); }
   });
   const lift = e => {
+    mural.up(e);
     if (e.pointerId === stick.id) { stick.id = null; stick.dx = stick.dy = 0; $('stick').hidden = true; } if (e.pointerId !== drag.id) return; drag.id = null;
     if (e.type === 'pointerup' && drag.moved < 7) { ray.setFromCamera(pt.set(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), cam); const hit = ray.intersectObjects(PLACES.filter(p => p.open).map(p => p.screen))[0]; if (hit && hit.distance < 40) watch(hit.object.userData.place.id); }
   };
   view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
-  let near = null, wasOn = false; const use = p => p.ride ? hop() : p.talk ? talking() ? hush() : talk(p) : p.fish ? fish() : p.table ? tables.free(p.table) ? sitAt(p.table) : lookAt(p.table) : play(p), lookAt = t => { if (tables.open === t.n) tables.close(); else tables.watch(t.n); }; $('bdeck').onclick = e => { S.start(); toggleDeck(); e.currentTarget.blur(); }; $('bollie').onclick = e => { ollie(); e.currentTarget.blur(); }; $('nplay').onclick = e => { if (near) use(near); e.currentTarget.blur(); }; $('nwatch').onclick = e => { if (near && near.table) lookAt(near.table); else if (near) watch(near.id); e.currentTarget.blur(); }; $('fstop').onclick = packUp; $('wclose').onclick = unwatch; $('wnext').onclick = () => { const f = feeds.get(big); if (f && f.w) f.w.next(); }; $('wplay').onclick = () => { const p = PLACES.find(q => q.id === big); if (p) play(p); };
+  let near = null, wasOn = false; const use = p => p.ride ? hop() : p.talk ? talking() ? hush() : talk(p) : p.fish ? fish() : p.paint ? paint() : p.table ? tables.free(p.table) ? sitAt(p.table) : lookAt(p.table) : play(p), lookAt = t => { if (tables.open === t.n) tables.close(); else tables.watch(t.n); }; $('bdeck').onclick = e => { S.start(); toggleDeck(); e.currentTarget.blur(); }; $('bollie').onclick = e => { ollie(); e.currentTarget.blur(); }; $('nplay').onclick = e => { if (near) use(near); e.currentTarget.blur(); }; $('nwatch').onclick = e => { if (near && near.table) lookAt(near.table); else if (near) watch(near.id); e.currentTarget.blur(); }; $('fstop').onclick = $('pstop').onclick = packUp; $('wclose').onclick = unwatch; $('wnext').onclick = () => { const f = feeds.get(big); if (f && f.w) f.w.next(); }; $('wplay').onclick = () => { const p = PLACES.find(q => q.id === big); if (p) play(p); };
   function hint(t, s = 6) { $('hint').textContent = t; clearTimeout(hint.t); hint.t = setTimeout(() => { $('hint').textContent = ''; }, s * 1000); }
 
-  const S = Kit.sound({ layers: { water: ['bandpass', 1500, 0.5], sea: ['lowpass', 420, 0.6], fire: ['bandpass', 700, 0.8], roll: ['bandpass', 420, 0.7] }, music: { bpm: 92, swing: 0.24, chords: [[48, 55, 59, 64, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 65]], bass: 'x.....o.x.......', arp: '0..2..3...4.3...', lead: 'triangle', arpVol: 0.09, ring: 0.5, up: 12, kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.' } });
+  const S = Kit.sound({ layers: { water: ['bandpass', 1500, 0.5], sea: ['lowpass', 420, 0.6], fire: ['bandpass', 700, 0.8], roll: ['bandpass', 420, 0.7], spray: ['highpass', 4600, 0.4] }, music: { bpm: 92, swing: 0.24, chords: [[48, 55, 59, 64, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 65]], bass: 'x.....o.x.......', arp: '0..2..3...4.3...', lead: 'triangle', arpVol: 0.09, ring: 0.5, up: 12, kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.' } });
   let muted = store.get('muted', false); function showMute() { S.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); } function mute() { muted = !muted; store.set('muted', muted); showMute(); } $('bmute').onclick = e => { S.start(); mute(); e.currentTarget.blur(); }; showMute();
 
   // ---------- the games garden and the pond ----------
@@ -370,11 +380,13 @@ const Town = (() => {
   } });
   const pond = Pond.make(scene, A, land, { calm, coarse, fx, people, tone: (n, o) => S.tone(n, o) });
 
+  const mural = Mural.make(scene, A, land, { coarse, calm, fx, S, send }), busy = () => pond.on || mural.on;
+
   // ---------- every frame ----------
   function draw(dt) {
     A.set(hour()); const night = A.now.night; const flick = 0.85 + 0.15 * Math.sin(clock * 13) * Math.sin(clock * 7.3); for (const [l, n] of glowing) l.intensity = n * smooth(0.05, 0.9, night); const flare = Math.max(0, Math.sin(clock * 0.41) ** 9) * (calm ? 0.3 : 1); camp.intensity = (14 + 34 * night) * flick; fire.intensity = (30 + 42 * night) * flick * (1 + flare * 0.5); flames(clock, night, flick, flare); { let b = PLACES[0], bd = 1e9; const m = mine || { x: 0, z: 0 }; for (const p of PLACES) { const d = Math.hypot(m.x - p.nx * p.f, m.z - p.nz * p.f); if (d < bd) { bd = d; b = p; } } door.position.set(b.nx * (b.f - 4), 5, b.nz * (b.f - 4)); door.color.set(b.g.color); }
     const got = land.update(clock, night, mine); if (got >= 0) star(got);
-    plaza.update(dt, clock, night, people, fx, clock * 1.55); pond.draw(dt, clock);
+    plaza.update(dt, clock, night, people, fx, clock * 1.55); pond.draw(dt, clock); mural.draw(dt, clock, night);
     if (dt > 0) { // Sparks climb from the bonfire, more when it flares up
       for (let i = Math.floor(dt * (coarse ? 22 : 42) * (1 + flare * 3) * (calm ? 0.3 : 1) + Math.random()); i > 0; i--) { const a = Math.random() * TAU, r = Math.random() * 1.3; fx.puff(FIX + Math.cos(a) * r, FIY + 1.5 + Math.random() * 3.5, FIZ + Math.sin(a) * r, rnd(1.6), 2.5 + Math.random() * 3, rnd(1.6), 0.07 + Math.random() * 0.1, 1.6 + Math.random() * 1.8, Math.random() < 0.6 ? '#ffb02e' : '#ff6a1a', -4 - Math.random() * 3, -0.5); }
       if (mine && mine.x < -45 && Math.random() < dt * 7) fx.puff(campAt[0] + rnd(0.3), campAt[1] + 1, campAt[2] + rnd(0.3), rnd(0.5), 1.5 + Math.random(), rnd(0.5), 0.07, 1.2, '#ffb02e', -2.5, -0.4);
@@ -384,8 +396,8 @@ const Town = (() => {
     people.ride(dt, land.seats); if (riding() && mine.chair) { const r = land.seats[mine.seat].r; yaw += Math.atan2(Math.sin(r - facing), Math.cos(r - facing)); facing = r; } if (mine && !riding()) mine.gy = damp(mine.gy ?? Land.floor(mine.x, mine.z), Land.floor(mine.x, mine.z), 16, dt || 0.016); camera(dt || 0.016); if (--sort < 0) { sort = 90; Kit.twins(scene); } people.draw(dt, clock, cam); fx.update(dt, cam, H * ratio); const f = mine || { x: 0, z: 0 }; if (coarse) { renderer.shadowMap.autoUpdate = false; if (odd = !odd) renderer.shadowMap.needsUpdate = true; } A.follow(cam, f.x - Math.sin(yaw) * 14, f.gy || 0, f.z - Math.cos(yaw) * 14, clock); if (lens) lens.render(scene, cam, clock, 0); else renderer.render(scene, cam);
   }
   function advance(dt) {
-    clock += dt; hover(); screens(dt); if (big) { tell(); return; } if (mine) { if (!leaving) walk(dt); areas(dt); pond.update(dt, send); if (tables.open >= 0 && !tables.seat) { const t = tables.list[tables.open]; if (Math.hypot(mine.x - t.x, mine.z - t.z) > 7) tables.close(); } tell(); } minding(dt);
-    const n = mine && !leaving && !tables.seat && !pond.on ? nearest() : null, can = !!n && !!n.key; if (n !== near || wasOn !== riding() || shown !== can) { near = n; wasOn = riding(); shown = can; $('near').hidden = !n; if (n) { const kept = n.id && Arcade.runs.get(n.id); $('nwatch').hidden = !(n.id && canWatch(n.id)) && !(n.table && can); $('nwatch').firstChild.textContent = 'Watch '; $('near').firstChild.textContent = n.g.name; $('nplay').firstChild.textContent = n.ride ? wasOn ? 'Hop off ' : 'Ride ' : n.talk ? 'Talk ' : n.fish ? 'Fish ' : n.table ? can ? 'Sit down ' : 'Watch ' : kept ? `Keep going, stage ${kept.stage + 1} ` : 'Play ';  $('near').style.setProperty('--c', n.g.color); $('near').style.setProperty('--i', n.g.ink); } }
+    clock += dt; hover(); screens(dt); if (big) { tell(); return; } if (mine) { if (!leaving) walk(dt); areas(dt); pond.update(dt, send); mural.update(dt); if (tables.open >= 0 && !tables.seat) { const t = tables.list[tables.open]; if (Math.hypot(mine.x - t.x, mine.z - t.z) > 7) tables.close(); } tell(); } minding(dt);
+    const n = mine && !leaving && !tables.seat && !busy() ? nearest() : null, can = !!n && !!n.key; if (n !== near || wasOn !== riding() || shown !== can) { near = n; wasOn = riding(); shown = can; $('near').hidden = !n; if (n) { const kept = n.id && Arcade.runs.get(n.id); $('nwatch').hidden = !(n.id && canWatch(n.id)) && !(n.table && can); $('nwatch').firstChild.textContent = 'Watch '; $('near').firstChild.textContent = n.g.name; $('nplay').firstChild.textContent = n.ride ? wasOn ? 'Hop off ' : 'Ride ' : n.talk ? 'Talk ' : n.fish ? 'Fish ' : n.paint ? 'Paint ' : n.table ? can ? 'Sit down ' : 'Watch ' : kept ? `Keep going, stage ${kept.stage + 1} ` : 'Play ';  $('near').style.setProperty('--c', n.g.color); $('near').style.setProperty('--i', n.g.ink); } }
     draw(dt); if (S.on) { const m = mine || { x: 0, z: 0 }, by = (x, z, r) => Math.max(0, 1 - Math.hypot(m.x - x, m.z - z) / r) ** 2; S.set('water', 0.1 * by(0, 0, 18)); S.set('sea', 0.02 + 0.3 * Math.max(by(m.x, 62, 46), 0), 380 + Math.sin(clock * 0.7) * 160); S.set('fire', Math.max(0.3 * by(FIX, FIZ, 24), 0.14 * by(campAt[0], campAt[2], 9)) * (0.6 + 0.4 * Math.random())); S.set('roll', skating() && !mine.hop ? Math.min(0.2, speed * 0.018) : 0, 260 + speed * 45); S.update(by(FX, FZ, 13) > 0.02, 0); }
   }
   let last = 0, sort = 0, lens = Look.make(renderer); const film = lens;
@@ -405,5 +417,5 @@ const Town = (() => {
     try { await Promise.race([Promise.all([F(40), F(40, 700, ''), F(40, 800)].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]); } catch { /* the fallback font will do */ }
     PLACES.forEach(buildPlace); A.set(hour()); if (lens) await lens.warm(scene, cam); scores(); setInterval(() => { if (!document.hidden) scores(); }, 60000); if (me.name) enter(); else { status(); $('here').textContent = 'Welcome'; welcome(); } if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); window.READY = 1;
   })();
-  return { tables, pond, fish, packUp, use, get near() { return near; }, land, plaza, scene, free, hop, talk, toggleDeck, ollie, get speed() { return speed; }, set speed(v) { speed = v; }, advance, watch, unwatch, play, people, PLACES, feeds, renderer, cam, held, get mine() { return mine; }, get runs() { return runs; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, cut() { snapCam = true; }, set view(v) { fixed = v; } };
+  return { tables, pond, mural, paint, fish, packUp, use, get near() { return near; }, land, plaza, scene, free, hop, talk, toggleDeck, ollie, get speed() { return speed; }, set speed(v) { speed = v; }, advance, watch, unwatch, play, people, PLACES, feeds, renderer, cam, held, get mine() { return mine; }, get runs() { return runs; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, cut() { snapCam = true; }, set view(v) { fixed = v; } };
 })();

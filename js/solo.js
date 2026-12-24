@@ -5,6 +5,8 @@ const Solo = (() => {
   const store = Arcade.store, ME = 1, PAUSE = 350;
   // Your own best fish of each kind, heaviest first, in the shape the board at the pond wants
   const catches = () => Object.entries(store.get('fish', {})).filter(([k, kg]) => Rules.FISH[k] && +k !== Rules.BOOT && kg > 0).map(([k, kg]) => ({ name: Arcade.me.name, k: +k, kg })).sort((a, b) => b.kg - a.kg).slice(0, 5);
+  // Your own paint wall, kept in this browser
+  const paint = Rules.MURAL.wall(45000, store.get('mural', [])); let saving = 0; const savePaint = () => { clearTimeout(saving); if (saving) store.set('mural', paint.list); saving = 0; }; addEventListener('pagehide', savePaint);
   function open() {
     const sock = { readyState: 0, solo: true, onopen: null, onmessage: null, onclose: null }, room = new Set();
     // As text and a moment later, like the real thing, so nothing is shared by accident
@@ -17,9 +19,10 @@ const Solo = (() => {
     // Nobody else can come, so the computer takes the other chair by itself
     const company = () => setTimeout(() => { const f = host.find(p); if (sock.readyState === 1 && f && f.t.st === 'open' && f.t.seats.filter(Boolean).length < 2) host.local(p); }, PAUSE);
     const act = {
-      town(m) { p.name = m.name; place(m.at); const old = store.get('table', null); if (old) try { host.load(room, p, old); } catch { store.set('table', null); } say({ t: 'all', you: ME, p: [], tables: room.tables.map(host.view), catches: catches(), list: [], old: [] }); },
+      town(m) { p.name = m.name; place(m.at); const old = store.get('table', null); if (old) try { host.load(room, p, old); } catch { store.set('table', null); } say({ t: 'all', you: ME, p: [], tables: room.tables.map(host.view), catches: catches(), list: [], old: [] }); say({ t: 'mural', list: paint.list }); },
       me(m) { p.name = m.name; host.renamed(p); say({ t: 'catches', list: catches() }); }, at(m) { place(m.at); },
       sit(m) { host.sit(p, m.n); company(); }, local() { host.local(p); }, up() { host.up(p); }, go() { host.go(p); company(); }, play(m) { host.play(p, m.m); },
+      paint(m) { const k = Rules.MURAL.tidy(m.k); if (!k) return; paint.add(k); if (!saving) saving = setTimeout(savePaint, 900); }, clean() { paint.clear(); if (!saving) saving = setTimeout(savePaint, 0); say({ t: 'mural', list: [] }); },
       fish() { setTimeout(() => say({ t: 'catches', list: catches() }), 0); } // the pond writes it down right after telling us
     };
     sock.send = text => { if (sock.readyState !== 1) return; const m = JSON.parse(text); if (Object.hasOwn(act, m.t)) act[m.t](m); };
