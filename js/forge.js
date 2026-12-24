@@ -62,7 +62,33 @@ const Forge = (() => {
         if (m.count >= max) return; const q = Array.isArray(s) ? s : [s, s, s];
         dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, rz, 'YXZ'); dummy.scale.set(...q); dummy.updateMatrix(); m.setMatrixAt(m.count, dummy.matrix); m.setColorAt(m.count, color.isColor ? color : tint.set(color)); m.count++;
       },
-      done() { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.count) m.computeBoundingSphere(); }
+      done() { m.userData.done = (m.userData.done || 0) + 1; if (m.userData.wide) m.userData.wide.stop(); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; if (m.count) m.computeBoundingSphere(); }
+    };
+  }
+
+  // For a wide place like the town, where every group reaches from one end to the other. Takes the groups that never move, keeps only what is in view
+  // or close enough to throw a shadow into it, and draws what looks small with a lighter copy. Call the function it gives back every frame.
+  function spread(scene, small = 0.004) {
+    const sets = [], M = new T.Matrix4(), P = new T.Matrix4(), c = new T.Vector3(), planes = new T.Frustum(), was = new T.Vector3(1e9, 0, 0), turned = new T.Quaternion(); scene.updateMatrixWorld();
+    scene.traverse(m => {
+      if (!m.isInstancedMesh || m.count < 2 || m.userData.done !== 1 || !m.frustumCulled || !m.visible || m.parent !== scene || !m.matrixWorld.equals(P.identity())) return;
+      const g = m.geometry, n = m.count, at = new Float32Array(n * 4); if (!g.boundingSphere) g.computeBoundingSphere(); for (let i = 0; i < n; i++) { m.getMatrixAt(i, M); c.copy(g.boundingSphere.center).applyMatrix4(M); at.set([c.x, c.y, c.z, g.boundingSphere.radius * M.getMaxScaleOnAxis()], i * 4); }
+      const s = { m, n, at, from: m.instanceMatrix.array.slice(0, n * 16), tint: m.instanceColor && m.instanceColor.array.slice(0, n * 3), far: null, light: !!m.userData.light && m.userData.light.many, key: 0, a: [], b: [], on: true };
+      m.userData.wide = { stop() { s.on = false; m.userData.wide = null; m.frustumCulled = true; if (s.far) s.far.visible = false; } }; m.frustumCulled = false; sets.push(s);
+    });
+    const copy = (s, m, list) => { const A = m.instanceMatrix.array, C = m.instanceColor && m.instanceColor.array; list.forEach((i, k) => { A.set(s.from.subarray(i * 16, i * 16 + 16), k * 16); if (C) C.set(s.tint.subarray(i * 3, i * 3 + 3), k * 3); }); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; if (C) m.instanceColor.needsUpdate = true; };
+    return cam => {
+      if (was.distanceToSquared(cam.position) < 0.5 && turned.angleTo(cam.quaternion) < 0.04) return; was.copy(cam.position); turned.copy(cam.quaternion); cam.updateMatrixWorld(); planes.setFromProjectionMatrix(P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let left = 2;
+      for (const s of sets) {
+        if (!s.on) continue; const { at, a, b } = s; a.length = b.length = 0; let key = 7;
+        for (let i = 0; i < s.n; i++) {
+          const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], r = at[i * 4 + 3], d = Math.hypot(x - was.x, y - was.y, z - was.z), q = r / Math.max(0.1, d); if (q < small) continue;
+          if (d - r > 34) { const room = r + 1.5 + d * 0.06; let out = false; for (let k = 0; k < 4 && !out; k++) { const p = planes.planes[k]; out = p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -room; } if (out) continue; }
+          const k = s.light && q < 0.09 ? 1 : 0; (k ? b : a).push(i); key = Math.imul(key, 31) + i * 2 + k + 1 | 0;
+        }
+        if (b.length && !s.far) { if (left-- > 0) { const { r, all } = s.m.userData.light, g = all.wide || (all.wide = thin(all[0], r * 0.075, 0.5)); s.far = new T.InstancedMesh(g, s.m.material, s.n); if (s.tint) s.far.instanceColor = new T.InstancedBufferAttribute(new Float32Array(s.n * 3), 3); s.far.frustumCulled = false; s.far.receiveShadow = s.m.receiveShadow; scene.add(s.far); } else { a.push(...b); b.length = 0; key = 0; was.x = 1e9; } }
+        if (key === s.key && key) continue; s.key = key; copy(s, s.m, a); if (s.far) copy(s, s.far, b);
+      }
     };
   }
 
@@ -107,5 +133,5 @@ const Forge = (() => {
     }
     return { rig, set, head, torso };
   }
-  return { level, geo, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
+  return { level, spread, geo, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
 })();

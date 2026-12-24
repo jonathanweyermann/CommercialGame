@@ -7,13 +7,13 @@ const AWAY = 40e3, AGAIN = 60e3, IDLE = 10 * 60e3; // how long a seat waits for 
 
 // clock: false gives everyone all the time they want
 return (toRoom, { clock = true } = {}) => {
-  const make = () => TABLES.map((t, n) => ({ n, g: t.g, st: "open", seats: Array(GAMES[t.g].max).fill(null), order: [], names: [], s: null, res: null, by: 0, eyes: new Set() }));
+  const make = () => TABLES.map((t, n) => ({ n, g: t.g, st: "open", seats: Array(GAMES[t.g].max).fill(null), order: [], names: [], s: null, res: null, lv: 0, by: 0, eyes: new Set() }));
   const plain = s => s && Object.fromEntries(Object.entries(s).filter(([k]) => k[0] !== "_"));
-  // For each table: its number, "open", "play" or "over", the seats, which seat each player has, the board, the result, time left and how many are watching
-  const view = t => ({ n: t.n, st: t.st, seats: t.seats.map(q => q && [q.p.id, q.p.name, q.gone ? 1 : 0, q.ready ? 1 : 0, q.bot ? 1 : 0]), order: t.order, names: t.names, s: plain(t.s), res: t.res, left: clock ? Math.max(0, t.by - Date.now()) : -1, eyes: t.eyes.size });
+  // For each table: its number, "open", "play" or "over", the seats, which seat each player has, the board, the result, time left, how many are watching, and how strong the computer is: 0 easy, 1 medium, 2 hard
+  const view = t => ({ n: t.n, st: t.st, seats: t.seats.map(q => q && [q.p.id, q.p.name, q.gone ? 1 : 0, q.ready ? 1 : 0, q.bot ? 1 : 0]), order: t.order, names: t.names, s: plain(t.s), res: t.res, left: clock ? Math.max(0, t.by - Date.now()) : -1, eyes: t.eyes.size, lv: t.lv }), grade = v => v === 1 || v === 2 ? v : 0;
   const send = (room, t) => toRoom(room, { t: "table", b: view(t) }), taken = t => t.seats.filter(Boolean).length, real = t => t.seats.filter(q => q && !q.bot).length;
   // The computer thinks for a moment, so its moves can be followed
-  const wake = (room, t) => { const s = t.s, on = () => t.st === "play" && t.s === s && (t.seats[t.order[s.t]] || {}).bot; if (s && on()) setTimeout(() => { if (on()) advance(room, t, GAMES[t.g].play(s, choose(t.g, s))); }, t.g === "dots" ? 500 + Math.random() * 500 : 800 + Math.random() * 1100); };
+  const wake = (room, t) => { const s = t.s, on = () => t.st === "play" && t.s === s && (t.seats[t.order[s.t]] || {}).bot; if (s && on()) setTimeout(() => { if (on()) advance(room, t, GAMES[t.g].play(s, choose(t.g, s, t.lv))); }, t.g === "dots" ? 500 + Math.random() * 500 : 800 + Math.random() * 1100); };
   const find = p => { for (const t of p.room ? p.room.tables : []) { const i = t.seats.findIndex(q => q && q.p === p); if (i >= 0) return { t, i, q: t.seats[i] }; } return null; };
 
   function begin(room, t) {
@@ -29,15 +29,16 @@ return (toRoom, { clock = true } = {}) => {
     if (g.drop) { t.s = g.drop(t.s, k); const e = g.end(t.s); if (e) over(room, t, { ...e, why, who: k }); else { t.by = Date.now() + g.secs * 1e3; send(room, t); wake(room, t); } } else over(room, t, { win: [1 - k], why, who: k });
   }
 
-  function sit(p, n) {
+  function sit(p, n, lv) {
     const t = p.room && p.room.tables[n]; if (!t || find(p) || Math.hypot(p.x - TABLES[n].x, p.z - TABLES[n].z) > 5) return; let i = t.st === "play" ? -1 : t.seats.indexOf(null); if (i < 0) i = t.seats.findIndex(q => q && q.bot); if (i < 0) return;
-    if (t.st === "over") open(t); look(p, -1); t.seats[i] = { p, who: p.who, gone: 0, ready: false, since: Date.now() };
+    if (t.st === "over") open(t); if (!real(t)) t.lv = grade(lv); look(p, -1); t.seats[i] = { p, who: p.who, gone: 0, ready: false, since: Date.now() };
     // Taking over from the computer: the game plays on from here
     if (t.st === "play") { const k = t.order.indexOf(i); t.names[k] = p.name; if (t.s.t === k) t.by = Date.now() + GAMES[t.g].secs * 1e3; send(p.room, t); return; }
     if (taken(t) === GAMES[t.g].max) begin(p.room, t); else send(p.room, t);
   }
-  function local(p) { // the computer sits down opposite
-    const f = find(p); if (!f || f.t.st === "play") return; const { t } = f; if (t.st === "over") { if (taken(t) > 1) return; open(t); } const i = t.seats.indexOf(null); if (i < 0) return;
+  function level(p, lv) { const f = find(p); if (f) { f.t.lv = grade(lv); send(p.room, f.t); } }
+  function local(p, lv) { // the computer sits down opposite
+    const f = find(p); if (!f || f.t.st === "play") return; const { t } = f; if (lv !== undefined) t.lv = grade(lv); if (t.st === "over") { if (taken(t) > 1) return; open(t); } const i = t.seats.indexOf(null); if (i < 0) return;
     const n = t.seats.filter(q => q && q.bot).length; t.seats[i] = robot(t, i, n); if (taken(t) === GAMES[t.g].max) begin(p.room, t); else send(p.room, t);
   }
   const robot = (t, i, n) => ({ p: { id: -(t.n * 10 + i + 1), name: n ? `Computer ${n + 1}` : "Computer" }, bot: true, gone: 0, ready: false, since: Date.now() });
@@ -63,12 +64,12 @@ return (toRoom, { clock = true } = {}) => {
     }
   }
   // One running game as plain data, and back again for the one person `p` who was in it
-  const dump = t => ({ n: t.n, seats: t.seats.map(q => q ? q.bot ? 2 : 1 : 0), order: t.order, s: t.s });
+  const dump = t => ({ n: t.n, seats: t.seats.map(q => q ? q.bot ? 2 : 1 : 0), order: t.order, s: t.s, lv: t.lv });
   function load(room, p, d) {
     const t = room.tables[d.n], g = GAMES[t.g], i = d.seats.indexOf(1), used = d.seats.filter(Boolean).length; if (d.seats.length !== g.max || i < 0 || d.seats.lastIndexOf(1) !== i || d.order.length !== used || !d.order.every(k => d.seats[k]) || new Set(d.order).size !== used || g.end(d.s) || !g.moves(d.s).length) throw new Error("not a game");
-    let n = 0; t.seats = d.seats.map((v, k) => v === 1 ? { p, who: p.who, gone: 0, ready: false, since: Date.now() } : v ? robot(t, k, n++) : null); t.order = d.order; t.names = t.order.map(k => t.seats[k].p.name); t.s = d.s; t.st = "play"; t.by = Date.now() + g.secs * 1e3; const [x, z, r] = chair(t.n, i); Object.assign(p, { x, z, r, a: 3 }); wake(room, t);
+    let n = 0; t.seats = d.seats.map((v, k) => v === 1 ? { p, who: p.who, gone: 0, ready: false, since: Date.now() } : v ? robot(t, k, n++) : null); t.order = d.order; t.names = t.order.map(k => t.seats[k].p.name); t.s = d.s; t.lv = grade(d.lv); t.st = "play"; t.by = Date.now() + g.secs * 1e3; const [x, z, r] = chair(t.n, i); Object.assign(p, { x, z, r, a: 3 }); wake(room, t);
   }
-  return { make, dump, load, view, sit, local, up, go, play, look, gone, back, kept, tick, find, renamed(p) { const f = find(p); if (f) { const k = f.t.order.indexOf(f.i); if (k >= 0) f.t.names[k] = p.name; send(p.room, f.t); } } };
+  return { make, dump, load, view, sit, local, level, up, go, play, look, gone, back, kept, tick, find, renamed(p) { const f = find(p); if (f) { const k = f.t.order.indexOf(f.i); if (k >= 0) f.t.names[k] = p.name; send(p.room, f.t); } } };
 };
 })();
 if (typeof module !== "undefined") module.exports = Host;

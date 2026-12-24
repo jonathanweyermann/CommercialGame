@@ -116,8 +116,9 @@ attach(server, "/live", req => { const from = req.headers.origin; if (!from || f
       case "me": if (p.room) { rename(m.name); if (/^[0-9a-z]{1,8}$/.test(m.look)) p.look = m.look; p.lv = level(m.lv); toRoom(p.room, { t: "me", id: p.id, name: p.name, look: p.look, lv: p.lv }); tables.renamed(p); } break;
       case "at": if (p.room) { move(p, m.at); p.dirty = true; } break;
       case "say": if (p.room && Number.isInteger(m.i) && m.i >= 0 && m.i < PHRASES) toRoom(p.room, { t: "say", id: p.id, i: m.i }, p); break;
-      case "sit": if (p.room) tables.sit(p, m.n); break;
-      case "local": if (p.room) tables.local(p); break;
+      case "sit": if (p.room) tables.sit(p, m.n, m.lv); break;
+      case "local": if (p.room) tables.local(p, m.lv); break;
+      case "level": if (p.room) tables.level(p, m.lv); break;
       case "up": if (p.room) tables.up(p); break;
       case "go": if (p.room) tables.go(p); break;
       case "play": if (p.room) tables.play(p, m.m); break;

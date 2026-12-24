@@ -102,7 +102,7 @@
   const edge = (x, z) => { const dx = x - POND.x, dz = z - POND.z, a = Math.atan2(dz, dx); return Math.hypot(dx, dz) - (POND.r + 1.1 * Math.sin(a * 2 + 1) + 0.7 * Math.sin(a * 3)); };
   const onJetty = (x, z) => JETTY.some(([a, b, c, d]) => x > a && x < b && z > c && z < d), wet = (x, z) => Math.abs(x - POND.x) < 13 && Math.abs(z - POND.z) < 13 && !onJetty(x, z) && edge(x, z) < 0.35;
   // Name, lightest and heaviest in kilos, how common by day and by night, how hard it pulls, length in metres at the top weight, colour
-  const FISH = [['Roach', 0.2, 1.2, 24, 12, 0.25, 0.4, '#c9d3dc'], ['Perch', 0.2, 2, 22, 10, 0.35, 0.45, '#8fb54a'], ['Trout', 0.5, 5, 14, 8, 0.55, 0.7, '#c98a5a'], ['Carp', 2, 16, 12, 10, 0.7, 0.9, '#c79a3a'], ['Pike', 2, 14, 8, 8, 0.9, 1.1, '#6f8f4a'], ['Eel', 0.3, 3, 3, 16, 0.6, 0.9, '#4a4a3a'], ['Catfish', 4, 30, 3, 14, 1, 1.4, '#5d5a66'], ['Golden koi', 1, 8, 2, 3, 0.8, 0.8, '#ffb020'], ['Old boot', 0.5, 0.5, 6, 6, 0.1, 0.35, '#6b4a33']]
+  const FISH = [['Roach', 0.2, 1.2, 24, 12, 0.25, 0.4, '#c9d3dc'], ['Perch', 0.2, 2, 22, 10, 0.35, 0.45, '#8fb54a'], ['Trout', 0.5, 5, 14, 8, 0.55, 0.7, '#c98a5a'], ['Carp', 2, 16, 12, 10, 0.7, 0.9, '#c79a3a'], ['Pike', 2, 14, 8, 8, 0.9, 1.1, '#6f8f4a'], ['Eel', 0.3, 3, 1, 16, 0.6, 0.9, '#4a4a3a'], ['Catfish', 4, 30, 1, 14, 1, 1.4, '#5d5a66'], ['Golden koi', 1, 8, 1, 2, 0.8, 0.8, '#ffb020'], ['Old boot', 0.5, 0.5, 6, 6, 0.1, 0.35, '#6b4a33']]
     .map(([name, lo, hi, day, night, pull, len, color]) => ({ name, lo, hi, day, night, pull, len, color }));
   // The paint wall, west of the fountain and facing it. In metres: where it stands, which way it faces, its size and how high it starts. Paint counts in units, W by H of them.
   const MURAL = {

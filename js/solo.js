@@ -21,7 +21,7 @@ const Solo = (() => {
     const act = {
       town(m) { p.name = m.name; place(m.at); const old = store.get('table', null); if (old) try { host.load(room, p, old); } catch { store.set('table', null); } say({ t: 'all', you: ME, p: [], tables: room.tables.map(host.view), catches: catches(), list: [], old: [] }); say({ t: 'mural', list: paint.list }); },
       me(m) { p.name = m.name; host.renamed(p); say({ t: 'catches', list: catches() }); }, at(m) { place(m.at); },
-      sit(m) { host.sit(p, m.n); company(); }, local() { host.local(p); }, up() { host.up(p); }, go() { host.go(p); company(); }, play(m) { host.play(p, m.m); },
+      sit(m) { host.sit(p, m.n, m.lv); company(); }, local(m) { host.local(p, m.lv); }, level(m) { host.level(p, m.lv); }, up() { host.up(p); }, go() { host.go(p); company(); }, play(m) { host.play(p, m.m); },
       paint(m) { const k = Rules.MURAL.tidy(m.k); if (!k) return; paint.add(k); if (!saving) saving = setTimeout(savePaint, 900); }, clean() { paint.clear(); if (!saving) saving = setTimeout(savePaint, 0); say({ t: 'mural', list: [] }); },
       fish() { setTimeout(() => say({ t: 'catches', list: catches() }), 0); } // the pond writes it down right after telling us
     };

@@ -28,6 +28,7 @@
 <div id="near" hidden><b></b><button id="nplay">Play <kbd>E</kbd></button><button id="nwatch">Watch <kbd>F</kbd></button></div>
 <div id="hint" aria-live="polite"></div>
 <div id="area" aria-live="polite"></div>
+<div id="todo" hidden><i aria-hidden="true"></i><p><b></b><span></span></p><button id="tnext">Next idea</button><button id="thide" aria-label="Hide the ideas">&times;</button></div>
 <div id="stick" hidden><i></i></div>
 <div id="deck" hidden><button id="bdeck">Skate <kbd>B</kbd></button><button id="bollie" hidden>Ollie <kbd>Space</kbd></button></div>
 <section id="talk" role="dialog" aria-labelledby="talkh" hidden><h2 id="talkh"></h2><p></p><div class="decks"></div><div class="say"></div></section>
@@ -36,6 +37,7 @@
   <p id="tsay" role="status"></p>
   <canvas id="tboard" width="800" height="800" tabindex="0" aria-label="The board. Arrow keys choose a square, Enter plays it."></canvas>
   <div id="tplayers"></div>
+  <div id="tlevel" role="group" aria-label="How well the computer plays"><span>Computer</span></div>
   <div id="tacts"></div>
 </section>
 <section id="fish" aria-label="Fishing" hidden>
@@ -57,7 +59,7 @@
 <div id="levels" class="pop" hidden></div>
 <section id="welcome" hidden>
   <h1>The town</h1>
-  <p>Explore from the ski lodge to the pier, go fishing, play chess against a robot, and walk through a door to play.</p>
+  <p>Explore from the ski lodge to the pier, spray paint a wall, go fishing, play chess against a robot, and walk through a door to play.</p>
   <form class="rider"><label for="wname">What should people call you?</label><div><input id="wname" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nickname"><button>Walk in</button></div><small>It goes on the scoreboard, where everyone can see it.</small></form>
 </section>
 <section id="moved" role="alertdialog" aria-labelledby="movedh" hidden>

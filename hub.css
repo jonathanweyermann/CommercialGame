@@ -12,7 +12,7 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
 
 /* Rows of four slanted panels, each a live shot from its game */
 #games { --cut: 5vw; display: flex; flex-wrap: wrap; gap: 6px 0; overflow: hidden; background: var(--ink); }
-.card { position: relative; flex: 1 1 25%; min-width: 0; height: clamp(300px, calc(50dvh - 66px), 470px); margin-left: calc(var(--cut) * -1 + 6px); color: var(--i); text-decoration: none; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: flex-grow .35s cubic-bezier(.2, .8, .2, 1); }
+.card { position: relative; flex: 1 1 25%; min-width: 0; height: clamp(286px, calc(50dvh - 98px), 470px); margin-left: calc(var(--cut) * -1 + 6px); color: var(--i); text-decoration: none; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); transition: flex-grow .35s cubic-bezier(.2, .8, .2, 1); }
 .card:nth-child(4n+1) { margin-left: 0; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
 .card:nth-child(4n) { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
 .card.wide:nth-child(n) { flex: 0 0 100%; margin-left: 0; clip-path: none; }
@@ -67,7 +67,7 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
   .mini { width: 14px; height: 18px; padding: 0; overflow: hidden; text-indent: 99px; vertical-align: middle; }
 }
 @media (prefers-reduced-motion: reduce) { .card, .art { transition: none; } }
-#town { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 16px clamp(16px, 3vw, 44px); background: var(--sun); color: var(--ink); font-size: 21px; text-decoration: none; }
+#town { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 11px clamp(16px, 3vw, 44px) 13px; background: var(--sun); color: var(--ink); font-size: 21px; text-decoration: none; }
 #town strong { font: italic 900 38px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
 #town:hover, #town:focus-visible { background: #ffe566; }
 #level { display: inline-block; margin: 4px 0 0; padding: 2px 14px 4px; background: var(--sun); color: var(--ink); font: italic 800 26px/1.2 "Barlow Condensed", sans-serif; transform: skewX(-8deg); }

@@ -8,7 +8,7 @@ const Pond = (() => {
   function aim(x, z, r) { const mid = Math.atan2(x - POND.x, z - POND.z); for (const from of [r, mid]) for (let i = 0; i < 16; i++) { const a = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.2, c = cast(x, z, a); if (c && c[2] > 3) return a; } return null; }
   const weight = kg => `${kg.toFixed(1)} kg`, log = () => { const l = store.get('fish', {}); return l && typeof l === 'object' ? l : {}; };
 
-  function make(scene, A, land, { calm, coarse, fx, tone, say, people }) {
+  function make(scene, A, land, { calm, coarse, fx, tone, say, people, lucky }) {
     const add = (k, n, shadow = true) => { const p = G.props(k, null, n, shadow); p.mesh.receiveShadow = true; scene.add(p.mesh); return p; }, R = rng(77), Y = POND.y;
     // ---------- the water ----------
     const time = { value: 0 }, water = new T.Mesh(new T.CircleGeometry(12, 96), new T.ShaderMaterial({ transparent: true, uniforms: { t: time, l: land.seaU.light, sky: { value: A.now.hor }, top: { value: A.now.top }, sunC: { value: A.now.glow }, sun: { value: A.sunDir } }, vertexShader: 'varying vec3 w; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }',
@@ -73,7 +73,8 @@ const Pond = (() => {
     function start(mine) { const r = aim(mine.x, mine.z, mine.r); if (r === null) return false; mine.r = r; me = { o: mine, st: 'cast', t: 0, at: cast(mine.x, mine.z, r), dip: 0, pull: 0, note: '' }; [me.fx, me.fz] = me.at; mine.cast = 0; tone(64, { len: 0.16, to: 880, vol: 0.08 }); ui(); return true; }
     function again() { me.st = 'cast'; me.t = 0; me.note = ''; me.dip = me.pull = 0; [me.fx, me.fz] = me.at; me.o.cast = 0; held.key = held.touch = false; tone(64, { len: 0.16, to: 880, vol: 0.08 }); ui(); }
     function stop() { me = null; held.key = held.touch = false; ui(); }
-    function pickFish() { const night = A.now.night > 0.45, all = FISH.reduce((a, f) => a + (night ? f.night : f.day), 0); let n = Math.random() * all, k = 0; while ((n -= night ? FISH[k].night : FISH[k].day) > 0 && k < FISH.length - 1) k++; const f = FISH[k]; return { k, kg: Math.round((f.lo + (f.hi - f.lo) * Math.random() ** 2.1) * 10) / 10 }; }
+    // Without Gil's lucky lure only the first three kinds bite, and not the heaviest of them
+    function pickFish() { const night = A.now.night > 0.45, best = lucky(), odds = FISH.map((f, k) => !best && k > 2 && k !== BOOT ? 0 : night ? f.night : f.day); let n = Math.random() * odds.reduce((a, b) => a + b, 0), k = 0; while ((n -= odds[k]) > 0 && k < FISH.length - 1) k++; const f = FISH[k]; return { k, kg: Math.round((f.lo + (f.hi - f.lo) * Math.random() ** 2.1 * (best || k === BOOT ? 1 : 0.6)) * 10) / 10 }; }
     function done(note) { me.st = 'done'; me.t = 0; me.note = note; me.pull = me.dip = 0; held.key = held.touch = false; ui(); }
     function pull() { // the button or the key goes down
       if (!me) return; const s = me.st; if (s === 'done') { if (me.t > 0.5) again(); return; } if (s === 'wait') { if (me.t < 0.4) return; me.note = 'Too soon. Wait for the float to go under'; me.next = me.t + 2.5 + Math.random() * 5; me.dip = 0; splash(me.fx, me.fz, 5); ui(); return; }

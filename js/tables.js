@@ -90,6 +90,7 @@ const Tables = (() => {
 
     // ---------- the panel ----------
     // Shown to whoever sits at a table or watches one
+    const cpu = () => Arcade.store.get('cpu', 0), strong = ['Easy', 'Medium', 'Hard'].map((n, i) => { const q = el('button', '', n); q.type = 'button'; q.onclick = () => { Arcade.store.set('cpu', i); send({ t: 'level', lv: i }); }; $('tlevel').append(q); return q; });
     const box = $('table'), cv = $('tboard'), gx = cv.getContext('2d'); let open = -1, mineId = 0, seat = null, sel = -1, cur = -1, keys = false, sure = false, asked = '';
     const mySeat = t => t.b ? t.b.seats.findIndex(q => q && q[0] === mineId) : -1, playing = t => seat && seat.n === t.n && t.b.st === 'play' && t.b.order.includes(seat.i) && !(t.b.s.out || []).includes(t.b.order.indexOf(seat.i)), myTurn = t => playing(t) && t.b.order[t.b.s.t] === seat.i, flipped = t => !!t.b && t.b.order.length === 2 && !!seat && seat.n === t.n && t.b.order[1] === seat.i && t.g === 'chess' || !!t.b && !!seat && seat.n === t.n && t.b.order[1] === seat.i && t.g === 'checkers';
     const moves = t => myTurn(t) ? t.def.moves(t.b.s) : [];
@@ -106,9 +107,10 @@ const Tables = (() => {
     function show() {
       const t = list[open]; box.hidden = !t; document.body.classList.toggle('attable', !!t); if (!t) return; const b = t.b, mine = !!seat && seat.n === t.n; box.style.setProperty('--c', COLORS[t.g]); box.style.setProperty('--i', DARKS[t.g]); $('tableh').textContent = t.def.name; $('tsay').textContent = (t.note ? t.note + ' ' : '') + words(t); $('teyes').textContent = b && b.eyes ? `${b.eyes} watching` : '';
       const row = $('tplayers'); row.textContent = ''; if (b) (b.st === 'open' ? b.seats.map((q, i) => q ? i : -1).filter(i => i >= 0) : b.order).forEach((s, k) => { const q = b.seats[s], on = b.st === 'play' && b.s.t === k, e = el('span', on ? 'on' : '', b.st === 'open' ? q[1] : b.names[k]); if (b.st !== 'open') { const i = el('i'); i.style.background = SIDES[t.g][k]; i.title = t.def.sides[k]; e.prepend(i); } if (b.s && b.s.pts) e.append(el('b', '', b.s.pts[k])); if (on) { const c = el('em'); c.id = 'tclock'; e.append(c); } if (b.st === 'over' && q && q[3]) e.append(el('em', '', 'ready')); row.append(e); });
+      $('tlevel').hidden = !mine || !robot(b); strong.forEach((q, i) => q.setAttribute('aria-pressed', !!b && b.lv === i));
       const acts = $('tacts'), said = document.activeElement && acts.contains(document.activeElement); acts.textContent = ''; const add = (text, fn, main) => { const q = el('button', main ? 'main' : '', text); q.type = 'button'; q.onclick = fn; acts.append(q); return q; };
       if (asked) { for (const [i, n] of ['Queen', 'Rook', 'Bishop', 'Knight'].entries()) add(n, () => { const m = asked; asked = ''; go([...m, i]); }, !i); }
-      else if (mine) { if (b.st === 'open' && t.def.max > 2 && here(b) >= t.def.min) add(`Start with ${here(b)}`, () => send({ t: 'go' }), true); if (b.seats.includes(null) && (b.st === 'open' || b.st === 'over' && here(b) < 2)) add(t.def.max > 2 ? 'Add a computer' : 'Play the computer', () => send({ t: 'local' }), here(b) < t.def.min); if (b.st === 'over') { const q = b.seats[seat.i]; if (q && !q[3] && here(b) > 1) add('Play again', () => send({ t: 'go' }), true); } if (playing(t)) add(sure ? 'Yes, give up' : 'Give up', () => { if (sure) send({ t: 'up' }); else { sure = true; show(); } }); else add('Stand up', () => send({ t: 'up' })); if (sure) add('Keep playing', () => { sure = false; show(); }, true); }
+      else if (mine) { if (b.st === 'open' && t.def.max > 2 && here(b) >= t.def.min) add(`Start with ${here(b)}`, () => send({ t: 'go' }), true); if (b.seats.includes(null) && (b.st === 'open' || b.st === 'over' && here(b) < 2)) add(t.def.max > 2 ? 'Add a computer' : 'Play the computer', () => send({ t: 'local', lv: cpu() }), here(b) < t.def.min); if (b.st === 'over') { const q = b.seats[seat.i]; if (q && !q[3] && here(b) > 1) add('Play again', () => send({ t: 'go' }), true); } if (playing(t)) add(sure ? 'Yes, give up' : 'Give up', () => { if (sure) send({ t: 'up' }); else { sure = true; show(); } }); else add('Stand up', () => send({ t: 'up' })); if (sure) add('Keep playing', () => { sure = false; show(); }, true); }
       else { if (free(t)) add(b.st === 'play' ? 'Replace the computer' : 'Sit down', () => sit(t.n), true); add('Stop watching', () => close()); }
       if (said && acts.firstChild) acts.firstChild.focus(); clock(); paint();
     }
@@ -129,7 +131,7 @@ const Tables = (() => {
       if (cur < 0) cur = two ? 52 : t.g === 'four' ? 3 : t.g === 'ttt' ? 4 : 12; else if (t.g === 'four') cur = clamp(cur + d[0], 0, 6); else if (t.g === 'dots') { const [a, b, c, q] = ends(cur), x = (a + c) / 2 + d[0] * 136, y = (b + q) / 2 + d[1] * 68; let best = cur, bd = 1e9; for (let i = 0; i < 60; i++) { if (i === cur) continue; const [k, l, m, n] = ends(i), u = (k + m) / 2 - (a + c) / 2, v = (l + n) / 2 - (b + q) / 2; if (u * d[0] + v * d[1] < 30) continue; const w = Math.hypot((k + m) / 2 - x, (l + n) / 2 - y); if (w < bd) { bd = w; best = i; } } cur = best; } else { const n = two ? 8 : 3; cur = clamp(Math.floor(cur / n) + d[1] * f, 0, n - 1) * n + clamp(cur % n + d[0] * f, 0, n - 1); } paint();
     });
 
-    function sit(n) { send({ t: 'sit', n }); }
+    function sit(n) { send({ t: 'sit', n, lv: cpu() }); }
     function watch(n) { open = n; sel = -1; cur = -1; sure = false; asked = ''; send({ t: 'look', n }); show(); if (!coarse) cv.focus(); }
     function close() { if (seat || open < 0) return; open = -1; send({ t: 'look', n: -1 }); show(); changed(null, 'close'); }
     function settle() { // finds out from the server whether this player has a seat
