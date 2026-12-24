@@ -73,7 +73,7 @@ const Pond = (() => {
     function start(mine) { const r = aim(mine.x, mine.z, mine.r); if (r === null) return false; mine.r = r; me = { o: mine, st: 'cast', t: 0, at: cast(mine.x, mine.z, r), dip: 0, pull: 0, note: '' }; [me.fx, me.fz] = me.at; mine.cast = 0; tone(64, { len: 0.16, to: 880, vol: 0.08 }); ui(); return true; }
     function again() { me.st = 'cast'; me.t = 0; me.note = ''; me.dip = me.pull = 0; [me.fx, me.fz] = me.at; me.o.cast = 0; held.key = held.touch = false; tone(64, { len: 0.16, to: 880, vol: 0.08 }); ui(); }
     function stop() { me = null; held.key = held.touch = false; ui(); }
-    // Without Gil's lucky lure only the first three kinds bite, and not the heaviest of them
+    // Without Gil's proper rod only the first three kinds bite, and not the heaviest of them
     function pickFish() { const night = A.now.night > 0.45, best = lucky(), odds = FISH.map((f, k) => !best && k > 2 && k !== BOOT ? 0 : night ? f.night : f.day); let n = Math.random() * odds.reduce((a, b) => a + b, 0), k = 0; while ((n -= odds[k]) > 0 && k < FISH.length - 1) k++; const f = FISH[k]; return { k, kg: Math.round((f.lo + (f.hi - f.lo) * Math.random() ** 2.1 * (best || k === BOOT ? 1 : 0.6)) * 10) / 10 }; }
     function done(note) { me.st = 'done'; me.t = 0; me.note = note; me.pull = me.dip = 0; held.key = held.touch = false; ui(); }
     function pull() { // the button or the key goes down
