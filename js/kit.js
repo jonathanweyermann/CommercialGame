@@ -138,7 +138,7 @@ const Kit = (() => {
 
   // ---------- sky, light and time of day ----------
   function atmos(scene, o) {
-    const now = {}, zones = o.zones.map(z => { const q = { ...z }; for (const k in q) if (typeof q[k] === 'string' && q[k][0] === '#') q[k] = new T.Color(q[k]); q.aurora = q.aurora || 0; return q; });
+    const now = {}, zones = o.zones.map(z => { const q = { ...z }; for (const k in q) if (typeof q[k] === 'string' && q[k][0] === '#') q[k] = new T.Color(q[k]); q.aurora = q.aurora || 0; q.glare = q.glare ?? 1; return q; });   // glare: how much the sun lights up the air and clouds around it
     for (const k in zones[0]) now[k] = zones[0][k].isColor ? new T.Color() : zones[0][k];
     const sunDir = V(...o.sunDir).normalize();
     scene.fog = new T.Fog('#fff', o.fogNear || 80, o.fogFar || 300);
@@ -146,26 +146,26 @@ const Kit = (() => {
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -B, right: B, top: B, bottom: -B, near: 1, far: 280 });
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.06; scene.add(sun, sun.target, amb);
-    const U = { top: { value: now.top }, hor: { value: now.hor }, fog: { value: now.fog }, glow: { value: now.glow }, cloud: { value: now.cloud }, sun: { value: sunDir }, night: { value: 0 }, veil: { value: 0 }, aurora: { value: 0 }, time: { value: 0 }, size: { value: o.sunSize || 0.9975 } };
+    const U = { top: { value: now.top }, hor: { value: now.hor }, fog: { value: now.fog }, glow: { value: now.glow }, cloud: { value: now.cloud }, sun: { value: sunDir }, night: { value: 0 }, veil: { value: 0 }, aurora: { value: 0 }, glare: { value: 1 }, time: { value: 0 }, size: { value: o.sunSize || 0.9975 } };
     const sky = new T.Mesh(new T.SphereGeometry(1500, 32, 24), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, uniforms: U,
       vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec3 v; uniform vec3 top,hor,fog,glow,cloud,sun; uniform float night,time,size,veil,aurora;
+      fragmentShader: `varying vec3 v; uniform vec3 top,hor,fog,glow,cloud,sun; uniform float night,time,size,veil,aurora,glare;
         float h2(vec2 p){ return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5); }
         float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
         void main(){
           vec3 d=normalize(v); float h=d.y;
           vec3 c=mix(fog,hor,smoothstep(-.05,.07,h)); c=mix(c,top,smoothstep(.03,.6,h));
-          float s=max(dot(d,sun),0.); c+=glow*pow(s,7.)*.3*(1.-night*.7);
+          float s=max(dot(d,sun),0.); c+=glow*pow(s,7.)*.3*(1.-night*.7)*glare;
           if(h>.02){
             vec2 q=d.xz/(h+.14)*1.35+vec2(time*.008,0.);
             float f=vn(q)*.5+vn(q*2.1+3.)*.27+vn(q*4.3+7.)*.15+vn(q*8.7)*.08;
             vec2 e=q+normalize(sun.xz-d.xz+.0001)*.16; float g=vn(e)*.5+vn(e*2.1+3.)*.27+vn(e*4.3+7.)*.15, cover=smoothstep(.5-veil*.22,.68-veil*.1,f), lit=clamp(.62+(f-g)*2.6,0.,1.);
-            c=mix(c,mix(mix(cloud,top,.42)*.86,cloud*1.04+glow*(.08+pow(s,5.)*.35),lit),cover*smoothstep(.02,.16,h)*.9); c+=glow*pow(s,24.)*cover*(1.-cover)*1.6*(1.-night*.5);
+            c=mix(c,mix(mix(cloud,top,.42)*.86,cloud*1.04+glow*(.08+pow(s,5.)*.35)*glare,lit),cover*smoothstep(.02,.16,h)*.9); c+=glow*pow(s,24.)*cover*(1.-cover)*1.6*(1.-night*.5)*glare;
           }
           if(night>.01&&h>.03){ vec3 q=floor(d*170.); float r=h2(q.xy+q.z*3.1); c+=step(.9975,r)*night*smoothstep(.03,.3,h)*(.5+.5*h2(q.yz)); }
           if(aurora>.01&&h>.02){ vec2 q=d.xz/(h+.3); float w=vn(q*1.1+vec2(time*.04,0.))*2.2+vn(q*2.6-time*.03)*.5, b=abs(fract(q.x*.5+q.y*.22+w)-.5)*2.; float s1=pow(1.-b,5.)*(.55+.45*vn(vec2(q.x*14.+w*6.,time*.3))); c+=mix(vec3(.08,.95,.55),vec3(.5,.25,.95),smoothstep(.12,.55,h))*s1*aurora*smoothstep(.02,.14,h)*smoothstep(.95,.35,h)*.75; }
-          c=mix(c,fog,veil*.55*(1.-smoothstep(.1,.9,h))); c+=glow*pow(s,180.)*.35; c=mix(c,glow*mix(4.,1.6,night),smoothstep(size,size+.0006,s)*(1.-veil*.8));
+          c=mix(c,fog,veil*.55*(1.-smoothstep(.1,.9,h))); c+=glow*pow(s,180.)*.35*glare; c=mix(c,glow*mix(4.,1.6,night),smoothstep(size,size+.0006,s)*(1.-veil*.8));
           gl_FragColor=vec4(c,1.);
           #include <colorspace_fragment>
         }` }));
@@ -175,19 +175,19 @@ const Kit = (() => {
     function set(d) {
       if (o.trek) {
         wx = o.trek.sky(d); const a = zones[wx.a % zones.length], b = zones[wx.b % zones.length]; for (const k in now) { if (now[k].isColor) now[k].lerpColors(a[k], b[k], wx.t); else if (typeof now[k] === 'number') now[k] = lerp(a[k], b[k], wx.t); }
-        const dull = Math.max(wx.rain * 0.4, wx.snow * 0.3, wx.dust * 0.25); sun.color.copy(now.sun); sun.intensity = now.sunI * (1 - dull); amb.color.copy(now.amb); amb.groundColor.copy(now.low); amb.intensity = now.ambI * (1 + dull * 0.3); scene.fog.color.copy(now.fog); scene.fog.near = fogN * (1 - wx.fog * 0.75); scene.fog.far = fogF * (1 - wx.fog * 0.5); U.night.value = now.night; U.aurora.value = now.aurora; U.veil.value = wx.fog; return null;
+        const dull = Math.max(wx.rain * 0.4, wx.snow * 0.3, wx.dust * 0.25); sun.color.copy(now.sun); sun.intensity = now.sunI * (1 - dull); amb.color.copy(now.amb); amb.groundColor.copy(now.low); amb.intensity = now.ambI * (1 + dull * 0.3); scene.fog.color.copy(now.fog); scene.fog.near = fogN * (1 - wx.fog * 0.75); scene.fog.far = fogF * (1 - wx.fog * 0.5); U.night.value = now.night; U.aurora.value = now.aurora; U.glare.value = now.glare; U.veil.value = wx.fog; return null;
       }
       const n = zones.length, f = Math.max(0, d) / o.zoneLen, i = Math.floor(f), t = smooth(0.7, 1, f - i), a = zones[i % n], b = zones[(i + 1) % n];
       for (const k in now) { if (now[k].isColor) now[k].lerpColors(a[k], b[k], t); else if (typeof now[k] === 'number') now[k] = lerp(a[k], b[k], t); }
       sun.color.copy(now.sun); sun.intensity = now.sunI; amb.color.copy(now.amb); amb.groundColor.copy(now.low); amb.intensity = now.ambI;
-      scene.fog.color.copy(now.fog); U.night.value = now.night; U.aurora.value = now.aurora;
+      scene.fog.color.copy(now.fog); U.night.value = now.night; U.aurora.value = now.aurora; U.glare.value = now.glare;
       const z = Math.floor(f + 0.15), changed = z !== zone && d > 1; zone = z; return changed ? zones[z % n].name : null;
     }
     function follow(cam, x, y, z, time) {
       sky.position.copy(cam.position); if (wet && wx) wet.draw(cam, clamp(time - U.time.value, 0, 0.1), wx, innerHeight, now.dust || now.fog); U.time.value = time;
       const q = v => Math.round(v / 2) * 2; sun.target.position.set(q(x), q(y), q(z)); sun.position.copy(sun.target.position).addScaledVector(sunDir, 130);
     }
-    return { now, sun, sunDir, set, follow, reset() { zone = 0; } };
+    return { now, sun, sunDir, sky, set, follow, reset() { zone = 0; } };
   }
 
   // A distant skyline that travels with the camera. `ridge(angle)` gives heights 0..1.
@@ -206,11 +206,14 @@ const Kit = (() => {
     m.frustumCulled = false; m.renderOrder = -2; scene.add(m); return m;
   }
 
+  // Tells the graphics card that these numbers change every frame, which makes sending them much cheaper
+  const live = (...list) => { for (const a of list) if (a) a.setUsage(T.DynamicDrawUsage); };
+
   // ---------- particles ----------
   function particles(scene, N = 900) {
     const pos = new Float32Array(N * 3), info = new Float32Array(N * 2), col = new Float32Array(N * 3), vel = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N), size = new Float32Array(N), grav = new Float32Array(N), grow = new Float32Array(N);
     const g = new T.BufferGeometry(), px = { value: 800 }, c = new T.Color();
-    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('info', new T.BufferAttribute(info, 2)); g.setAttribute('tint', new T.BufferAttribute(col, 3));
+    g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('info', new T.BufferAttribute(info, 2)); g.setAttribute('tint', new T.BufferAttribute(col, 3)); live(...Object.values(g.attributes));
     const pts = new T.Points(g, new T.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { px },
       vertexShader: 'attribute vec2 info; attribute vec3 tint; uniform float px; varying float a; varying vec3 k; void main(){ k=tint; vec4 m=modelViewMatrix*vec4(position,1.); a=info.y*smoothstep(.7,4.,-m.z); gl_Position=projectionMatrix*m; gl_PointSize=min(info.x*px/max(.6,-m.z),px*.45); }',
@@ -245,16 +248,16 @@ const Kit = (() => {
     }
     return { all, update, reset(d = 0) { all.forEach(c => { c.i = null; }); update(d); }, at: d => all.find(c => c.i === Math.floor(d / len)) };
   }
-  // Ground mesh whose columns follow the course. Call shape(i) to refill it.
+  // Ground mesh whose columns follow the course. Call shape(i) to refill it, or part(i, from, to) to do some of its rows.
   function strip({ cols, rows, len, mat, centre, height, color, uv, base }) {
     const nc = cols.length, n = nc * (rows + 1), geo = new T.BufferGeometry(), idx = [];
     for (const [k, s] of [['position', 3], ['normal', 3], ['color', 3], ['uv', 2]]) geo.setAttribute(k, new T.BufferAttribute(new Float32Array(n * s), s));
     for (let r = 0; r < rows; r++) for (let c = 0; c < nc - 1; c++) { const a = r * nc + c, b = a + nc; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     geo.setIndex(idx); const mesh = new T.Mesh(geo, mat); mesh.receiveShadow = true; mesh.frustumCulled = false;
     const out = [1, 1, 1];
-    function shape(i) {
-      const A = geo.attributes, P = A.position.array, N = A.normal.array, C = A.color.array, W = A.uv.array, d0 = i * len, y0 = base(d0); let k = 0;
-      for (let r = 0; r <= rows; r++) {
+    function part(i, from, to) {
+      const A = geo.attributes, P = A.position.array, N = A.normal.array, C = A.color.array, W = A.uv.array, d0 = i * len, y0 = base(d0); let k = from * nc;
+      for (let r = from; r <= to; r++) {
         const d = d0 + r * len / rows, c = centre(d);
         for (let q = 0; q < nc; q++, k++) {
           const x = c + cols[q], e = 0.35, h = height(x, d), nx = height(x - e, d) - height(x + e, d), nz = height(x, d + e) - height(x, d - e), l = Math.hypot(nx, 2 * e, nz);
@@ -264,7 +267,7 @@ const Kit = (() => {
       }
       for (const a of ['position', 'normal', 'color', 'uv']) A[a].needsUpdate = true;
     }
-    return { mesh, shape };
+    return { mesh, part, shape: i => part(i, 0, rows) };
   }
   const dummy = new T.Object3D(), tint = new T.Color();
   // Instanced props: put(...) while filling, then done().
@@ -387,7 +390,7 @@ const Kit = (() => {
 
     const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-    const cam = new T.PerspectiveCamera(60, 1, 0.2, 2400), scene = game.scene, FX = game.fx, pos = V(), look = V(); let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), slow = 0, cut = true;
+    const cam = new T.PerspectiveCamera(60, 1, 0.2, 2400), scene = game.scene, FX = game.fx, pos = V(), look = V(); let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), cut = true;
     function resize() { W = innerWidth || 1; H = innerHeight || 1; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H; }
     addEventListener('resize', resize); resize();
     // Camera helper: eases towards a position and target; k is stiffness for [sideways, up, along].
@@ -406,15 +409,15 @@ const Kit = (() => {
       Shell.tick(G.score, say); if (trek) Trek.hud(G); const h = game.hud(G); put(hud.score, Math.round(G.score).toLocaleString()); put(hud.mult, h.mult); hud.mult.className = h.hot ? 'hot' : ''; put(hud.speed, String(Math.round(h.speed * 3.6))); put(hud.dist, h.right);
       put(hud.gap, h.meter); hud.gapfill.style.transform = `scaleX(${clamp(h.fill, 0, 1)})`; const cl = h.near ? 'near' : ''; if (hud.danger.className !== cl) hud.danger.className = cl;
     }
-    let last = 0, clock = 0, sort = 0; const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null, gate = trek && trek.o.place ? Trek.gates(scene, trek) : null, rear = game.rear && new T.PerspectiveCamera(66, 3, 0.1, 4000), glass = $('mirror');
+    let last = 0, clock = 0, sort = 0; const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null, gate = trek && trek.o.place ? Trek.gates(scene, trek) : null, rear = game.rear && new T.PerspectiveCamera(66, 3, 0.1, 4000), glass = $('mirror'); let seen = 0;
     const api = { G, I, say, combo, finish, hurt, buzz, camera: C, held, $, trek };
     const letters = game.letters ? Letters(scene, { ...game.letters, say, tone: S.tone }) : null; api.letters = letters;
     function step(dt) { read(); I.buffer = Math.max(0, I.buffer - dt); G.shake = Math.max(0, G.shake - dt * 1.8); game.step(dt, api); if (trek && G.state === 'play') { const was = G.stage, r = Trek.step(trek, G, dt, say, S.tone); if (G.stage !== was && game.stage) game.stage(G, api); if (G.won > 0 && game.coast) game.coast(G, dt); if (r) finish(`You beat ${Arcade.GAMES[id].name}`, game.stats(G), G.from ? '' : 'Finished', true); } if (letters && G.state === 'play' && !(G.down > 0)) letters.step(G); }
     function render(dt) {
       game.draw(dt, clock, api); if (--sort < 0) { sort = 90; twins(scene); } if (gate) gate(G.d); if (trek && G.won > 0 && dt > 0) { const p = trek.o.place(G.d); Trek.confetti(FX, cam.position.x * 0.5 + p.x * 0.5, p.y, p.z + (p.near || 0), dt); } if (letters) letters.draw(clock); FX.update(dt, cam, H * ratio); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, W, H); renderer.setScissorTest(false); if (lens) lens.render(scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 18) / 30, 0, 1)); else renderer.render(scene, cam);
       if (rear) { // a rear-view mirror drawn into the frame that the page provides
-        const show = (G.state === 'play' || G.state === 'pause') && game.rear(G, rear); glass.classList.toggle('on', show);
-        if (show) { const r = glass.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b; if (lens) lens.inset(scene, rear, x, y, w, h); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.render(scene, rear); renderer.setScissorTest(false); } }
+        const show = (G.state === 'play' || G.state === 'pause') && game.rear(G, rear); glass.classList.toggle('on', show); if (!show) seen = 0;
+        if (show) { const r = glass.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b; if (lens) lens.inset(scene, rear, x, y, w, h, seen++ % (game.rearEvery || 1) === 0); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.render(scene, rear); renderer.setScissorTest(false); } }
       }
       if (G.state === 'play') drawHud();
     }
@@ -426,10 +429,10 @@ const Kit = (() => {
       else if (G.state === 'over') { const b = G.overT; G.overT += dt; G.shake = Math.max(0, G.shake - dt * 1.8); if (b < 1.3 && G.overT >= 1.3) { $('over').hidden = false; ($('nameform').hidden || coarse ? $('again') : $('nameinput')).focus(); } }
       render(G.state === 'pause' ? 0 : dt); if (S.on && G.state !== 'pause') game.hear(S, G);
     }
+    const pace = pacer(lens ? lens.level : 1, 1, ratio, (l, r) => { if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } });
     function frame(t) {
       requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t;
-      if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5);
-      if (slow > 70 && ratio > 0.8) { slow = 0; if (lens && lens.level > 1) lens.level = 1; else { ratio = Math.max(0.75, ratio * 0.8); resize(); } }
+      pace.tick(raw);
       advance(clamp(raw, 0, 0.05));
     }
 
@@ -475,8 +478,24 @@ const Kit = (() => {
     return Object.assign(api, { step, advance, begin, press, pause, renderer, scene, cam, lens });
   }
 
+  // Picture quality follows the frame rate: a slow spell takes it down a step, and a smooth one brings it back up.
+  // Effects go first, from level top to low, then sharpness from ratio down. show(level, ratio) puts a step on screen.
+  // A step up that turns out too heavy is undone quickly, and the next try waits three times as long, so it never keeps switching.
+  function pacer(top, low, ratio, show, limit = 70) {
+    const steps = []; for (let l = top; l >= low; l--) steps.push([l, ratio]); for (let r = ratio; r > 0.8;) { r = Math.max(0.75, r * 0.8); steps.push([low, r]); }
+    let k = 0, slow = 0, easy = 0, wait = 12, trial = 0;
+    return {
+      get slow() { return slow; },
+      tick(raw) {
+        if (!(raw > 0 && raw < 0.2)) return; trial = Math.max(0, trial - raw); if (raw > 0.024) { slow++; easy = Math.max(0, easy - 0.5); } else { slow = Math.max(0, slow - 0.5); easy += raw; }
+        if (slow > (trial > 0 ? 30 : limit) && k < steps.length - 1) { if (trial > 0) wait = Math.min(300, wait * 3); slow = easy = trial = 0; show(...steps[++k]); }
+        else if (easy > wait && k > 0) { slow = easy = 0; trial = 15; show(...steps[--k]); }
+      }
+    };
+  }
+
   // Adds live values (getters included) to the object a game exposes.
   const expose = (o, more) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(more));
 
-  return { twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, particles, stream, strip, props, sound, run };
+  return { live, pacer, twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, particles, stream, strip, props, sound, run };
 })();

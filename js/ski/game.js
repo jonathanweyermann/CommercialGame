@@ -258,7 +258,7 @@ const Game = (() => {
   const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null;
   const cam = new T.PerspectiveCamera(60, 1, 0.2, 2000), rear = new T.PerspectiveCamera(42, 3, 0.5, 2000);
   const pos = new T.Vector3(), look = new T.Vector3(), tp = new T.Vector3(), tl = new T.Vector3();
-  let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), camBlend = 0, camReady = false, slow = 0;
+  let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, 2), camBlend = 0, camReady = false;
   function resize() {
     W = innerWidth || 1; H = innerHeight || 1;
     renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H;
@@ -365,12 +365,11 @@ const Game = (() => {
     render(G.state === 'pause' ? 0 : dt, clock);
     Sound.update({ active: G.state === 'play', speed: G.v, grounded: G.grounded && G.down <= 0, edge: G.edge || 0, gap: G.gap, mult: G.mult });
   }
+  const pace = Kit.pacer(lens ? lens.level : 1, 1, ratio, (l, r) => { if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } });
   function frame(t) {
     requestAnimationFrame(frame);
     const raw = (t - last) / 1000; last = t;
-    // Drop resolution on machines that cannot keep up
-    if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5);
-    if (slow > 70 && ratio > 0.8) { slow = 0; if (lens && lens.level > 1) lens.level = 1; else { ratio = Math.max(0.75, ratio * 0.8); resize(); } }
+    pace.tick(raw);
     advance(clamp(raw, 0, 0.05));
   }
 

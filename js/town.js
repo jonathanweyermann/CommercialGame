@@ -3,7 +3,7 @@ const Town = (() => {
   const T = THREE, { V, clamp, lerp, damp, smooth, rng, rnd, merge, at, box, cyl, canvas, TAU, calm, coarse } = Kit, { GAMES, GUESTS, store, me, el } = Arcade, $ = id => document.getElementById(id);
   const scene = new T.Scene(), solid = new T.MeshLambertMaterial({ vertexColors: true }), q0 = new URLSearchParams(location.search);
   const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const cam = new T.PerspectiveCamera(60, 1, 0.1, 2400); let W = 1, H = 1, ratio = Math.min(devicePixelRatio || 1, 2), slow = 0;
+  const cam = new T.PerspectiveCamera(60, 1, 0.1, 2400); let W = 1, H = 1, ratio = Math.min(devicePixelRatio || 1, 2);
   function resize() { W = innerWidth || 1; H = innerHeight || 1; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H; cam.fov = W < H ? 72 : 58; cam.updateProjectionMatrix(); } addEventListener('resize', resize); resize();
 
   // ---------- light: everyone in town shares the same time of day, a full day takes 24 minutes ----------
@@ -230,7 +230,7 @@ const Town = (() => {
     if (reel) return; if (big) { const f = feeds.get(big), w = f && f.w; if (w) { w.advance(dt); const s = w.state; $('watch').firstChild.textContent = { play: `${s.live ? 'Live: ' : 'Replay: '}${s.name}`, end: `${s.name} finished with ${s.score.toLocaleString()}`, wait: 'Connecting' }[s.status] || 'Nobody is riding right now'; } return; }
     if (clock > looked && mine) { // which screens are worth running
       looked = clock + 0.4; for (const p of PLACES) if (p.g.clip) clip(p); const fx = -Math.sin(yaw), fz = -Math.cos(yaw); for (const p of PLACES) { const dx = p.nx * p.f - cam.position.x, dz = p.nz * p.f - cam.position.z, d = Math.hypot(dx, dz); p.see = (dx * fx + dz * fz) / d > 0.45 && d < 46 && along(p, cam.position.x, cam.position.z) < p.f && p.open && showing(p.id) ? 60 - d : 0; }
-      const best = PLACES.filter(p => p.see).sort((a, b) => b.see - a.see).slice(0, POOL); if (best[0] && !feeds.has(best[0].id)) feed(best[0].id); else if (best[1] && !feeds.has(best[1].id) && slow < 20) feed(best[1].id);
+      const best = PLACES.filter(p => p.see).sort((a, b) => b.see - a.see).slice(0, POOL); if (best[0] && !feeds.has(best[0].id)) feed(best[0].id); else if (best[1] && !feeds.has(best[1].id) && pace.slow < 20) feed(best[1].id);
     }
     const on = [...feeds.values()].filter(f => PLACES.find(p => p.id === f.id).see); for (const f of on) { f.acc += dt; f.used = clock; } if (!on.length) return;
     const f = on[turn++ % on.length]; if (f.acc < RATE) return; const w = f.w, p = PLACES.find(q => q.id === f.id), step = Math.min(f.acc, 0.1); f.acc = 0; if (!w) return; const s = w.state, live = s.status === 'play' || s.status === 'end'; w.advance(step);
@@ -332,7 +332,10 @@ const Town = (() => {
     const n = mine && !leaving ? nearest() : null; if (n !== near || wasOn !== riding()) { near = n; wasOn = riding(); $('near').hidden = !n; if (n) { const kept = n.id && Arcade.runs.get(n.id); $('nwatch').hidden = !n.id; $('near').firstChild.textContent = n.g.name; $('nplay').firstChild.textContent = n.ride ? wasOn ? 'Hop off ' : 'Ride ' : n.talk ? 'Talk ' : kept ? `Keep going, stage ${kept.stage + 1} ` : 'Play ';  $('near').style.setProperty('--c', n.g.color); $('near').style.setProperty('--i', n.g.ink); } }
     draw(dt); if (S.on) { const m = mine || { x: 0, z: 0 }, by = (x, z, r) => Math.max(0, 1 - Math.hypot(m.x - x, m.z - z) / r) ** 2; S.set('water', 0.1 * by(0, 0, 18)); S.set('sea', 0.02 + 0.3 * Math.max(by(m.x, 62, 46), 0), 380 + Math.sin(clock * 0.7) * 160); S.set('fire', Math.max(0.3 * by(FIX, FIZ, 24), 0.14 * by(campAt[0], campAt[2], 9)) * (0.6 + 0.4 * Math.random())); S.set('roll', skating() && !mine.hop ? Math.min(0.2, speed * 0.018) : 0, 260 + speed * 45); S.update(by(FX, FZ, 13) > 0.02, 0); }
   }
-  let last = 0, sort = 0, lens = Look.make(renderer); function frame(t) { requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (raw > 0.024 && raw < 0.2) slow++; else slow = Math.max(0, slow - 0.5); if (slow > 80 && !big && lens) { slow = 0; if (lens.level > 1) lens.level = 1; else lens = null; } else if (slow > 80 && ratio > 0.8 && !big) { ratio = Math.max(0.75, ratio * 0.8); slow = 0; resize(); } advance(clamp(raw, 0, 0.05)); }
+  let last = 0, sort = 0, lens = Look.make(renderer); const film = lens;
+  // On a slow machine the effects go down and then off, and last of all the sharpness. A big screen hides the town, so nothing is judged while one is open.
+  const pace = Kit.pacer(film ? film.level : 0, 0, ratio, (l, r) => { lens = l ? film : null; if (lens) lens.level = l; if (r !== ratio) { ratio = r; resize(); } }, 80);
+  function frame(t) { requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (!big) pace.tick(raw); advance(clamp(raw, 0, 0.05)); }
 
   function enter() {
     document.body.classList.remove('arriving'); $('welcome').hidden = true; const first = !mine; if (first) { const s = saved && Number.isFinite(saved.x) && Number.isFinite(saved.z) ? saved : { x: rnd(2.5), z: 12 + rnd(1), r: 0 }; mine = people.add(MINE, me.name, looks(), s.x, s.z, s.r || 0, 0, true); free(mine); yaw = mine.r; snapCam = true; people.deck(mine, deckNow()); showDeck(); status(); connect(); }

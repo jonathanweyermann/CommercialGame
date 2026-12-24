@@ -58,24 +58,31 @@ const Game = (() => {
   const A = Kit.atmos(scene, {
     sunDir: [-0.42, 0.42, -0.8], trek, fogNear: 140, fogFar: 680, shadow: 46, sunSize: 0.9968,
     zones: [
-      { name: 'Morning glass', top: '#1a86d8', hor: '#c9f4ee', fog: '#c4f1ea', glow: '#fffbe0', cloud: '#ffffff', sun: '#fff4d6', sunI: 2.9, amb: '#a8e4ff', low: '#b9dccb', ambI: 2.1, deep: '#027a94', face: '#10b5b0', thin: '#8ff7cf', foam: '#ffffff', land: '#2f9a6a', sand: '#ffe9b8', night: 0 },
-      { name: 'Trade winds', top: '#0f6fd0', hor: '#a9e6ff', fog: '#b4e6f8', glow: '#ffffff', cloud: '#ffffff', sun: '#ffffff', sunI: 3, amb: '#9ccfff', low: '#b4d2dc', ambI: 2.1, deep: '#0459a8', face: '#0f8fd8', thin: '#7ff0ee', foam: '#ffffff', land: '#268a5c', sand: '#ffeec4', night: 0 },
+      { name: 'Morning glass', glare: 0.3, top: '#1677c4', hor: '#a3dcdc', fog: '#a0d8d4', glow: '#fff0c4', cloud: '#dce8ec', sun: '#fff4d6', sunI: 2.9, amb: '#a8e4ff', low: '#b9dccb', ambI: 2.1, deep: '#027a94', face: '#10b5b0', thin: '#6fe0b8', foam: '#e6f2f0', land: '#2f9a6a', sand: '#ffe9b8', night: 0 },
+      { name: 'Trade winds', glare: 0.3, top: '#0d63bc', hor: '#8fcdea', fog: '#98cde4', glow: '#fff6e0', cloud: '#dbe6f0', sun: '#ffffff', sunI: 3, amb: '#9ccfff', low: '#b4d2dc', ambI: 2.1, deep: '#0459a8', face: '#0f8fd8', thin: '#66d8dc', foam: '#e6f0f4', land: '#268a5c', sand: '#ffeec4', night: 0 },
       { name: 'Last light', top: '#46379e', hor: '#ff9a6a', fog: '#ffab84', glow: '#ffe794', cloud: '#ff9f8a', sun: '#ffa060', sunI: 2.8, amb: '#a98cf5', low: '#c96a90', ambI: 1.9, deep: '#4a2f86', face: '#a04a96', thin: '#ffb27a', foam: '#ffe9dc', land: '#5a3470', sand: '#ffb58a', night: 0.05 },
       { name: 'Glowing tide', top: '#050a2c', hor: '#1f4f8c', fog: '#163a6e', glow: '#d4e6ff', cloud: '#1c2c66', sun: '#b0ccff', sunI: 1.6, amb: '#4a78d8', low: '#1a6a9a', ambI: 1.8, deep: '#041f4a', face: '#0a3f78', thin: '#2ff5e0', foam: '#a4fff0', land: '#0c2348', sand: '#4a6aa0', night: 1 },
       { name: 'Storm', top: '#2c3f5e', hor: '#8fa6b8', fog: '#8298aa', glow: '#eef6ff', cloud: '#566a84', sun: '#d8e6f4', sunI: 1.9, amb: '#8ca8c8', low: '#6c8a94', ambI: 1.9, deep: '#17435a', face: '#2a7280', thin: '#8ed8c4', foam: '#f4faff', land: '#3c5a5c', sand: '#8a8f90', night: 0.15 },
       { name: 'North light', top: '#14305e', hor: '#7fb8c8', fog: '#7aacc4', glow: '#e8fbff', cloud: '#5f86ac', sun: '#d4ecff', sunI: 2, amb: '#7fa6e0', low: '#7ea2b4', ambI: 2, deep: '#0c3f5e', face: '#1f7f94', thin: '#8ff2e0', foam: '#f6fdff', land: '#4a6a84', sand: '#9aa6b0', night: 0.35, aurora: 1 },
       { name: 'Ember sky', top: '#4a2848', hor: '#ff8a4c', fog: '#d9805c', glow: '#ffd890', cloud: '#a85a58', sun: '#ffa868', sunI: 2.7, amb: '#b48ac8', low: '#a4584c', ambI: 1.9, deep: '#1d4a62', face: '#2a8a8c', thin: '#ffcf8c', foam: '#fff2e4', land: '#4a3040', sand: '#5a4444', night: 0.1 },
-      { name: 'Red dawn', top: '#2f4a9c', hor: '#ffb48a', fog: '#f0a894', glow: '#fff0b0', cloud: '#ffb0a0', sun: '#ffc48a', sunI: 3, amb: '#9aa6f0', low: '#c08a94', ambI: 2, deep: '#0f4a78', face: '#1f86a0', thin: '#ffe0a0', foam: '#fff8f0', land: '#5a4a60', sand: '#c89a80', night: 0 }
+      { name: 'Red dawn', glare: 0.7, top: '#2f4a9c', hor: '#ffb48a', fog: '#f0a894', glow: '#fff0b0', cloud: '#ffb0a0', sun: '#ffc48a', sunI: 3, amb: '#9aa6f0', low: '#c08a94', ambI: 2, deep: '#0f4a78', face: '#1f86a0', thin: '#ffe0a0', foam: '#fff8f0', land: '#5a4a60', sand: '#c89a80', night: 0 }
     ]
   });
-  const NOISE = `float h2(vec2 p){ return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5); }
-    float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+  // Noise for the water: each texel holds the four corners of one cell, so a lookup costs one read instead of four hashes.
+  const NT = 256, noiseT = { value: (() => { const r = rng(5), v = new Uint8Array(NT * NT).map(() => r() * 256), o = new Uint8Array(NT * NT * 4), m = NT - 1; for (let y = 0, k = 0; y < NT; y++) for (let x = 0; x < NT; x++) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) o[k++] = v[(y + b & m) * NT + (x + a & m)]; const t = new T.DataTexture(o, NT, NT); t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true; return t; })() };
+  const NOISE = `uniform sampler2D noiseT;
+    #if __VERSION__ >= 300
+    #define CELL(i) texelFetch(noiseT,ivec2(i)&255,0)
+    #else
+    #define CELL(i) texture2D(noiseT,(i+.5)/256.)
+    #endif
+    float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec4 c=CELL(i); return mix(mix(c.r,c.g,f.x),mix(c.b,c.a,f.x),f.y); }
     float fbm(vec2 p){ return vn(p)*.55+vn(p*2.03+4.)*.28+vn(p*4.1+9.)*.17; }`;
-  const waterU = {}; for (const k of ['deep', 'face', 'thin', 'foam', 'fog', 'hor', 'glow']) waterU[k + 'C'] = { value: A.now[k] }; Object.assign(waterU, { sun: { value: A.sunDir }, time: { value: 0 }, night: { value: 0 }, near: { value: 140 }, far: { value: 680 }, shA: { value: 90 }, shB: { value: 90 }, zA: { value: 0 }, F: { value: 0 }, tube: { value: 8 }, me: { value: V() } });
+  const waterU = {}; for (const k of ['deep', 'face', 'thin', 'foam', 'fog', 'hor', 'glow']) waterU[k + 'C'] = { value: A.now[k] }; Object.assign(waterU, { noiseT, sun: { value: A.sunDir }, time: { value: 0 }, glare: { value: 1 }, night: { value: 0 }, near: { value: 140 }, far: { value: 680 }, shA: { value: 90 }, shB: { value: 90 }, zA: { value: 0 }, F: { value: 0 }, tube: { value: 8 }, me: { value: V() } });
   const waterMat = new T.ShaderMaterial({
     side: T.DoubleSide, uniforms: waterU,
     vertexShader: 'attribute vec2 st; varying vec3 w,n; varying vec2 q; void main(){ q=st; vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; n=normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 w,n; varying vec2 q; uniform vec3 deepC,faceC,thinC,foamC,fogC,horC,glowC,sun,me; uniform float time,night,near,far,F,tube,shA,shB,zA; ${NOISE}
+    fragmentShader: `varying vec3 w,n; varying vec2 q; uniform vec3 deepC,faceC,thinC,foamC,fogC,horC,glowC,sun,me; uniform float time,night,near,far,F,tube,shA,shB,zA,glare; ${NOISE}
       void main(){
         vec3 v=cameraPosition-w; float dist=length(v); v/=dist;
         // The lip thins out where it would cover the camera.
@@ -87,20 +94,21 @@ const Game = (() => {
         float up=smoothstep(.2,.56,u)*(1.-smoothstep(.78,1.,u)), lit=max(dot(N,sun),0.);
         vec3 c=mix(deepC,faceC,.25+.75*up*(.6+.4*a)+lit*.25);
         float glowT=smoothstep(.36,.6,u)*(1.-smoothstep(.8,.92,u))*(1.-smoothstep(20.,80.,r)); c=mix(c,thinC,glowT*(.45+.4*a));
-        c+=thinC*pow(max(dot(-v,sun),0.),3.)*up*.35;
+        c+=thinC*pow(max(dot(-v,sun),0.),3.)*up*.35*glare;
         float fr=pow(1.-max(dot(N,v),0.),4.); c=mix(c,horC,fr*.55*(1.-up*.5));
-        float gl=max(dot(reflect(-sun,N),v),0.); c+=glowC*pow(gl,90.)*(.9-night*.4); c+=glowC*pow(gl,7.)*smoothstep(.62,.72,fbm(vec2(d*3.1,q.y*3.-time*1.6)))*1.3*(1.-smoothstep(40.,160.,dist));
+        float gl=max(dot(reflect(-sun,N),v),0.); c+=glowC*pow(gl,90.)*(.9-night*.4)*glare; if(gl>.35&&dist<160.) c+=glowC*pow(gl,7.)*smoothstep(.62,.72,fbm(vec2(d*3.1,q.y*3.-time*1.6)))*1.3*(1.-smoothstep(40.,160.,dist))*glare;
         float rib=.5+.5*sin(d*1.9+a*9.-time*1.4); c+=thinC*rib*up*.07*(1.-smoothstep(20.,90.,dist));
-        float streak=smoothstep(.56,.72,fbm(vec2(d*1.5+a*1.5,q.y*.22-time*1.1)))*on*(1.-smoothstep(26.,90.,r))*.55;
-        float lace=smoothstep(.5,.62,fbm(vec2(d*.55,q.y*.6-time*1.5)+a))*on*(1.-smoothstep(2.,24.,r))*.5;
+        float streak=0.,lace=0.,chop=0.,line=0.;   // each kind of foam is only worked out where it can show
+        if(on>0.&&r<90.) streak=smoothstep(.56,.72,fbm(vec2(d*1.5+a*1.5,q.y*.22-time*1.1)))*on*(1.-smoothstep(26.,90.,r))*.55;
+        if(on>0.&&r<24.) lace=smoothstep(.5,.62,fbm(vec2(d*.55,q.y*.6-time*1.5)+a))*on*(1.-smoothstep(2.,24.,r))*.5;
         float lip=smoothstep(.56,.72,u)*(1.-smoothstep(.76,.86,u))*(1.-smoothstep(8.,26.,r))*smoothstep(.25,.6,b+.25*(1.-smoothstep(0.,16.,r)));
         float white=(1.-smoothstep(-tube-7.,-tube+1.,r))*smoothstep(.08,.24,u)*(1.-smoothstep(.86,1.,u))*(.62+.5*b);
         float wash=(1.-smoothstep(-4.,6.,r))*smoothstep(.06,.2,u)*(1.-smoothstep(.2,.3,u))*smoothstep(.35,.6,a);
-        float chop=smoothstep(.66,.74,fbm(w.xz*.22+time*.12))*(1.-up)*.22*(1.-smoothstep(40.,160.,dist));
+        if(up<1.&&dist<160.) chop=smoothstep(.66,.74,fbm(w.xz*.22+time*.12))*(1.-up)*.22*(1.-smoothstep(40.,160.,dist));
         // Shallows, and small lines of surf that roll up the shore
-        float bed=mix(shA,shB,clamp((d-zA)/240.,0.,1.))-w.x, shal=(1.-smoothstep(4.,46.,bed))*step(u,.2); c=mix(c,mix(thinC,faceC,.35),shal*.7);
-        float roll=fract(bed*.075+time*.085+vn(vec2(d*.045,3.))*.9), line=smoothstep(.0,.05,roll)*smoothstep(.34,.08,roll)*smoothstep(38.,20.,bed)*step(u,.2)*smoothstep(.2,.5,vn(vec2(d*.09,floor(bed*.075+time*.085)))+.15);
-        line=max(line*smoothstep(.25,.5,a+.12),smoothstep(3.5+a*4.,1.,bed)*step(u,.2)*.9);
+        float bed=mix(shA,shB,clamp((d-zA)/240.,0.,1.))-w.x; if(u<=.2&&bed<46.){ float shal=1.-smoothstep(4.,46.,bed); c=mix(c,mix(thinC,faceC,.35),shal*.7);
+        float roll=fract(bed*.075+time*.085+vn(vec2(d*.045,3.))*.9); line=smoothstep(.0,.05,roll)*smoothstep(.34,.08,roll)*smoothstep(38.,20.,bed)*smoothstep(.2,.5,vn(vec2(d*.09,floor(bed*.075+time*.085)))+.15);
+        line=max(line*smoothstep(.25,.5,a+.12),smoothstep(3.5+a*4.,1.,bed)*.9); }
         float f=clamp(streak+lace+lip+white+wash+chop+line,0.,1.);
         vec3 fo=foamC*(.72+.34*max(dot(N,vec3(0.,1.,0.)),0.)+.12*lit); fo=mix(fo,thinC*1.1,night*.45+.4*step(.45,u)*step(u,.735)*(1.-night*.45)); c=mix(c,fo,f);
         c*=mix(1.,.72,step(back,0.)*step(.5,u)*(1.-f));
@@ -111,8 +119,9 @@ const Game = (() => {
   const ROWS = 130, offs = [...Array(ROWS)].map((_, i) => { const t = i / (ROWS - 1) * 2 - 0.62; return t < 0 ? -46 * Math.pow(-t / 0.62, 1.5) : 300 * Math.pow(t / 1.38, 2.1) + 34 * t; });
   const wg = new T.BufferGeometry(), wp = new Float32Array(ROWS * M * 3), wn = new Float32Array(ROWS * M * 3), ws = new Float32Array(ROWS * M * 2), wi = [];
   for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < M - 1; c++) { const a = r * M + c, b = a + M; wi.push(a, b, a + 1, b, b + 1, a + 1); }
-  wg.setAttribute('position', new T.BufferAttribute(wp, 3)); wg.setAttribute('normal', new T.BufferAttribute(wn, 3)); wg.setAttribute('st', new T.BufferAttribute(ws, 2)); wg.setIndex(wi);
-  const wave = new T.Mesh(wg, waterMat); wave.frustumCulled = false; scene.add(wave);
+  wg.setAttribute('position', new T.BufferAttribute(wp, 3)); wg.setAttribute('normal', new T.BufferAttribute(wn, 3)); wg.setAttribute('st', new T.BufferAttribute(ws, 2)); Kit.live(...Object.values(wg.attributes)); wg.setIndex(wi);
+  const wave = new T.Mesh(wg, waterMat); wave.frustumCulled = false; A.sky.renderOrder = 2;   // the open sea, then the sky, come last: most of both is hidden, and hidden parts cost nothing
+  scene.add(wave);
   function shapeWave(d0) {
     const base = Math.max(d0 - 2, F - 30); wave.position.z = -base; let k = 0;
     for (let r = 0; r < ROWS; r++) { const d = base + offs[r], [a, b, t] = mix(d - F, d), h = size(d), hx = lerp(1, h, 0.5); let arc = 0, px = 0, py = 0;
@@ -124,10 +133,10 @@ const Game = (() => {
     for (const a of ['position', 'normal', 'st']) wg.attributes[a].needsUpdate = true;
   }
   function seaLine(d) { waterU.shA.value = bay(d); waterU.shB.value = bay(d + 240); waterU.zA.value = d; }
-  const seaG = new T.PlaneGeometry(3000, 3000, 1, 1); seaG.rotateX(-Math.PI / 2); seaG.setAttribute('st', new T.BufferAttribute(new Float32Array(8).fill(0), 2)); const sea = new T.Mesh(seaG, waterMat); sea.position.y = -0.35; sea.frustumCulled = false; scene.add(sea);
+  const seaG = new T.PlaneGeometry(3000, 3000, 1, 1); seaG.rotateX(-Math.PI / 2); seaG.setAttribute('st', new T.BufferAttribute(new Float32Array(8).fill(0), 2)); const sea = new T.Mesh(seaG, waterMat); sea.position.y = -0.35; sea.renderOrder = 1; sea.frustumCulled = false; scene.add(sea);
 
   // Whitewater: soft rolling billows behind the curl
-  const B = 210, ball = new T.SphereGeometry(1, 14, 10), foamMat = new T.MeshLambertMaterial({ color: '#fff', emissive: '#9fd8e0', emissiveIntensity: 0.25 }), cloud = new T.InstancedMesh(ball, foamMat, B), dm = new T.Object3D(); cloud.frustumCulled = false; scene.add(cloud);
+  const B = 210, ball = new T.SphereGeometry(1, 14, 10), foamMat = new T.MeshLambertMaterial({ color: '#fff', emissive: '#9fd8e0', emissiveIntensity: 0.25 }), cloud = new T.InstancedMesh(ball, foamMat, B), dm = new T.Object3D(); cloud.frustumCulled = false; Kit.live(cloud.instanceMatrix); scene.add(cloud);
   const bits = [...Array(B)].map((_, i) => { const k = Math.pow(Math.random(), 1.4); return { b: k * 52, x: -2 + Math.random() * 11, r: 0.35 + Math.random() * 0.95, h: Math.random(), p: Math.random() * TAU, v: 1.5 + Math.random() * 2, edge: i < 60 }; });
   function whitewater(time) {
     bits.forEach((q, i) => { const w = time * q.v, d = F - tube - 2 - (q.edge ? q.b * 0.1 : q.b) + Math.sin(w + q.p) * 0.7, t = q.x / 9, top = 2.5 * Math.sqrt(Math.max(0.05, 1 - Math.pow((q.x - 2) / 7.4, 2))) + (q.edge ? 1.6 * q.h : 0); dm.position.set(q.x + Math.sin(w * 0.8 + q.p) * 0.5, top * (0.72 + 0.32 * q.h) + Math.abs(Math.sin(w + q.p)) * 0.5 - t * 0.2, -d); dm.scale.setScalar(q.r * (0.9 + 0.2 * Math.sin(w * 1.6))); dm.updateMatrix(); cloud.setMatrixAt(i, dm.matrix); }); cloud.instanceMatrix.needsUpdate = true;
@@ -154,31 +163,35 @@ const Game = (() => {
     const g = new T.Group(), P = {}, ground = Kit.strip({ len: COAST, cols: [-14, -3, 0, 2, 5, 9, 14, 20, 26, 31, 35, 40, 47, 58, 74, 96, 124, 160, 205, 260, 330], rows: 26, mat: landMat, centre: shore, base: () => 0, height: hills, uv: { x: 9, d: 9 }, color: shade });
     g.add(ground.mesh); for (const k in MANY) { P[k] = Forge.props(k, null, MANY[k]); g.add(P[k].mesh); } P.berg = Kit.props(BERG, ice, 7); g.add(P.berg.mesh); scene.add(g); return { g, P, ground };
   }
-  function fillCoast(c, i) {
-    const r = rng(seed * 17 + (i + 5) * 771), P = c.P, d0 = i * COAST, s = SPOTS[spotAt(d0 + COAST / 2)], q = s.kind; c.g.position.set(0, 0, -d0); c.ground.shape(i); for (const k in P) P[k].clear();
+  // Builds one stretch in small steps, so that a new one never holds up a frame. It stays hidden until it is ready.
+  function* build(c, i) {
+    const r = rng(seed * 17 + (i + 5) * 771), P = c.P, d0 = i * COAST, s = SPOTS[spotAt(d0 + COAST / 2)], q = s.kind; c.g.visible = false; c.g.position.set(0, 0, -d0); for (let k = 0; k < 27; k += 3) { c.ground.part(i, k, Math.min(26, k + 2)); yield; } for (const k in P) P[k].clear();
     // back: metres behind the end of the beach, or from the waterline when 'wet'
     const put = (k, n, lo, hi, size, wet, col) => { for (let j = 0; j < n; j++) { const d = d0 + r() * COAST, f = r(), x = shore(d) + (wet ? 0 : spot(d).beach) + lerp(lo, hi, f * f); if (Math.abs(d - pierAt(d)) < 9 && x < shore(d) + 30) continue; P[k].put(x, wet === 'sea' ? -0.3 : hills(x, d) - 0.12, d0 - d, r() * 6, size * (0.75 + r() * 0.6), col ? col[Math.floor(r() * 6)] : tone.setScalar(0.84 + r() * 0.28)); } };
-    const build = (k, n, lo, hi, size, col) => { for (let j = 0; j < n; j++) { const d = d0 + (j + 0.25 + r() * 0.5) * COAST / n, x = shore(d) + spot(d).beach + lerp(lo, hi, r()); if (Math.abs(d - pierAt(d)) < 11 && k !== 'hotel') continue; P[k].put(x, Math.min(hills(x, d), hills(x - 3, d), hills(x + 3, d)) - 0.1, d0 - d, (r() - 0.5) * 0.3, size, col ? col[Math.floor(r() * 6)] : '#fff'); } };
+    const row = (k, n, lo, hi, size, col) => { for (let j = 0; j < n; j++) { const d = d0 + (j + 0.25 + r() * 0.5) * COAST / n, x = shore(d) + spot(d).beach + lerp(lo, hi, r()); if (Math.abs(d - pierAt(d)) < 11 && k !== 'hotel') continue; P[k].put(x, Math.min(hills(x, d), hills(x - 3, d), hills(x + 3, d)) - 0.1, d0 - d, (r() - 0.5) * 0.3, size, col ? col[Math.floor(r() * 6)] : '#fff'); } };
     const out = (k, n, lo, hi, size, col) => { for (let j = 0; j < n; j++) { const d = d0 + (j + 0.2 + r() * 0.6) * COAST / n; P[k].put(lerp(lo, hi, r()), -0.25, d0 - d, r() * 6, size * (0.8 + r() * 0.5), col ? col[Math.floor(r() * 6)] : tone.setScalar(0.85 + r() * 0.25)); } };
-    if (q === 'palm') { put('palm', 26, -9, 30, 1); put('palmtall', 9, -4, 30, 1); put('jungle', 40, 18, 150, 1.8); put('fern', 18, 0, 26, 1.1); build('hut', 2, -7, -2, 1.1, BRIGHT); build('tower', 1, -17, -14, 1.05); put('parasol', 12, 9, 20, 1.1, true, BRIGHT); build('villa', 2, 14, 34, 1, WALLS); out('sail', 1, 46, 62, 1, BRIGHT); }
+    if (q === 'palm') { put('palm', 26, -9, 30, 1); put('palmtall', 9, -4, 30, 1); put('jungle', 40, 18, 150, 1.8); put('fern', 18, 0, 26, 1.1); row('hut', 2, -7, -2, 1.1, BRIGHT); row('tower', 1, -17, -14, 1.05); put('parasol', 12, 9, 20, 1.1, true, BRIGHT); row('villa', 2, 14, 34, 1, WALLS); out('sail', 1, 46, 62, 1, BRIGHT); }
     if (q === 'point') { put('jungle', 48, 12, 130, 1.6); put('palm', 8, 9, 40, 1); put('fern', 14, 8, 30, 1.2); put('reef', 26, -7, 5, 1.7, 'sea'); out('stack', 2, 44, 50, 0.9); if (i % 7 === 3) { const d = d0 + 80, x = shore(d) + 18; P.lighthouse.put(x, hills(x, d) - 0.4, -80, 0, 1.5); } }
-    if (q === 'town') { build('hotel', 4, 34, 48, 1, WALLS); build('villa', 9, 6, 18, 1, WALLS); put('palmtall', 16, -5, 3, 0.9); put('jungle', 22, 40, 150, 1.1); put('parasol', 17, 8, 26, 1.1, true, BRIGHT); build('tower', 2, -23, -19, 1.05); out('sail', 2, 42, 66, 0.9, BRIGHT); out('fisher', 1, 40, 60, 1); }
-    if (q === 'reef') { put('reef', 30, -34, 4, 1.3, 'sea'); put('palm', 22, -5, 26, 1); put('jungle', 48, 10, 150, 1.8); put('fern', 14, 0, 20, 1.1); out('stack', 1, 54, 66, 0.8); build('hut', 1, -3, 1, 1.1, BRIGHT); }
+    if (q === 'town') { row('hotel', 4, 34, 48, 1, WALLS); row('villa', 9, 6, 18, 1, WALLS); put('palmtall', 16, -5, 3, 0.9); put('jungle', 22, 40, 150, 1.1); put('parasol', 17, 8, 26, 1.1, true, BRIGHT); row('tower', 2, -23, -19, 1.05); out('sail', 2, 42, 66, 0.9, BRIGHT); out('fisher', 1, 40, 60, 1); }
+    if (q === 'reef') { put('reef', 30, -34, 4, 1.3, 'sea'); put('palm', 22, -5, 26, 1); put('jungle', 48, 10, 150, 1.8); put('fern', 14, 0, 20, 1.1); out('stack', 1, 54, 66, 0.8); row('hut', 1, -3, 1, 1.1, BRIGHT); }
     if (q === 'cliff') { put('reef', 34, -9, 3, 2, 'sea'); out('stack', 5, 44, 56, 1.5); put('jungle', 48, 14, 140, 1.6); put('fern', 16, 12, 36, 1.3); }
-    if (q === 'jungle') { put('jungle', 78, 2, 150, 1.8); put('palm', 24, -6, 14, 1.1); put('palmtall', 14, 0, 50, 1.1); put('fern', 28, -2, 18, 1.3); build('hut', 2, -3, 3, 1, BRIGHT); out('fisher', 1, 40, 58, 1); out('reef', 5, 50, 74, 1.2); }
+    if (q === 'jungle') { put('jungle', 78, 2, 150, 1.8); put('palm', 24, -6, 14, 1.1); put('palmtall', 14, 0, 50, 1.1); put('fern', 28, -2, 18, 1.3); row('hut', 2, -3, 3, 1, BRIGHT); out('fisher', 1, 40, 58, 1); out('reef', 5, 50, 74, 1.2); }
     if (q === 'fire') { put('rocka', 24, -4, 60, 1.1, false, ['#5a4a52', '#6a5250', '#4a4450', '#5a4a4a', '#70565a', '#4c4650']); put('reef', 26, -8, 3, 1.6, 'sea'); put('snag', 10, 6, 60, 1); put('palm', 7, 0, 20, 0.9); put('jungle', 12, 30, 130, 1.3); out('stack', 3, 46, 60, 1.1); }
-    if (q === 'fjord') { put('spruce', 58, 3, 110, 1.15); put('rocka', 12, -4, 14, 1); build('chalet', i % 3 ? 1 : 4, 3, 12, 0.9); for (let j = 0; j < 6; j++) P.berg.put(lerp(36, 62, r()), -0.4, -(j + r()) * COAST / 6, r() * 6, 0.35 + r() * 1.1); put('reef', 14, -7, 2, 1.5, 'sea'); }
-    if (q === 'night') { put('palm', 24, -7, 26, 1); put('palmtall', 10, -2, 30, 1); put('jungle', 44, 12, 150, 1.7); put('fern', 14, 0, 20, 1.1); build('hut', 3, -6, 1, 1.1, BRIGHT); put('reef', 20, -28, 2, 1.2, 'sea'); out('sail', 2, 44, 66, 1, BRIGHT); }
+    if (q === 'fjord') { put('spruce', 58, 3, 110, 1.15); put('rocka', 12, -4, 14, 1); row('chalet', i % 3 ? 1 : 4, 3, 12, 0.9); for (let j = 0; j < 6; j++) P.berg.put(lerp(36, 62, r()), -0.4, -(j + r()) * COAST / 6, r() * 6, 0.35 + r() * 1.1); put('reef', 14, -7, 2, 1.5, 'sea'); }
+    if (q === 'night') { put('palm', 24, -7, 26, 1); put('palmtall', 10, -2, 30, 1); put('jungle', 44, 12, 150, 1.7); put('fern', 14, 0, 20, 1.1); row('hut', 3, -6, 1, 1.1, BRIGHT); put('reef', 20, -28, 2, 1.2, 'sea'); out('sail', 2, 44, 66, 1, BRIGHT); }
     if (q === 'giant') { put('reef', 34, -9, 3, 2.4, 'sea'); out('stack', 7, 46, 62, 2); put('jungle', 34, 14, 140, 1.5); put('fern', 16, 12, 36, 1.3); if (i % 8 === 2) { const d = d0 + 80, x = shore(d) + 20; P.lighthouse.put(x, hills(x, d) - 0.4, -80, 0, 1.6); } }
     const pd = pierAt(d0 + COAST / 2); if (pd >= d0 && pd < d0 + COAST) { P.pavilion.put(PIER + 4.5, 0, d0 - pd); for (let x = PIER + 13; x < shore(pd) + 20; x += 8) P.pier.put(x, 0, d0 - pd); }
-    for (const k in P) P[k].done();
+    for (const k in P) { const m = P[k].mesh; P[k].done(); m.visible = m.count > 0; m.boundingSphere = null; m.frustumCulled = true; } c.g.visible = true;
   }
+  const jobs = []; let here = 0;
+  function fillCoast(c, i) { const j = jobs.findIndex(q => q.c === c); if (j >= 0) jobs.splice(j, 1); const job = build(c, i); if (i * COAST - here > 380) jobs.push({ c, job }); else while (!job.next().done); }   // straight away if it is close enough to be seen clearly
+  const buildCoast = () => { if (jobs.length && jobs[0].job.next().done) jobs.shift(); };
   let seed = 1; const coast = Kit.stream({ len: COAST, behind: 1, ahead: 4, make: makeCoast, fill: fillCoast });
   const br = rng(21), hs = [...Array(24)].map(() => br()), far = Kit.backdrop(scene, A, { radius: 1100, base: -30, height: 260, n: 360, color: 'land', haze: 0.55, ridge: a => { const f = a / TAU * 24, i = Math.floor(f), side = smooth(0.15, 0.5, a) * (1 - smooth(2.6, 3.4, a)); return 0.02 + side * lerp(hs[i % 24], hs[(i + 1) % 24], smooth(0, 1, f - i)); } });
 
   // ---------- things in the water ----------
   const fins = Kit.props(Kit.merge([[new T.ConeGeometry(0.42, 1.15, 4, 1).scale(0.22, 1, 1).rotateY(0), '#33465e', Kit.at(0, 0.5, 0.1, -0.35, 0, 0)], [new T.SphereGeometry(1, 10, 7).scale(0.42, 0.3, 1.7), '#4a6078', Kit.at(0, -0.12, 0)], [new T.ConeGeometry(0.3, 0.7, 4, 1).scale(0.2, 1, 1), '#33465e', Kit.at(0, 0.25, 1.75, 0.5, 0, 0)]]), new T.MeshLambertMaterial({ vertexColors: true }), 10), bergs = Kit.props(BERG, ice, 14), buoys = Forge.props('buoy', null, 14), paddlers = Forge.props('paddler', null, 14), gulls = Forge.props('gull', null, 14), dolphins = Forge.props('dolphin', null, 6), rocks = Forge.props('reef', null, 24), stars = Forge.props('star', new T.MeshLambertMaterial({ color: '#ffd61f', emissive: '#a86a00' }), 60);
-  const FLOAT = [buoys, paddlers, gulls, dolphins, rocks, stars, fins, bergs]; for (const p of FLOAT) scene.add(p.mesh);
+  const FLOAT = [buoys, paddlers, gulls, dolphins, rocks, stars, fins, bergs]; for (const p of FLOAT) { p.mesh.setColorAt(0, new T.Color()); Kit.live(p.mesh.instanceMatrix, p.mesh.instanceColor); scene.add(p.mesh); }
   let things = [], nextD = 0, rockD = 0;
   function spawn(G) {
     while (nextD < G.d + 260) {
@@ -212,7 +225,7 @@ const Game = (() => {
   function reset(G, title, from = 0) {
     seed = title ? 3 : Live.seed(); F = from; tube = 9; swell = 1; wake.length = 0; things = []; nextD = rockD = from + 70; G.from0 = from;
     Object.assign(G, { d: title ? 15 : from + 26, s: title ? 0.42 : 0.62, v: title ? 0 : spot(from).fast + 4.2, phi: 0, steer: 0, tuck: 0, lean: 0, grounded: true, hgt: 0, vy: 0, airT: 0, spin: 0, flip: 0, latchX: false, latchY: false, squash: 0, down: 0, safe: 0, tumble: 0, score: 0, flow: 0, flowT: 0, mult: 1, tubeT: 0, inTube: false, longTube: 0, best: 0, bestName: '', time: 0, peak: 0, topS: 0, lowS: 1, moves: 0, stars: 0, chain: 0, chainT: 0, sect: 0, spot: 0, gap: 30, set: 0, sets: Math.max(0, Math.ceil((from - 500) / 800)), px: 0, py: 0 });
-    coast.reset(G.d); A.reset(); if (!title) spawn(G);
+    here = Infinity; coast.reset(G.d); A.reset(); if (!title) spawn(G);
   }
   function move(api, n, name, cls, flow = 1) { const G = api.G, p = Math.round(n * G.mult * (G.set > 0 ? 2 : 1)); G.score += p; G.moves++; api.say(`${name} +${p.toLocaleString()}`, cls); if (p > G.best) { G.best = p; G.bestName = name; } G.flow = Math.min(9, G.flow + flow); G.flowT = 5; const m = 1 + Math.floor(G.flow / 1.5); if (m > G.mult) S.tone(74 + m * 2, { vol: 0.12, t: 0.05 }); G.mult = m; }
   function wipe(api, why) {
@@ -278,8 +291,8 @@ const Game = (() => {
 
   // The wake: a foam ribbon laid on the face, which the water carries upwards as it fades.
   const WK = 46, wake = [], kg = new T.BufferGeometry(), kp = new Float32Array(WK * 6), ka = new Float32Array(WK * 2), kd = new Float32Array(WK * 2).map((_, i) => i % 2 ? 1 : -1), ki = []; for (let i = 0; i < WK - 1; i++) { const a = i * 2; ki.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  kg.setAttribute('position', new T.BufferAttribute(kp, 3)); kg.setAttribute('al', new T.BufferAttribute(ka, 1)); kg.setAttribute('sd', new T.BufferAttribute(kd, 1)); kg.setIndex(ki);
-  const wakeC = { value: A.now.foam }, trail = new T.Mesh(kg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { c: wakeC },
+  kg.setAttribute('position', new T.BufferAttribute(kp, 3)); kg.setAttribute('al', new T.BufferAttribute(ka, 1)); kg.setAttribute('sd', new T.BufferAttribute(kd, 1)); Kit.live(kg.attributes.position, kg.attributes.al); kg.setIndex(ki);
+  const wakeC = { value: A.now.foam }, trail = new T.Mesh(kg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { c: wakeC, noiseT },
     vertexShader: 'attribute float al,sd; varying float a,e; varying vec3 w; void main(){ a=al; e=sd; w=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: `uniform vec3 c; varying float a,e; varying vec3 w; ${NOISE} void main(){ float n=fbm(vec2(w.z*1.7,(w.x+w.y)*2.6)); gl_FragColor=vec4(c,min(.9,a*1.2)*smoothstep(.3,.62,n+a*.3-e*e*.42)*smoothstep(2.,5.,length(cameraPosition-w)));
       #include <colorspace_fragment>
@@ -295,8 +308,8 @@ const Game = (() => {
   const p1 = V(), p2 = V(), X = V(), Y = V(), Z = V(), mat4 = new T.Matrix4(), qa = new T.Quaternion(), UP = V(0, 1, 0);
   function draw(dt, clock, api) {
     const G = api.G, C = api.camera, title = G.state === 'title', over = G.state === 'over'; if (title) { F = 0; G.d = 15 + (calm ? 0 : Math.sin(clock * 0.5) * 0.8); G.s = 0.42; } if (over) F += 12 * dt * Math.max(0, 1 - G.overT / 3);
-    coast.update(G.d); A.set(G.d); foamMat.color.copy(A.now.foam); foamMat.emissive.copy(A.now.thin);
-    Object.assign(waterU.time, { value: clock }); waterU.F.value = F; waterU.tube.value = tube; waterU.night.value = A.now.night; seaLine(G.d - 20); shapeWave(G.d); sea.position.z = -G.d; whitewater(clock); layWake(G, dt);
+    here = G.d; coast.update(G.d); buildCoast(); A.set(G.d); foamMat.color.copy(A.now.foam); foamMat.emissive.copy(A.now.thin);
+    Object.assign(waterU.time, { value: clock }); waterU.F.value = F; waterU.tube.value = tube; waterU.night.value = A.now.night; waterU.glare.value = A.now.glare; seaLine(G.d - 20); shapeWave(G.d); sea.position.z = -G.d; whitewater(clock); layWake(G, dt);
     // Lip spray and the splash where it lands
     if (dt > 0) { const n = title ? 1 : 3; for (let i = 0; i < n; i++) { const d = F + Math.random() * 13; point(lerp(0.6, 0.7, Math.random()), d, pt); fx.puff(pt.x, pt.y + 0.1, pt.z, -1 - Math.random() * 3, 1 + Math.random() * 2.5, 2, 0.14 + Math.random() * 0.3, 0.4 + Math.random() * 0.5, A.now.foam, 5, 1.6); const e = F - Math.random() * tube; fx.puff(4.6 + rnd(0.6), 0.3, -e, 1 + Math.random() * 4, 2 + Math.random() * 5, rnd(2), 0.3 + Math.random() * 0.6, 0.5 + Math.random() * 0.4, A.now.foam, 10, 1.2); } }
     // Surfer on the face: board follows the water, body stays closer to upright
@@ -309,7 +322,7 @@ const Game = (() => {
     if (!title) for (const o of things) { const q = liftS(o, G); face(q, o.d, pa); if (o.k === 'star') { const high = Math.max(0, o.s - 1) * 6; stars.put(pa.x + 0.7, pa.y + 0.75 + high + Math.sin(clock * 3 + o.d) * 0.08, pa.z, clock * 3 + o.d, 0.9); } else if (o.k === 'rock') rocks.put(pa.x, -0.1, pa.z, o.ry || o.d, 1.15); else if (o.k === 'ice') bergs.put(pa.x, -0.3, pa.z, o.ry || o.d, 0.42); else if (o.k === 'shark') { const w = Math.cos((G.time || 0) * 1.25 + (o.ry || 0)); fins.put(pa.x + 0.2, pa.y + 0.12, pa.z, w > 0 ? 1.1 : -1.1, 1.15, '#fff', 0, -0.6 * smooth(0.2, 0.8, q)); if (dt > 0 && Math.random() < 0.35) fx.puff(pa.x, pa.y + 0.2, pa.z, rnd(0.8), 0.8, rnd(0.8), 0.2, 0.5, A.now.foam, 5); } else (o.k === 'buoy' ? buoys : paddlers).put(pa.x, pa.y + Math.sin(clock * 2 + o.d) * 0.05, pa.z, o.k === 'buoy' ? 0 : -Math.PI / 2, 1, '#fff', 0, o.k === 'buoy' ? -0.5 * smooth(0.2, 0.8, q) : 0); }
     for (let i = 0; i < 9; i++) { const a = clock * 0.35 + i * 0.7, d = G.d + 55 + (i % 3) * 26 + Math.sin(a) * 16; gulls.put(10 + (i % 4) * 7 + Math.cos(a) * 12, 13 + (i % 3) * 3 + Math.sin(a * 1.7), -d, Math.cos(a) > 0 ? 0.5 : -0.5, 1 + 0.2 * Math.sin(clock * 7 + i), '#fff', 0, Math.sin(clock * 6 + i) * 0.18); }
     for (let i = 0; i < 3; i++) { const cyc = (clock * 0.32 + i * 0.09) % 1.6, d = G.d + 34 + i * 4.5; if (cyc < 0.42) { const k = cyc / 0.42; dolphins.put(13 + i * 1.6, -0.6 + Math.sin(k * Math.PI) * 2.5, -(d + k * 6), 0, 1, '#fff', (0.5 - k) * 1.9); if (k < 0.08 && dt > 0) fx.burst(13 + i * 1.6, 0.1, -d, 2, 3, 0.4, A.now.foam, 10); } }
-    for (const p of FLOAT) p.done();
+    for (const p of FLOAT) { p.done(); p.mesh.visible = p.mesh.count > 0; }
     // Camera: outside on the shoulder side, sliding in behind the surfer when the lip comes over
     const q = title ? 15 : G.gap, inside = 1 - smooth(5, 15, q), fast = clamp((G.v - 10) / 18, 0, 1), x = pt.x, y = pt.y + G.hgt;
     if (title) { const w = calm ? 0 : Math.sin(clock * 0.3) * 0.4, tall = C.tall; C.aim(p1.set(x + (tall ? 3.6 : 3.4), y + 0.3 + w * 0.3, -G.d - 4.6), p2.set(x + (tall ? 0.2 : 1.5), y + (tall ? 1.6 : 0.95), -G.d + 0.4), tall ? 66 : 56, dt, [99, 99, 99]); }
@@ -338,7 +351,7 @@ const Game = (() => {
     after(G, was, dt) { if (G.grounded && G.down <= 0) rail(G, dt, 0); if (G.down > 0 && !(was.down > 0) || G.grounded && !was.grounded) { face(clamp(G.s, -9, 1), G.d, pt); fx.burst(pt.x, pt.y, pt.z, G.down > 0 ? 90 : 26, G.down > 0 ? 9 : 5, 0.7, A.now.foam, 11); } }
   };
   const run = Kit.run({
-    rear, letters, live,
+    rear, rearEvery: 2, letters, live,
     id: 'surf', carry: { lead: 26, keys: 'flow flowT mult longTube moves stars' }, trek, stats, coast(G) { G.safe = 1; F = Math.min(F, G.d - 24); }, scene, fx, sound: S, reset, step, draw, meter: 'Curl', play: 'Paddle in', again: 'Surf again', action: 'Hop',
     blurb: 'The wave is breaking right behind you. Outrun the curl, launch off the lip, or slip inside the barrel for the big points. Every wipeout costs a board.',
     keys: [['← →', 'Carve up or down the face, or spin'], ['↑', 'Crouch for speed'], ['↓', 'Stall, to let the barrel catch you'], ['Space', 'Hop']], touch: 'Drag to carve up or down the face. Drag up for speed, down to stall. Tap to hop.',
