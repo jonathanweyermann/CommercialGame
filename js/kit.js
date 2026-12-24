@@ -397,14 +397,15 @@ const Kit = (() => {
     Shell.build(game); const $ = Shell.$, G = { state: 'title', overT: 0, shake: 0 }, S = game.sound, id = game.id, trek = game.trek; if (trek) Trek.mount(trek, d => begin(d));
     let muted = Arcade.store.get('muted', false);
 
-    // Controls: a stick (keys, touch drag or gamepad), one action button that can be held, and quick taps for tricks.
-    const held = new Set(), touch = { id: null, x: 0, y: 0, dx: 0, dy: 0, t: 0, far: false }, I = { x: 0, y: 0, hold: false, buffer: 0, taps: [] };
+    // Controls: a stick (keys, Pad's on-screen one or gamepad), one action button that can be held, and quick taps for tricks.
+    const held = new Set(), I = { x: 0, y: 0, hold: false, ease: false, buffer: 0, taps: [] };
     const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
     let padHeld = false, padDir = '', padAct = false, actHeld = false, keyHeld = false;
     const tap = k => { if (G.state === 'play') { I.taps.push(k); if (I.taps.length > 3) I.taps.shift(); } };
     function press() {
       if (Live.watching) return; if (G.state === 'play') I.buffer = 0.14; else if (G.state === 'title' && Shell.waiting) Shell.waiting(); else if (G.state === 'title' || (G.state === 'over' && G.overT > 1.5)) begin(); else if (G.state === 'pause') pause(false);
     }
+    const thumbs = Pad.make({ view: $('view'), pad: game.pad, press, tap, play: () => G.state === 'play', air: () => G.grounded === false });
     function pad() {
       const p = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null; if (!p) { padAct = false; return [0, 0]; }
       const b = i => !!(p.buttons[i] && p.buttons[i].pressed), dz = v => Math.abs(v) < 0.18 ? 0 : v; padAct = b(0) || b(7);
@@ -414,8 +415,8 @@ const Kit = (() => {
     }
     function read() {
       const [px, py] = pad(); let x = held.has('r') - held.has('l') + px, y = held.has('u') - held.has('d') + py;
-      if (touch.id !== null) { x += clamp(touch.dx / 60, -1, 1); const v = -touch.dy; if (Math.abs(v) > 30) y += clamp((v - Math.sign(v) * 30) / 36, -1, 1); }
-      I.x = clamp(x, -1, 1); I.y = clamp(y, -1, 1); I.hold = keyHeld || padAct || actHeld;
+      const [tx, ty] = thumbs.read(); x += tx; y += ty; I.ease = thumbs.ease && !x;
+      I.x = clamp(x, -1, 1); I.y = clamp(y, -1, 1); I.hold = keyHeld || padAct || actHeld || thumbs.hold;
     }
     I.take = () => { const b = I.buffer > 0; I.buffer = 0; return b; };
 
@@ -435,7 +436,7 @@ const Kit = (() => {
     }
     function pause(on) {
       if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); stash(); S.sleep(); $('resume').focus(); if (trek) Trek.paused(G.d); }
-      else if (!on && G.state === 'pause') { setState('play'); S.wake(); held.clear(); keyHeld = actHeld = false; document.activeElement.blur(); }
+      else if (!on && G.state === 'pause') { setState('play'); S.wake(); held.clear(); keyHeld = actHeld = false; thumbs.clear(); document.activeElement.blur(); }
     }
     const pack = () => ({ ...(game.live ? game.live.pack(G) : {}), ...(letters ? { _L: letters.pack() } : {}) });
     function finish(title, stats, note, win = false) { if (G.state !== 'play' || G.won > 0 && !win) return; Arcade.runs.drop(id); Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note, win }); if (trek) Trek.ended(G.d, win); }
@@ -501,24 +502,10 @@ const Kit = (() => {
       else if (e.code === 'KeyR' && G.state !== 'title') begin();
     });
     addEventListener('keyup', e => { if (KEY[e.code]) held.delete(KEY[e.code]); if (e.code === 'Space' || e.code === 'Enter') keyHeld = false; });
-    addEventListener('blur', () => { held.clear(); keyHeld = actHeld = false; pause(true); });
+    addEventListener('blur', () => { held.clear(); keyHeld = actHeld = false; thumbs.clear(); pause(true); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); }); addEventListener('pagehide', stash);
     const view = $('view');
-    view.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'mouse') { if (G.state === 'play') { press(); actHeld = true; } return; }
-      if (touch.id !== null) { press(); return; }
-      Object.assign(touch, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), far: false, sx: e.clientX, sy: e.clientY }); view.setPointerCapture(e.pointerId);
-    });
-    view.addEventListener('pointermove', e => {
-      if (e.pointerId !== touch.id) return; touch.dx = e.clientX - touch.x; touch.dy = e.clientY - touch.y;
-      // The anchor trails the finger, so changing direction responds at once.
-      if (Math.abs(touch.dx) > 70) { touch.x = e.clientX - Math.sign(touch.dx) * 70; touch.dx = Math.sign(touch.dx) * 70; } if (Math.abs(touch.dy) > 80) { touch.y = e.clientY - Math.sign(touch.dy) * 80; touch.dy = Math.sign(touch.dy) * 80; }
-      const sx = e.clientX - touch.sx, sy = e.clientY - touch.sy;
-      if (Math.max(Math.abs(sx), Math.abs(sy)) > 34) { tap(Math.abs(sx) > Math.abs(sy) ? (sx > 0 ? 'r' : 'l') : (sy > 0 ? 'd' : 'u')); touch.sx = e.clientX; touch.sy = e.clientY; touch.far = true; }
-    });
-    const lift = e => { if (e.pointerId !== touch.id) return; if (e.type === 'pointerup' && !touch.far && performance.now() - touch.t < 240 && G.state === 'play') press(); touch.id = null; touch.dx = touch.dy = 0; };
-    view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift); addEventListener('mouseup', () => { actHeld = false; });
-    const act = $('act'); if (act) { act.addEventListener('pointerdown', e => { e.preventDefault(); press(); actHeld = true; }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) act.addEventListener(n, () => { actHeld = false; }); act.addEventListener('contextmenu', e => e.preventDefault()); }
+    view.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && G.state === 'play') { press(); actHeld = true; } }); addEventListener('mouseup', () => { actHeld = false; });
     function toggleMute() { muted = !muted; Arcade.store.set('muted', muted); showMute(); }
     function showMute() { S.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); }
     $('bmute').onclick = e => { toggleMute(); e.currentTarget.blur(); }; $('bpause').onclick = () => pause(true); $('play').onclick = $('again').onclick = $('quit').onclick = () => begin(); $('resume').onclick = () => pause(false);

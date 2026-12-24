@@ -17,8 +17,8 @@ const Game = (() => {
   let muted = store.get('muted', false), hinted = false;
 
   // ---------- controls ----------
-  const keys = new Set(), touch = { id: null, x: 0, y: 0, dx: 0, dy: 0, t: 0 };
-  let wantJump = 0, padHeld = false;
+  const keys = new Set(), thumbs = Pad.make({ view: $('view'), pad: { up: 'Tuck', down: 'Brake', mirror: true }, press: () => press(), tap() {}, play: () => G.state === 'play', air: () => !G.grounded });
+  let wantJump = 0, padHeld = false, easing = false;
   const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
   function readPad() {
     const p = navigator.getGamepads ? [...navigator.getGamepads()].find(Boolean) : null;
@@ -32,10 +32,7 @@ const Game = (() => {
   function axes() {
     const [px, py] = readPad();
     let x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + px, y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0) + py;
-    if (touch.id !== null) {
-      x += clamp(touch.dx / 70, -1, 1);
-      const v = -touch.dy; if (Math.abs(v) > 34) y += clamp((v - Math.sign(v) * 34) / 40, -1, 1);
-    }
+    const [tx, ty] = thumbs.read(); x += tx; y += ty; easing = thumbs.ease && !x;
     return [clamp(x, -1, 1), clamp(y, -1, 1)];
   }
   function press() { // the one action button
@@ -94,7 +91,7 @@ const Game = (() => {
   }
   function pause(on) {
     if (Live.watching) return; if (on && G.state === 'play') { setState('pause'); stash(); Sound.sleep(); $('resume').focus(); Trek.paused(G.d); }
-    else if (!on && G.state === 'pause') { setState('play'); Sound.wake(); keys.clear(); document.activeElement.blur(); }
+    else if (!on && G.state === 'pause') { setState('play'); Sound.wake(); keys.clear(); thumbs.clear(); document.activeElement.blur(); }
   }
 
   // ---------- rules ----------
@@ -150,6 +147,7 @@ const Game = (() => {
       g.tuck = lerp(g.tuck, big ? 0.35 : Math.max(0, iy), 1 - Math.exp(-dt * 8));
       if (g.grounded) {
         g.a = clamp(g.a + g.steer * lerp(TUNE.turnSlow, TUNE.turnFast, clamp(g.v / 34, 0, 1)) * (1 - 0.35 * g.tuck) * dt, -1.1, 1.1); // the skis stay where you point them
+        if (easing) g.a = lerp(g.a, Math.atan(World.bend(g.d)), dt * 1.1); // with a thumb off the stick they drift back to the course
         g.ice = World.icy(g.x, g.d); if (g.ice && !g.tipIce) { g.tipIce = true; say('Ice! No grip', 'hint'); }
         g.move = lerp(g.move, g.a, 1 - Math.exp(-dt * (g.ice ? 1.3 : 6.5))); // skis lead, momentum follows
         const top = lerp(TUNE.topUpright, TUNE.topTuck, g.tuck), off = Math.abs(g.x - centre(g.d)) - World.HALF;
@@ -184,7 +182,7 @@ const Game = (() => {
       if (g.wasRamp && !onRamp && g.vg - vg > 3) { // off the lip
         g.grounded = false; g.big = g.down <= 0; g.airT = 0; g.vy = Math.max(3, g.vg) + (wantJump ? TUNE.pop : 0); wantJump = 0;
         g.latchX = Math.abs(ix) > 0.2; g.latchY = Math.abs(iy) > 0.2; g.y += g.vy * dt; Sound.jump();
-        if (!hinted && g.big) { hinted = true; say(matchMedia('(pointer: coarse)').matches ? 'Drag to spin or flip, let go to land' : 'Arrows spin and flip, let go to land', 'hint'); }
+        if (!hinted && g.big) { hinted = true; say(matchMedia('(pointer: coarse)').matches ? 'Push the stick to spin or flip, let go to land' : 'Arrows spin and flip, let go to land', 'hint'); }
       } else if (!onRamp && !g.wasRamp && g.v > 14 && g.vg - vg > 0.25 && floats(g, 0.45)) { // over a roll: the snow drops away
         const long = floats(g, 0.75); g.grounded = false; g.big = g.down <= 0 && long; g.airT = 0; g.vy = g.vg + (wantJump ? TUNE.pop : 0); wantJump = 0;
         g.latchX = Math.abs(ix) > 0.2; g.latchY = Math.abs(iy) > 0.2; g.y += g.vy * dt; if (g.big) Sound.jump();
@@ -385,21 +383,10 @@ const Game = (() => {
     else if (e.code === 'KeyR' && G.state !== 'title') begin();
   });
   addEventListener('keyup', e => { if (KEY[e.code]) keys.delete(KEY[e.code]); });
-  addEventListener('blur', () => { keys.clear(); pause(true); });
+  addEventListener('blur', () => { keys.clear(); thumbs.clear(); pause(true); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); }); addEventListener('pagehide', stash);
   const view = $('view');
-  view.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse') { if (G.state === 'play') press(); return; }
-    if (touch.id !== null) { press(); return; } // second finger jumps
-    Object.assign(touch, { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now() }); view.setPointerCapture(e.pointerId);
-  });
-  view.addEventListener('pointermove', e => { if (e.pointerId === touch.id) { touch.dx = e.clientX - touch.x; touch.dy = e.clientY - touch.y; } });
-  const lift = e => {
-    if (e.pointerId !== touch.id) return;
-    if (e.type === 'pointerup' && performance.now() - touch.t < 220 && Math.hypot(touch.dx, touch.dy) < 14 && G.state === 'play') press();
-    touch.id = null; touch.dx = touch.dy = 0;
-  };
-  view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
+  view.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && G.state === 'play') press(); });
   function toggleMute() { muted = !muted; store.set('muted', muted); showMute(); }
   function showMute() { Sound.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); }
   $('bmute').onclick = e => { toggleMute(); e.currentTarget.blur(); };
@@ -407,7 +394,6 @@ const Game = (() => {
 
   showMute();
   World.reset(20); Object.assign(G, fresh()); if (!Live.watching) Shell.carry(trek, r => begin(0, r));
-  $('act').addEventListener('pointerdown', e => { e.preventDefault(); press(); });
   // Watching: the same drawing code, fed by somebody else's run
   const view2 = Live.watching ? Live.viewer('ski', {
     G, say, advance, reset() { World.reset(Live.seed()); Effects.clear(); Object.assign(G, fresh()); Trek.begin(trek, G); letters.reset(0); camBlend = 1; camReady = false; setState('play'); },

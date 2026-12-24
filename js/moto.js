@@ -212,7 +212,7 @@ const Game = (() => {
     else if (live) {
       G.steer = damp(G.steer, ix, 10, dt); const o = Math.abs(G.x - centre(G.d)) - HALF; G.off = o > 0.3;
       if (G.grounded) {
-        G.a = clamp(G.a + G.steer * lerp(...TUNE.turn, clamp(G.v / 32, 0, 1)) * dt, -1.15, 1.15);   // the bike goes where you point it
+        G.a = clamp(G.a + G.steer * lerp(...TUNE.turn, clamp(G.v / 32, 0, 1)) * dt, -1.15, 1.15); if (I.ease) G.a = damp(G.a, bend(G.d), 1.1, dt);   // the bike goes where you point it
         G.move = damp(G.move, G.a, (G.v > 26 ? 5 : 7) * gripAt(G.d) ** 2, dt);
         const top = G.stall > 0 ? 12 : G.turbo ? TUNE.turbo : TUNE.top; let acc = TUNE.accel * (G.turbo ? 1.7 : 1) * (1 - G.v / top); if (G.v > top) acc = -(G.v - top) * 0.9; acc += way.grade(G.d) * 9; if (iy < -0.2) acc += iy * 17; if (G.off) acc -= Math.min(16, 4 + o * 3) * clamp((G.v - 9) / 10, 0, 1); acc -= Math.abs(G.a - G.move) * G.v * 0.35;
         const sl = slotAt(G.d); if (sl.kind === 'whoops' && G.d > sl.a && G.d < sl.b && iy < 0.3 && G.v > 19) acc -= 7;   // lean forward to skim the whoops
@@ -232,7 +232,7 @@ const Game = (() => {
     const h = height(G.x, G.d);
     if (G.grounded) {
       const vg = clamp((h - G.y) / dt, -26, 13.5);
-      if (G.down <= 0 && (G.vy - vg) / dt > TUNE.gravity && G.v > 12 && G.vy > 0.8) { G.grounded = false; G.airT = 0; G.whip = 0; G.spin = 0; G.vy = Math.min(13, G.vy); G.y += G.vy * dt; if (G.vy > 5 && !G.tip) { G.tip = true; api.say(Kit.coarse ? 'Drag up or down to match the landing' : 'Lean with ↑ ↓ to match the landing', 'hint'); } }
+      if (G.down <= 0 && (G.vy - vg) / dt > TUNE.gravity && G.v > 12 && G.vy > 0.8) { G.grounded = false; G.airT = 0; G.whip = 0; G.spin = 0; G.vy = Math.min(13, G.vy); G.y += G.vy * dt; if (G.vy > 5 && !G.tip) { G.tip = true; api.say(Kit.coarse ? 'Push the stick up or down to match the landing' : 'Lean with ↑ ↓ to match the landing', 'hint'); } }
       else { G.y = h; G.vy = G.vy * 0.4 + vg * 0.6; if (G.down <= 0) G.pitch = damp(G.pitch, slopeAt(G.x, G.d) + (G.turbo ? 0.07 : 0), 18, dt); }
     } else { G.airT += dt; G.vy -= TUNE.gravity * dt; G.y += G.vy * dt; if (G.y <= h) { G.y = h; land(api, slopeAt(G.x, G.d + 0.4)); G.vy = 0; } }
 
@@ -305,9 +305,9 @@ const Game = (() => {
   };
   const run = Kit.run({
     letters, live,
-    id: 'moto', carry: { lead: 6, keys: 'v gate round passes outs hole last place field heat', pack: G => live.pack(G), unpack(G, X) { G.go = 0; if (X && Array.isArray(X.rv) && Array.isArray(X._rs)) live.unpack(G, X); } }, trek, stats, coast(G) { G.safe = 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Knockout in', play: 'Start engine', again: 'Race again', action: 'Turbo',
+    id: 'moto', carry: { lead: 6, keys: 'v gate round passes outs hole last place field heat', pack: G => live.pack(G), unpack(G, X) { G.go = 0; if (X && Array.isArray(X.rv) && Array.isArray(X._rs)) live.unpack(G, X); } }, trek, stats, coast(G) { G.safe = 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Knockout in', play: 'Start engine', again: 'Race again', action: 'Turbo', pad: { up: 'Lean', down: 'Brake' },
     blurb: 'Eight riders, one track. Whoever is last through each gate is out, so do not let it be you. Crashes and lost gates both cost a life.',
-    keys: [['← →', 'Steer, or whip in the air'], ['Space', 'Hold for turbo, but watch the heat'], ['↑ ↓', 'Lean in the air to match the landing'], ['↓', 'Brake on the ground']], touch: 'Drag to steer. Hold Turbo to go faster, but watch the heat. Drag up or down in the air to match the landing.',
+    keys: [['← →', 'Steer, or whip in the air'], ['Space', 'Hold for turbo, but watch the heat'], ['↑ ↓', 'Lean in the air to match the landing'], ['↓', 'Brake on the ground']], touch: 'Steer with your left thumb. Hold Turbo to go faster, but watch the heat. In the air, push the stick up or down to match the landing.',
     intro: ['Hold Space for turbo', 'Hold Turbo to go faster'],
     hud: G => ({ mult: `P${G.place}/${G.field}`, hot: G.place === 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: G.d < G.gate * GATE ? Math.round(G.gate * GATE - G.d) + ' m' : 'You are safe', fill: (G.gate * GATE - G.d) / GATE, near: G.last }),
     hear: (s, G) => { const on = G.state === 'play', gear = G.v < 9 ? G.v / 9 : G.v < 18 ? 0.45 + (G.v - 9) / 18 : 0.5 + (G.v - 18) / 30, rev = 62 + gear * 95 + (G.turbo ? 26 : 0) + (G.grounded ? 0 : 30); s.set('engine', on && G.down <= 0 ? (G.stall > 0 ? 0.03 : 0.075 + (G.turbo ? 0.035 : 0)) : 0, G.stall > 0 ? 45 : rev); s.set('wind', on ? 0.02 + (G.v / 34) ** 2 * 0.14 : 0.01, 300 + G.v * 26); s.set('dirt', on && G.grounded ? G.v / 34 * 0.25 : 0); s.update(on, G.turbo ? 0.8 : G.place === 1 ? 0.6 : 0.2); }

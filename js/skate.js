@@ -278,7 +278,7 @@ const Game = (() => {
       G.steer = damp(G.steer, ix, 11, dt); G.tuck = damp(G.tuck, G.grounded ? Math.max(0, iy) : 0.2, 8, dt);
       if (G.grind) { G.v = Math.max(9, G.v + 1.5 * dt); }
       else if (G.grounded) {
-        const grip = gripAt(G.d); G.a = clamp(G.a + (G.steer * lerp(...TUNE.turn, clamp(G.v / 27, 0, 1)) * (1 - 0.3 * G.tuck) - way.curve(G.d) * G.v) * dt, -1.1, 1.1);   // the board keeps its line, so a bend has to be steered
+        const grip = gripAt(G.d); G.a = clamp(G.a + (G.steer * lerp(...TUNE.turn, clamp(G.v / 27, 0, 1)) * (1 - 0.3 * G.tuck) - way.curve(G.d) * G.v) * dt, -1.1, 1.1); if (I.ease) G.a = damp(G.a, 0, 1.1, dt);   // the board keeps its line, so a bend has to be steered
         G.move = damp(G.move, G.a, 9 * grip ** 4, dt); if (grip < 0.9 && !G.wet) { G.wet = true; api.say('Slippery. Turn early', 'hint'); } if (grip > 0.97) G.wet = false;
         const gr = steep(G.d) / GRADE, top = lerp(TUNE.top, TUNE.tuck, G.tuck); let acc = TUNE.pull * gr * 1.15 - TUNE.pull * (G.v / top) ** 2 * lerp(0.55, 1, gr);
         if (gr < 0.5 && G.v < 16) { acc += TUNE.push; G.push = 1; } if (iy < -0.1) { acc += 15 * iy; G.slide = damp(G.slide, G.a >= 0 ? 1 : -1, 14, dt); if (G.v > 8) fx.puff(WX(G) + rnd(0.3), G.y + 0.1, -G.d, rnd(1), 1, -2, 0.4, 0.5, '#fff', 1); }
@@ -397,10 +397,10 @@ const Game = (() => {
   };
   const run = Kit.run({
     letters, live,
-    id: 'skate', carry: { lead: 6, keys: 'clock tricks longest' }, trek, stats, coast(G) { G.safe = 1; G.clock = Math.max(G.clock, 10); }, scene, fx, sound: S, reset, step, draw, meter: 'Clock', play: 'Drop in', again: 'Skate again', action: 'Ollie',
+    id: 'skate', carry: { lead: 6, keys: 'clock tricks longest' }, trek, stats, coast(G) { G.safe = 1; G.clock = Math.max(G.clock, 10); }, scene, fx, sound: S, reset, step, draw, meter: 'Clock', play: 'Drop in', again: 'Skate again', action: 'Ollie', pad: { up: 'Tuck', down: 'Slow' },
     blurb: 'Bomb the hill before the clock runs out. Every block buys you seconds, and so does every trick you land. Each slam costs a life.',
-    keys: [['← →', 'Steer'], ['↑ ↓', 'Tuck, or slide to slow down'], ['Space', 'Ollie, or hop off a rail'], ['In the air', 'Tap an arrow to flip, hold Space to grab'], ['Landing', 'Hold Space for a manual, to link tricks']], touch: 'Drag to steer. Tap to ollie. Swipe in the air to flip the board, and land on rails to grind.',
-    intro: ['Space to ollie, then tap an arrow to flip', 'Tap to ollie, then swipe to flip'],
+    keys: [['← →', 'Steer'], ['↑ ↓', 'Tuck, or slide to slow down'], ['Space', 'Ollie, or hop off a rail'], ['In the air', 'Tap an arrow to flip, hold Space to grab'], ['Landing', 'Hold Space for a manual, to link tricks']], touch: 'Steer with your left thumb and tap Ollie to jump. Flick the screen in the air to flip the board, and land on rails to grind.',
+    intro: ['Space to ollie, then tap an arrow to flip', 'Tap Ollie, then flick to flip'],
     hud: G => ({ mult: 'x' + (G.combo ? G.combo.n : 1), hot: !!G.combo && G.combo.n > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.max(0, G.clock).toFixed(G.clock < 10 ? 1 : 0) + ' s', fill: G.clock / 45, near: G.clock < 8 }),
     hear: (s, G) => { const on = G.state === 'play', v = clamp(G.v / 28, 0, 1); s.set('wind', on ? 0.02 + v * v * 0.2 : 0.02, 300 + v * 900); s.set('roll', on && G.grounded && !G.grind ? 0.08 + v * 0.28 : 0, 160 + v * 260); s.set('grind', on && G.grind ? 0.35 : G.slide && on ? Math.abs(G.slide) * 0.12 : 0); s.update(on, G.combo ? G.combo.n / 5 : 0); }
   });

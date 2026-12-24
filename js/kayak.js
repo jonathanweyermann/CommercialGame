@@ -159,7 +159,7 @@ const Game = (() => {
     if (!live) { G.down -= dt; if (G.down <= 0) { G.down = 0; G.safe = 1.5; } }
     if (G.grounded) {
       const flow = trek.ramp(G.d, ...TUNE.flow) + (s.kind === 'rapid' ? 2.5 : 0) + (s.h ? 2.5 * smooth(s.a - 14, s.a, t) * (t < s.a + 1 ? 1 : 0) : 0); G.v = damp(G.v, flow + (live ? (iy > 0 ? TUNE.paddle * iy : iy * 5) : -4), 1.5, dt);
-      G.a = live ? clamp(G.a + G.steer * TUNE.turn * dt, -1.25, 1.25) : damp(G.a, Math.atan(bend(G.d)), 3, dt); G.move = damp(G.move, G.a, 4.2, dt);
+      if (live && I.ease) G.a = damp(G.a, Math.atan(bend(G.d)), 1.1, dt); G.a = live ? clamp(G.a + G.steer * TUNE.turn * dt, -1.25, 1.25) : damp(G.a, Math.atan(bend(G.d)), 3, dt); G.move = damp(G.move, G.a, 4.2, dt);
       if (live && I.take()) { const e = lip(G.d), near = e && e.d - G.d < 4.2 && e.d - G.d > -0.6; G.grounded = false; G.airT = 0; G.fell = G.y; G.vy = near ? 4.4 : TUNE.hop; G.boof = !!near; if (near) { G.v += 2; G.pitch = 0.18; } G.y += G.vy * dt; splash(G.x, G.y, -G.d, 10, 3); S.tone(0, { hz: near ? 300 : 230, to: near ? 760 : 460, len: 0.18, vol: 0.18, type: 'sine' }); S.hiss({ len: 0.12, vol: 0.2, f: 1500 }); }
     } else {
       G.move = clamp(G.move + G.steer * 0.4 * dt, -1.25, 1.25); const big = G.fell - level(G.d + 1.5) > 2.6 || G.boof; G.spin = damp(G.spin, big && Math.abs(ix) > 0.3 ? ix * 8.6 : 0, Math.abs(ix) > 0.3 ? 7 : 5, dt); G.yaw += G.spin * dt; if (Math.abs(ix) <= 0.3) { const n = Math.round(G.yaw / TAU) * TAU; G.yaw = damp(G.yaw, n, 3.2, dt); }
@@ -215,9 +215,9 @@ const Game = (() => {
   const live = { pack: () => ({}), unpack() { /* the river comes from the seed, the boat from the plain numbers */ }, after(G, was, dt) { spray(G, dt); if (G.down > 0 && !(was.down > 0)) splash(G.x, G.y, -G.d, 40, 6); if (G.grounded && !was.grounded) splash(G.x, G.y, -G.d, 30, 5); for (const o of slotAt(G.d).gates) if (!o.done && G.d >= o.d) o.done = Math.abs(G.x - o.x) < o.w ? 1 : 2; } };
   const run = Kit.run({
     letters, live,
-    id: 'kayak', carry: { lead: 5, keys: 'swamp gates missed biggest hops chain' }, trek, stats, stage(G) { G.swamp = Math.max(0, G.swamp - 0.5); }, coast(G) { G.swamp = damp(G.swamp, 0, 2, 0.02); G.down = 0; G.safe = 0.01; }, scene, fx, sound: S, reset, step, draw, meter: 'Afloat', play: 'Push off', again: 'Paddle again', action: 'Boof',
+    id: 'kayak', carry: { lead: 5, keys: 'swamp gates missed biggest hops chain' }, trek, stats, stage(G) { G.swamp = Math.max(0, G.swamp - 0.5); }, coast(G) { G.swamp = damp(G.swamp, 0, 2, 0.02); G.down = 0; G.safe = 0.01; }, scene, fx, sound: S, reset, step, draw, meter: 'Afloat', play: 'Push off', again: 'Paddle again', action: 'Boof', pad: { up: 'Paddle', down: 'Back' },
     blurb: 'Your boat leaks, and the river keeps dropping. Gates and clean landings empty it; rocks fill it up, and every capsize costs a life.',
-    keys: [['← →', 'Steer, or spin over a big fall'], ['Space', 'Hop. At the edge of a fall, boof'], ['↑ ↓', 'Paddle hard, or hold back'], ['↓', 'In the air, lift the nose']], touch: 'Drag to steer. Tap Boof to hop, best right at the edge of a fall. Drag sideways in the air to spin.',
+    keys: [['← →', 'Steer, or spin over a big fall'], ['Space', 'Hop. At the edge of a fall, boof'], ['↑ ↓', 'Paddle hard, or hold back'], ['↓', 'In the air, lift the nose']], touch: 'Steer with your left thumb. Tap Boof to hop, best right at the edge of a fall. In the air, push the stick sideways to spin.',
     intro: ['Paddle between the green poles', 'Paddle between the green poles'],
     hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil((1 - G.swamp) * 100) + '%', fill: 1 - G.swamp, near: G.swamp > 0.72 }),
     hear: (s, G) => { const on = G.state === 'play', e = lip(G.d), n = e ? 1 - clamp((e.d - G.d) / 60, 0, 1) : 0; s.set('river', on ? 0.12 + (slotAt(G.d).kind === 'rapid' ? 0.12 : 0) : 0.08, 600 + G.v * 25); s.set('falls', on ? n * n * 0.3 : 0.12); s.set('wind', on && !G.grounded ? 0.14 : 0.01, 800 + Math.abs(G.vy) * 50); s.update(on, G.chain / 8); }

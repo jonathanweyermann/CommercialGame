@@ -171,7 +171,7 @@ const Game = (() => {
       G.pot += Math.abs(G.slip) * G.v * 11 * dt; const tail = 7.1 - Math.abs(G.u); if (tail < 1.5 && G.u * s < 0) { G.pot += 260 * dt; if (!G.kiss) { G.kiss = true; api.say('Wall ride'); } } else G.kiss = false;
       if (!I.hold || G.v < 11) endSlide(api);
     } else {
-      G.slip = damp(G.slip, 0, 7, dt); const max = Math.min(1.5, TUNE.grip * grip / Math.max(8, G.v)), turn = ix * max; G.move += (turn - r.k * G.v * Math.cos(G.move)) * dt;
+      G.slip = damp(G.slip, 0, 7, dt); const max = Math.min(1.5, TUNE.grip * grip / Math.max(8, G.v)), turn = ix * max; G.move += (turn - r.k * G.v * Math.cos(G.move)) * dt; if (I.ease) G.move = damp(G.move, 0, 1.1, dt);
       const top = G.boost > 0 ? TUNE.boost : TUNE.top; G.v += (dry ? -7 : I.y < -0.2 ? TUNE.brake * I.y : G.v > top ? (top - G.v) * 0.9 : TUNE.accel * (G.boost > 0 ? 2.2 : 1) * (1 - (G.v / top) ** 2 * 0.98)) * dt; G.v = Math.max(0, G.v);
       if (I.hold && G.v > 13 && Math.abs(ix) > 0.25) { G.drift = Math.sign(ix); G.held = 0; G.links++; G.kiss = false; S.hiss({ len: 0.2, vol: 0.2, f: 2600, type: 'bandpass' }); if (G.links > 1) S.tone(74 + G.links * 2, { len: 0.14, vol: 0.1, type: 'square' }); }
       if (G.linkT > 0 && !G.drift && (G.linkT -= dt) <= 0) bank(api); else if (!G.drift && G.links && G.linkT <= 0) bank(api);
@@ -242,9 +242,9 @@ const Game = (() => {
   };
   const run = Kit.run({
     letters, live,
-    id: 'drive', carry: { lead: 6, keys: 'fuel cans longest stop' }, trek, stats, stage(G) { G.fuel = 1; }, coast(G) { G.fuel = 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Fuel', play: 'Start driving', again: 'Drive again', action: 'Slide',
+    id: 'drive', carry: { lead: 6, keys: 'fuel cans longest stop' }, trek, stats, stage(G) { G.fuel = 1; }, coast(G) { G.fuel = 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Fuel', play: 'Start driving', again: 'Drive again', action: 'Slide', pad: { down: 'Brake' },
     blurb: 'Slide through every bend of the coast road. Link the slides together for points, and grab fuel to keep going. Every crash costs a life.',
-    keys: [['← →', 'Steer'], ['Space', 'Hold in a bend to slide'], ['Let go', 'Speed boost; longer slides give more'], ['↓', 'Brake']], touch: 'Drag to steer. Hold Slide in a bend, then let go for a speed boost. Drive through the red cans for fuel.',
+    keys: [['← →', 'Steer'], ['Space', 'Hold in a bend to slide'], ['Let go', 'Speed boost; longer slides give more'], ['↓', 'Brake']], touch: 'Steer with your left thumb. Hold Slide in a bend, then let go for a speed boost. Drive through the red cans for fuel.',
     intro: ['Steer into the bend and hold Space to slide', 'Steer into the bend and hold Slide'],
     hud: G => ({ mult: 'x' + Math.max(1, Math.min(6, G.links)), hot: G.links > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil(G.fuel * 100) + '%', fill: G.fuel, near: G.fuel < 0.2 }),
     hear: (s, G) => { const on = G.state === 'play', gear = G.v < 12 ? G.v / 12 : G.v < 24 ? 0.4 + (G.v - 12) / 20 : G.v < 36 ? 0.45 + (G.v - 24) / 22 : 0.5 + (G.v - 36) / 34; s.set('engine', on && G.down <= 0 && G.fuel > 0 ? 0.065 + (G.boost > 0 ? 0.03 : 0) : 0, 48 + gear * 82 + (G.drift ? 24 : 0)); s.set('wind', on ? 0.02 + (G.v / 50) ** 2 * 0.16 : 0.02, 300 + G.v * 18); s.set('tyres', on && (G.drift || G.down > 0) ? 0.09 + Math.abs(G.slip) * 0.12 : 0, 1500 + Math.abs(G.slip) * 900); s.update(on, G.links / 5 + (G.boost > 0 ? 0.3 : 0)); }

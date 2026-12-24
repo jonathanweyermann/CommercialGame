@@ -199,10 +199,10 @@ const Game = (() => {
   };
   const run = Kit.run({
     letters, live,
-    id: 'climb', carry: { lead: 2.4, keys: 'storm leaps longest bestChain' }, trek, stats, stage(G) { G.storm -= 14; }, scene, fx, sound: S, reset, step, draw, meter: 'Storm', play: 'Start climbing', again: 'Climb again', action: 'Leap',
+    id: 'climb', carry: { lead: 2.4, keys: 'storm leaps longest bestChain' }, trek, stats, stage(G) { G.storm -= 14; }, scene, fx, sound: S, reset, step, draw, meter: 'Storm', play: 'Start climbing', again: 'Climb again', action: 'Leap', pad: { stick: 'xy', quick: true },
     blurb: 'A storm is climbing the wall behind you. Move from hold to hold, and leap when the next one is too far. Every fall costs a life.',
-    keys: [['← ↑ →', 'Reach for the next hold'], ['Space', 'Leap, in the direction you hold'], ['Hold it', 'Fly past holds to go further'], ['Colours', 'Blue holds slip, orange ones break']], touch: 'Drag towards the next hold to reach it. Tap Leap to jump, or hold it to fly further. Blue holds slip and orange ones break.',
-    intro: ['Hold ↑ to climb. Space leaps over gaps', 'Drag up to climb. Leap over the gaps'],
+    keys: [['← ↑ →', 'Reach for the next hold'], ['Space', 'Leap, in the direction you hold'], ['Hold it', 'Fly past holds to go further'], ['Colours', 'Blue holds slip, orange ones break']], touch: 'Push the stick towards the next hold to reach it. Tap Leap to jump, or hold it to fly further. Blue holds slip and orange ones break.',
+    intro: ['Hold ↑ to climb. Space leaps over gaps', 'Push the stick up to climb. Leap over the gaps'],
     hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.max(0, Math.round(G.d)).toLocaleString() + ' m', meter: Math.max(0, Math.round(G.d - 1.1 - G.storm)) + ' m', fill: (G.d - G.storm) / 40, near: G.d - G.storm < 8 }),
     hear: (s, G) => { const on = G.state === 'play', c = 1 - clamp((G.d - G.storm) / 26, 0, 1); s.set('wind', on ? 0.05 + (G.mode === 2 ? 0.08 : 0) : 0.03, 500 + (G.mode === 2 ? Math.abs(G.vy) * 60 : 0) + 200 * Math.sin(G.time * 0.8)); s.set('storm', on ? 0.05 + c * c * 0.5 : 0.03, 200 + c * 260); s.update(on, G.chain / 6); }
   });

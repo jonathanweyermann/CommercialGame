@@ -101,7 +101,7 @@ const Game = (() => {
     if (!live) { G.down -= dt; G.v = damp(G.v, 9, 2, dt); G.d += G.v * dt; G.x = damp(G.x, centre(G.d), 0.8, dt); G.y = damp(G.y, height(G.x, G.d) + 0.8 + 3 * Math.abs(Math.sin(G.down * 4)) * G.down, 14, dt); if (G.down <= 0) { let x = centre(G.d); G.down = 0; for (const q of [0, 8, -8, 14, -14]) if (clear(centre(G.d + 40) + q, G.d + 40)) { x = centre(G.d) + q; break; } Object.assign(G, { x, y: height(x, G.d) + 19, v: 36, g: -0.4, a: Math.atan(bend(G.d)), safe: 1.8 }); fx.burst(G.x, G.y, -G.d, 16, 4, 0.7, W, 0); } }
     else {
       G.steer = damp(G.steer, ix, 8, dt); G.dive = damp(G.dive, Math.max(0, iy), 7, dt); G.flare = damp(G.flare, Math.max(0, -iy), 7, dt); const lift = clamp((G.v - 25) / 15, 0, 1), goal = iy > 0 ? -0.47 - 0.45 * iy : -0.47 + lerp(-0.2, 0.62, lift) * -iy; G.g = damp(G.g, goal, 2.8, dt);
-      G.v = clamp(G.v + (-TUNE.pull * Math.sin(G.g) - TUNE.drag * G.v * G.v) * dt, 16, 82); G.a = clamp(G.a + G.steer * TUNE.turn * dt, -1.1, 1.1); G.bank = damp(G.bank, G.steer * 0.95, 7, dt);
+      G.v = clamp(G.v + (-TUNE.pull * Math.sin(G.g) - TUNE.drag * G.v * G.v) * dt, 16, 82); G.a = clamp(G.a + G.steer * TUNE.turn * dt, -1.1, 1.1); if (I.ease) G.a = damp(G.a, Math.atan(bend(G.d)), 0.8, dt); G.bank = damp(G.bank, G.steer * 0.95, 7, dt);
       if (I.take() && !G.rolling) { G.rolling = Math.abs(ix) > 0.2 ? Math.sign(ix) : G.steer >= 0 ? 1 : -1; G.roll = 0; S.hiss({ len: 0.4, vol: 0.2, f: 2200, type: 'bandpass' }); }
       if (G.rolling) { G.roll += dt / 0.6; G.x += G.rolling * 13 * Math.sin(Math.min(1, G.roll) * Math.PI) * dt; if (G.roll >= 1) { if (G.up < 12) { G.rush = Math.min(1, G.rush + 0.05); pts(api, 160, 'Low roll'); } G.rolling = 0; G.roll = 0; } }
       const f = Math.cos(G.g) * G.v; G.x += Math.sin(G.a) * f * dt; G.d += Math.cos(G.a) * f * dt; G.y += Math.sin(G.g) * G.v * dt; const c = centre(G.d); if (Math.abs(G.x - c) > 150) G.x = c + Math.sign(G.x - c) * 150;
@@ -122,7 +122,7 @@ const Game = (() => {
       G.lowest = near > 0.3 ? G.lowest + dt : 0; G.bestLow = Math.max(G.bestLow, G.lowest); G.score += ((G.d - pd) * TUNE.scale + near * near * G.v * 1.3 * dt) * multi(G); api.combo(G.up < 16 ? `${Math.max(1, Math.round(G.up))} m up` : '');
       if (G.rush < 0.25 && !G.warn) { G.warn = true; api.say('Get closer to the ground', 'hint'); } if (G.rush > 0.45) G.warn = false; trail(G, near, dt);
     }
-    if (!G.tip && G.time > 5) { G.tip = true; api.say(Kit.coarse ? 'Drag up to dive, down to climb' : 'Press ↑ to dive and ↓ to pull up', 'hint'); }
+    if (!G.tip && G.time > 5) { G.tip = true; api.say(Kit.coarse ? 'Push the stick up to dive, down to climb' : 'Press ↑ to dive and ↓ to pull up', 'hint'); }
     if (G.rush <= 0 && G.down <= 0) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); S.hiss({ len: 0.7, vol: 0.4, f: 700, type: 'lowpass' }); G.y = Math.max(G.y, h + 9); api.finish('The parachute opened', stats(G), `${Math.round(G.d)} m`); }
   }
   const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Hoops', G.hoops], ['Longest low flight', G.bestLow.toFixed(1) + ' s'], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
@@ -159,9 +159,9 @@ const Game = (() => {
   const live = { pack: () => ({}), unpack() { /* everything comes from the seed and the plain numbers */ }, after(G, was, dt) { if (G.down <= 0) trail(G, clamp(1 - G.up / 14, 0, 1), dt); if (G.down > 0 && !(was.down > 0)) fx.burst(G.x, G.y, -G.d, 46, 8, 0.9, dust(G), 6); const i = Math.floor(G.d / LEN); if (i >= 0) for (const o of cell(i).hoops) if (!o.done && G.d >= o.d) o.done = Math.hypot(G.x - o.x, G.y - o.y) < o.r + 0.8 ? 1 : 2; } };
   const run = Kit.run({
     letters, live,
-    id: 'wing', carry: { lead: 4, keys: 'rush hoops skims lowest bestLow low streak' }, trek, stats, stage(G) { G.rush = 1; }, coast(G) { G.rush = G.won > 6.4 ? 0 : 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Rush', play: 'Jump', again: 'Jump again', action: 'Roll',
+    id: 'wing', carry: { lead: 4, keys: 'rush hoops skims lowest bestLow low streak' }, trek, stats, stage(G) { G.rush = 1; }, coast(G) { G.rush = G.won > 6.4 ? 0 : 1; }, scene, fx, sound: S, reset, step, draw, meter: 'Rush', play: 'Jump', again: 'Jump again', action: 'Roll', pad: { stick: 'xy' },
     blurb: 'Fly as low as you dare. Skimming the mountain keeps the rush up, and when it runs out, the parachute opens. Every crash costs a life.',
-    keys: [['← →', 'Bank left and right'], ['↑', 'Dive and gain speed'], ['↓', 'Pull up, while you have the speed'], ['Space', 'Barrel roll']], touch: 'Drag sideways to bank, up to dive and down to pull up. Tap Roll for a barrel roll.',
+    keys: [['← →', 'Bank left and right'], ['↑', 'Dive and gain speed'], ['↓', 'Pull up, while you have the speed'], ['Space', 'Barrel roll']], touch: 'Push the stick sideways to bank, up to dive and down to pull up. Tap Roll for a barrel roll.',
     intro: ['Stay close to the ground and fly through the hoops', 'Stay close to the ground and fly through the hoops'],
     hud: G => ({ mult: 'x' + multi(G), hot: multi(G) > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil(G.rush * 100) + '%', fill: G.rush, near: G.rush < 0.25 }),
     hear: (s, G) => { const on = G.state === 'play', v = clamp(G.v / 75, 0, 1), n = clamp(1 - G.up / 16, 0, 1); s.set('wind', on ? 0.06 + v * v * 0.34 : 0.05, 320 + v * 1100); s.set('flap', on ? 0.05 + v * 0.16 + G.flare * 0.1 : 0.02, 150 + v * 130); s.set('rush', on ? n * v * 0.12 : 0); s.update(on, multi(G) / 5); }

@@ -114,10 +114,28 @@ h3 { margin: 0 0 6px; font: 700 24px/1.1 "Barlow Condensed", sans-serif; }
 #nameform button, .rider button { min-height: 46px; padding: 0 20px; border: 0; background: var(--ink); color: #fff; font: 700 20px "Barlow Condensed", sans-serif; cursor: pointer; }
 .links { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 10px; color: inherit; font-weight: 700; text-underline-offset: 3px; }
-#act { display: none; position: fixed; right: 20px; bottom: 84px; width: 108px; height: 108px; border: 0; border-radius: 50%; background: var(--sun); color: var(--ink); font: italic 900 26px "Barlow Condensed", sans-serif; touch-action: none; }
-#act:active { background: #fff; }
-@media (pointer: coarse) { body[data-state=play] #act { display: block; } #hints { bottom: 210px; } #combo { bottom: 250px; } }
-@media (pointer: coarse) and (max-height: 560px) { #hints { bottom: 74px; } #combo { bottom: 110px; } body[data-state=over] #tools { display: none; } }
+
+/* On-screen controls (js/pad.js): a stick for the left thumb, buttons for the right */
+#act, .padkey, #stick { display: none; position: fixed; touch-action: none; -webkit-touch-callout: none; }
+#act { right: 16px; bottom: 58px; width: 104px; height: 104px; padding: 0; border: 0; border-radius: 50%; background: var(--sun); color: var(--ink); font: italic 900 26px "Barlow Condensed", sans-serif; }
+.padkey { width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; background: #1d1438d9; color: #fff; font: italic 800 20px/1 "Barlow Condensed", sans-serif; }
+.padkey.up { right: 32px; bottom: 174px; }
+.padkey.down { right: 130px; bottom: 52px; }
+#act.on, .padkey.on { background: #fff; color: var(--ink); }
+#stick { left: 26px; bottom: 62px; width: 124px; height: 124px; border-radius: 50%; border: 3px solid #ffffffb0; background: #1d143840; opacity: .6; pointer-events: none; }
+#stick i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fff; }
+#stick.on { opacity: .9; }
+body.thumbs[data-state=play] :is(#act, .padkey, #stick) { display: block; }
+.steering { display: none; } #title .steering { color: inherit; }
+.thumbs .steering { display: inline-flex; }
+.thumbs[data-state=play] #hints { bottom: 262px; }
+.thumbs[data-state=play] #combo { bottom: 306px; }
+/* While you ride, only a small pause button is left, away from the thumbs */
+.thumbs[data-state=play] #bmute { display: none; }
+.thumbs[data-state=play] #tools { inset: 134px auto auto 16px; }
+.thumbs[data-state=play] #bpause { width: 48px; height: 48px; padding: 0; font-size: 0; background: #1d1438d9 linear-gradient(#fff, #fff) 17px 50% / 5px 18px no-repeat; }
+.thumbs[data-state=play] #bpause::after { content: ''; display: block; width: 5px; height: 18px; margin-left: 27px; background: #fff; }
+.thumbs[data-state=over] #tools { display: none; }
 .plain { display: inline-flex; align-items: center; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 700 20px "Barlow Condensed", sans-serif; text-decoration: underline; cursor: pointer; }
 
 #tools { position: fixed; right: 16px; bottom: 14px; display: flex; gap: 8px; }
@@ -163,7 +181,9 @@ body:not([data-state=play]) #heat { display: none; }
 #heat i { --h: 0; display: block; height: 12px; background: linear-gradient(90deg, var(--sun) calc(var(--h) * 100%), #4a3d78 0); }
 #heat.hot i { background: linear-gradient(90deg, #ff5a3c calc(var(--h) * 100%), #4a3d78 0); }
 #heat.out { background: #c2270f; }
-@media (pointer: coarse) and (min-height: 561px) { #heat { bottom: 92px; } }
+.thumbs #heat { inset: 134px auto auto 74px; width: 170px; }
+@media (min-height: 561px) { .thumbs.mirrored[data-state=play] #tools { inset: calc(152px + 32vw) 14px auto auto; } }
+@media (max-width: 350px) { #stick { left: 10px; width: 106px; height: 106px; } }
 
 /* S, E, N, D: letters collected in this run */
 #send { position: fixed; right: 16px; top: 76px; display: flex; gap: 3px; transform: skewX(-8deg); pointer-events: none; }
@@ -189,7 +209,7 @@ body:not([data-state=play]):not([data-state=pause]) #send { display: none; }
 }
 
 /* Watching somebody else's run */
-.watching #tools, .watching #act, .watching #hints, .watching #title { display: none !important; }
+.watching :is(#tools, #act, .padkey, #stick, #hints, #title) { display: none !important; }
 #watchbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); }
 #watchbar p { margin: 0; padding: 9px 16px; background: var(--sun); color: var(--ink); font-size: 21px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #watchbar button, #watchbar a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 0; background: var(--ink); color: #fff; font: 600 18px "Barlow Condensed", sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
@@ -233,3 +253,17 @@ body:not([data-state=play]) #way { opacity: 0; }
 @media (max-width: 760px) { #way { width: calc(100vw - 32px); bottom: 6px; } #way p { font-size: 15px; } #map { grid-template-columns: 1fr; max-height: calc(100dvh - 12px); } #mapview { aspect-ratio: 1; } #maplist { max-height: none; } #goon { margin-left: 0; } }
 @media (max-height: 560px) { #way p { font-size: 14px; } #pausemap { max-height: 46dvh; } #overmap { display: none; } }
 .watching #way { bottom: 60px; }
+/* Phones held sideways: everything moves to the edges, and the middle stays clear */
+@media (max-height: 560px) {
+  .thumbs[data-state=play] #tools, .thumbs #heat { top: 84px; }
+  .thumbs[data-state=play] #pops { top: 140px; }
+  .thumbs #send { top: 84px; }
+  .thumbs[data-state=play] #hints { bottom: 62px; }
+  .thumbs[data-state=play] #combo { bottom: 104px; }
+  .thumbs #way { width: calc(100vw - 520px); min-width: 170px; }
+  #act { bottom: 20px; width: 96px; height: 96px; }
+  .padkey { width: 66px; height: 66px; }
+  .padkey.up { right: 30px; bottom: 126px; }
+  .padkey.down { right: 124px; bottom: 16px; }
+  #stick { bottom: 24px; }
+}
