@@ -335,24 +335,24 @@ const Game = (() => {
     letters.draw(clock); Effects.update(dt, cam, clock, H * ratio);
 
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
-    if (--sort < 0) { sort = 90; Kit.twins(World.scene); }
+    if (--sort < 0) { sort = 90; Kit.twins(World.scene); } if (sort % 8 === 0) Forge.level(cam);
     renderer.shadowMap.needsUpdate = true; if (lens) lens.render(World.scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 20) / 30, 0, 1)); else { renderer.clear(); renderer.render(World.scene, cam); }
 
     // Rear view while the slide is close
     const show = playing && G.gap < 80 && G.d > 30;
-    hud.mirror.classList.toggle('on', show);
+    hud.mirror.classList.toggle('on', show); if (!show) seen = 0; // the mirror shows a new picture every other frame
     if (show) {
       const r = hud.mirror.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b;
       rear.position.set(G.x, snowHeight(G.x, G.d) + 3, -G.d - 1); rear.lookAt(lerp(G.x, centre(G.d - 40), 0.5), snowHeight(G.x, G.d - 40) + 4, -G.d + 40);
       Skier.root.visible = false;
-      if (lens) lens.inset(World.scene, rear, x, y, w, h); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.clear(); renderer.render(World.scene, rear); }
+      if (lens) lens.inset(World.scene, rear, x, y, w, h, seen++ % 2 === 0); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.clear(); renderer.render(World.scene, rear); }
       Skier.root.visible = true;
     }
     $('whiteout').style.opacity = G.state === 'over' ? (G.why === 'Buried' ? clamp(1 - G.overT / 0.9, 0, 1) : 0) : playing ? clamp(1 - G.gap / 14, 0, 0.85) : 0;
     if (playing) drawHud();
   }
 
-  let last = 0, clock = 0, sort = 0; const blink = new T.Color();
+  let last = 0, clock = 0, sort = 0, seen = 0; const blink = new T.Color();
   function advance(dt) { // one drawn frame, simulated in small steps
     if (view2) { clock += dt; if (G.state === 'play') { G.shake = Math.max(0, G.shake - dt * 1.8); view2.apply(dt); } render(dt, clock); return; }
     if (G.state !== 'pause') clock += dt;

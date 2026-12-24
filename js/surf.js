@@ -78,39 +78,36 @@ const Game = (() => {
     #endif
     float vn(vec2 p){ vec2 i=floor(p),f=p-i; f=f*f*(3.-2.*f); vec4 c=CELL(i); return mix(mix(c.r,c.g,f.x),mix(c.b,c.a,f.x),f.y); }
     float fbm(vec2 p){ return vn(p)*.55+vn(p*2.03+4.)*.28+vn(p*4.1+9.)*.17; }`;
-  const waterU = {}; for (const k of ['deep', 'face', 'thin', 'foam', 'fog', 'hor', 'glow']) waterU[k + 'C'] = { value: A.now[k] }; Object.assign(waterU, { noiseT, sun: { value: A.sunDir }, time: { value: 0 }, glare: { value: 1 }, night: { value: 0 }, near: { value: 140 }, far: { value: 680 }, shA: { value: 90 }, shB: { value: 90 }, zA: { value: 0 }, F: { value: 0 }, tube: { value: 8 }, me: { value: V() } });
+  const waterU = {}; for (const k of ['deep', 'face', 'thin', 'foam', 'fog', 'hor', 'glow']) waterU[k + 'C'] = { value: A.now[k] }; Object.assign(waterU, Real.water({}), { noiseT, sun: { value: A.sunDir }, time: { value: 0 }, glare: { value: 1 }, night: { value: 0 }, near: { value: 140 }, far: { value: 680 }, shA: { value: 90 }, shB: { value: 90 }, zA: { value: 0 }, F: { value: 0 }, tube: { value: 8 }, me: { value: V() } });
   const waterMat = new T.ShaderMaterial({
     side: T.DoubleSide, uniforms: waterU,
     vertexShader: 'attribute vec2 st; varying vec3 w,n; varying vec2 q; void main(){ q=st; vec4 p=modelMatrix*vec4(position,1.); w=p.xyz; n=normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 w,n; varying vec2 q; uniform vec3 deepC,faceC,thinC,foamC,fogC,horC,glowC,sun,me; uniform float time,night,near,far,F,tube,shA,shB,zA,glare; ${NOISE}
+    fragmentShader: `varying vec3 w,n; varying vec2 q; uniform vec3 deepC,faceC,thinC,foamC,fogC,horC,glowC,sun,me; uniform float time,night,near,far,F,tube,shA,shB,zA,glare; ${NOISE} ${Real.WATER}
       void main(){
         vec3 v=cameraPosition-w; float dist=length(v); v/=dist;
         // The lip thins out where it would cover the camera.
         if(q.x>.55&&q.x<.9&&-w.z-F<17.&&-w.z-F>-tube+2.){ float g=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))); if(g>smoothstep(1.5,5.,dist)) discard; } vec3 N=normalize(n); float back=gl_FrontFacing?1.:-1.;
         float d=-w.z, r=d-F, u=q.x, on=smoothstep(.17,.3,u)*(1.-smoothstep(.72,.95,u));
         // Water is drawn up the face, so the pattern climbs with it.
-        vec2 flow=vec2(d*.5, q.y*.55-time*2.6); float a=fbm(flow), b=fbm(flow*vec2(2.6,.5)+7.);
-        N=normalize(N+vec3((a-.5)*.7,0.,(b-.5)*.7)*(1.-smoothstep(60.,220.,dist))); if(dot(N,v)<0.) N=-N;
-        float up=smoothstep(.2,.56,u)*(1.-smoothstep(.78,1.,u)), lit=max(dot(N,sun),0.);
-        vec3 c=mix(deepC,faceC,.25+.75*up*(.6+.4*a)+lit*.25);
-        float glowT=smoothstep(.36,.6,u)*(1.-smoothstep(.8,.92,u))*(1.-smoothstep(20.,80.,r)); c=mix(c,thinC,glowT*(.45+.4*a));
-        c+=thinC*pow(max(dot(-v,sun),0.),3.)*up*.35*glare;
-        float fr=pow(1.-max(dot(N,v),0.),4.); c=mix(c,horC,fr*.55*(1.-up*.5));
-        float gl=max(dot(reflect(-sun,N),v),0.); c+=glowC*pow(gl,90.)*(.9-night*.4)*glare; if(gl>.35&&dist<160.) c+=glowC*pow(gl,7.)*smoothstep(.62,.72,fbm(vec2(d*3.1,q.y*3.-time*1.6)))*1.3*(1.-smoothstep(40.,160.,dist))*glare;
-        float rib=.5+.5*sin(d*1.9+a*9.-time*1.4); c+=thinC*rib*up*.07*(1.-smoothstep(20.,90.,dist));
-        float streak=0.,lace=0.,chop=0.,line=0.;   // each kind of foam is only worked out where it can show
-        if(on>0.&&r<90.) streak=smoothstep(.56,.72,fbm(vec2(d*1.5+a*1.5,q.y*.22-time*1.1)))*on*(1.-smoothstep(26.,90.,r))*.55;
-        if(on>0.&&r<24.) lace=smoothstep(.5,.62,fbm(vec2(d*.55,q.y*.6-time*1.5)+a))*on*(1.-smoothstep(2.,24.,r))*.5;
-        float lip=smoothstep(.56,.72,u)*(1.-smoothstep(.76,.86,u))*(1.-smoothstep(8.,26.,r))*smoothstep(.25,.6,b+.25*(1.-smoothstep(0.,16.,r)));
-        float white=(1.-smoothstep(-tube-7.,-tube+1.,r))*smoothstep(.08,.24,u)*(1.-smoothstep(.86,1.,u))*(.62+.5*b);
-        float wash=(1.-smoothstep(-4.,6.,r))*smoothstep(.06,.2,u)*(1.-smoothstep(.2,.3,u))*smoothstep(.35,.6,a);
-        if(up<1.&&dist<160.) chop=smoothstep(.66,.74,fbm(w.xz*.22+time*.12))*(1.-up)*.22*(1.-smoothstep(40.,160.,dist));
+        vec2 P=q.y==0.?w.zx*vec2(-1.,1.):vec2(d,q.y-time*4.4*smoothstep(.1,.3,u)), flow=P*vec2(.5,.55), O=w.zx*vec2(-1.,1.); float join=q.y==0.?0.:smoothstep(.04,.24,u); float a=fbm(flow), b=fbm(flow*vec2(2.6,.5)+7.); if(join>0.&&join<1.||q.y!=0.&&join==0.){ vec2 o=O*vec2(.5,.55); a=mix(fbm(o),a,join); b=mix(fbm(o*vec2(2.6,.5)+7.),b,join); } if(q.y!=0.&&back>0.) N=normalize(mix(vec3(0.,1.,0.),N,smoothstep(.0,.16,u)));
+        float up=smoothstep(.2,.56,u)*(1.-smoothstep(.78,1.,u)), calmN=1.-smoothstep(140.,520.,dist); vec2 s=mix(wS(O,time),wS(P,time),join); vec3 side=normalize(vec3(0.,0.,-1.)-N*dot(N,vec3(0.,0.,-1.))), high=cross(side,N); if(high.y<0.&&u<.5) high=-high; side=normalize(mix(vec3(0.,0.,-1.),side,join)); high=normalize(mix(vec3(1.,0.,0.),high,join));
+        N=normalize(N-(side*s.x+high*s.y)*mix(.62,.40,up)*calmN); if(dot(N,v)<0.) N=normalize(N-v*dot(N,v)*1.02); float lit=max(dot(N,sun),0.);
+        vec3 c=mix(deepC*.55,faceC*.62,.12+.62*up*(.75+.25*a)+lit*.14+s.y*.25);
+        float glowT=smoothstep(.36,.62,u)*(1.-smoothstep(.8,.92,u))*(1.-smoothstep(20.,90.,r)); c=mix(c,thinC*.72,glowT*(.34+.3*a)); // light comes through where the wall is thin
+        c+=thinC*pow(max(dot(-v,sun),0.),3.)*up*.42*glare;
+        float veins=wL(P*vec2(.8,.42)+vec2(0.,time*.3)), net=wL(P*vec2(1.7,1.1)+9.), streak=0.,lace=0.,chop=0.,line=0.;   // each kind of foam is only worked out where it can show
+        if(on>0.&&r<110.) streak=veins*smoothstep(.40,.72,a+.32*(1.-smoothstep(0.,60.,r)))*on*(1.-smoothstep(30.,110.,r))*.75;
+        if(on>0.&&r<30.) lace=max(veins,net*.8)*on*(1.-smoothstep(4.,30.,r))*.95;
+        float lip=smoothstep(.56,.72,u)*(1.-smoothstep(.76,.86,u))*(1.-smoothstep(8.,34.,r))*smoothstep(.15,.6,b*.6+net*.6+.25*(1.-smoothstep(0.,16.,r)));
+        float white=(1.-smoothstep(-tube-7.,-tube+1.,r))*smoothstep(.08,.24,u)*(1.-smoothstep(.86,1.,u))*(.6+.5*max(b,net));
+        float wash=(1.-smoothstep(-6.,8.,r))*smoothstep(.04,.2,u)*(1.-smoothstep(.2,.32,u))*max(smoothstep(.45,.7,a),net);
+        if(up<1.&&dist<260.) chop=net*smoothstep(.60,.76,fbm(P*.11+time*.05))*(1.-up)*.5*(1.-smoothstep(90.,260.,dist));
         // Shallows, and small lines of surf that roll up the shore
-        float bed=mix(shA,shB,clamp((d-zA)/240.,0.,1.))-w.x; if(u<=.2&&bed<46.){ float shal=1.-smoothstep(4.,46.,bed); c=mix(c,mix(thinC,faceC,.35),shal*.7);
+        float bed=mix(shA,shB,clamp((d-zA)/240.,0.,1.))-w.x; if(u<=.2&&bed<46.){ float shal=1.-smoothstep(4.,46.,bed); c=mix(c,mix(thinC,faceC,.35)*.8,shal*.7);
         float roll=fract(bed*.075+time*.085+vn(vec2(d*.045,3.))*.9); line=smoothstep(.0,.05,roll)*smoothstep(.34,.08,roll)*smoothstep(38.,20.,bed)*smoothstep(.2,.5,vn(vec2(d*.09,floor(bed*.075+time*.085)))+.15);
-        line=max(line*smoothstep(.25,.5,a+.12),smoothstep(3.5+a*4.,1.,bed)*.9); }
+        line=max(line*max(net,smoothstep(.3,.02,roll)),smoothstep(3.5+a*4.,1.,bed)*.9); }
         float f=clamp(streak+lace+lip+white+wash+chop+line,0.,1.);
-        vec3 fo=foamC*(.72+.34*max(dot(N,vec3(0.,1.,0.)),0.)+.12*lit); fo=mix(fo,thinC*1.1,night*.45+.4*step(.45,u)*step(u,.735)*(1.-night*.45)); c=mix(c,fo,f);
+        vec3 fo=foamC*(.80+.26*b); fo=mix(fo,thinC*1.1,night*.45+.25*step(.45,u)*step(u,.735)*(1.-night*.45)); c=wC(c,N,v,dist,f,fo);
         c*=mix(1.,.72,step(back,0.)*step(.5,u)*(1.-f));
         c=mix(c,fogC,smoothstep(near,far,dist)); gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -286,7 +283,7 @@ const Game = (() => {
   }
 
   function rail(G, dt, extra) { // spray from the rail
-    const edge = Math.abs(G.lean) + extra; if (G.grounded) { face(G.s, G.d - 0.6, pt); const n = edge * edge * 90 * dt, luck = Math.random(); for (let i = 0; i < Math.floor(n + luck); i++) fx.puff(pt.x + rnd(0.2), pt.y + 0.1, pt.z + rnd(0.3), rnd(1) - G.lean * 3 * (G.steer < 0 ? -1 : 1), 1.5 + Math.random() * (2 + edge * 5), 3 + Math.random() * 3, 0.16 + Math.random() * 0.26 * (0.6 + edge), 0.4 + Math.random() * 0.4, A.now.foam, 11); }
+    const edge = Math.abs(G.lean) + extra; if (G.grounded) { face(G.s, G.d - 0.6, pt); const n = edge * edge * 90 * dt, luck = Math.random(); for (let i = 0; i < Math.floor(n + luck); i++) fx.puff(pt.x + rnd(0.2), pt.y + 0.1, pt.z + rnd(0.3), rnd(1) - G.lean * 3 * (G.steer < 0 ? -1 : 1), 1.5 + Math.random() * (2 + edge * 5), 3 + Math.random() * 3, 0.06 + Math.random() * 0.14 * (0.6 + edge), 0.4 + Math.random() * 0.4, A.now.foam, 11); }
   }
 
   // The wake: a foam ribbon laid on the face, which the water carries upwards as it fades.
@@ -294,13 +291,13 @@ const Game = (() => {
   kg.setAttribute('position', new T.BufferAttribute(kp, 3)); kg.setAttribute('al', new T.BufferAttribute(ka, 1)); kg.setAttribute('sd', new T.BufferAttribute(kd, 1)); Kit.live(kg.attributes.position, kg.attributes.al); kg.setIndex(ki);
   const wakeC = { value: A.now.foam }, trail = new T.Mesh(kg, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: { c: wakeC, noiseT },
     vertexShader: 'attribute float al,sd; varying float a,e; varying vec3 w; void main(){ a=al; e=sd; w=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `uniform vec3 c; varying float a,e; varying vec3 w; ${NOISE} void main(){ float n=fbm(vec2(w.z*1.7,(w.x+w.y)*2.6)); gl_FragColor=vec4(c,min(.9,a*1.2)*smoothstep(.3,.62,n+a*.3-e*e*.42)*smoothstep(2.,5.,length(cameraPosition-w)));
+    fragmentShader: `uniform vec3 c; varying float a,e; varying vec3 w; ${NOISE} void main(){ float n=fbm(vec2(w.z*1.3+e*.8,e*1.9+w.z*.35)); float ed=abs(e)+(n-.5)*.7, m=fbm(vec2(w.z*3.3-e,e*4.6+w.z*.7)+3.); gl_FragColor=vec4(c*(.82+.25*m),min(.8,a*1.05)*smoothstep(.34,.60,n*.5+m*.6+a*.26-.25+.12*e*e)*(1.-smoothstep(.62,.95,ed))*smoothstep(2.,5.,length(cameraPosition-w)));
       #include <colorspace_fragment>
     }` })); trail.frustumCulled = false; scene.add(trail);
   function layWake(G, dt) {
     const on = G.grounded && G.down <= 0 && G.state === 'play', l = wake[wake.length - 1]; if (dt > 0) for (const q of wake) { q.t += dt; q.s += dt * 0.05; }
     if (on && (!l || Math.hypot((G.s - l.s) * tall(G.d), G.d - l.d) > 0.7)) wake.push({ s: G.s, d: G.d, t: 0, e: 0.85 + Math.abs(G.lean) * 0.5, on: 1 }); else if (!on && l && l.on) wake.push({ ...l, on: 0 }); while (wake.length > WK - 1) wake.shift();
-    for (let i = 0; i < WK; i++) { const live = i < wake.length, q = live ? wake[i] : { s: G.s, d: G.d, t: 0, e: 0.4, on: on ? 1 : 0 }, w = 0.12 + Math.min(1, q.t) * 0.4; for (const k of [0, 1]) { face(clamp(q.s + (k ? w : -w) / FACE, -9, 1), q.d - 0.7, pt); kp.set([pt.x + 0.05, pt.y + 0.05, pt.z], (i * 2 + k) * 3); ka[i * 2 + k] = q.on * q.e * Math.pow(Math.max(0, 1 - q.t / 1.3), 1.4) * Math.min(1, i / 6); } }
+    for (let i = 0; i < WK; i++) { const live = i < wake.length, q = live ? wake[i] : { s: G.s, d: G.d, t: 0, e: 0.4, on: on ? 1 : 0 }, w = 0.16 + Math.min(1.2, q.t) * 0.75; for (const k of [0, 1]) { face(clamp(q.s + (k ? w : -w) / FACE, -9, 1), q.d - 0.7, pt); kp.set([pt.x + 0.05, pt.y + 0.05, pt.z], (i * 2 + k) * 3); ka[i * 2 + k] = q.on * q.e * Math.pow(Math.max(0, 1 - q.t / 1.3), 1.4) * Math.min(1, i / 6); } }
     kg.attributes.position.needsUpdate = true; kg.attributes.al.needsUpdate = true;
   }
 

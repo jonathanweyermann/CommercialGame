@@ -22,7 +22,7 @@ const Game = (() => {
   ].map(s => [LEN * PER, ...s]) }), END = trek.len / LEN;
   let seed = 1; const parts = new Map();
   const route = y => 4.3 * (noise(y * 0.03, 7) * 2 - 1) + 1.5 * Math.sin(y * 0.117);
-  function relief(x, y) { const n = noise(x * 0.2 + 40, y * 0.14), s = y / 5.6 + n * 1.3 + x * 0.03, step = s - Math.floor(s); return 1.1 * n + 0.45 * noise(x * 0.72, y * 0.6) + 0.55 * (1 - smooth(0.72, 1, step)) * step - 0.1 * Math.pow(Math.max(0, Math.abs(x) - 5.5), 1.9) - (y > trek.len + 1 ? Math.min(60, 0.5 * Math.pow(Math.max(0, y - trek.len - 2 - 2.5 * noise(x * 0.3, 2) + Math.abs(x) * 0.3), 1.8)) : 0); }
+  function relief(x, y) { const n = noise(x * 0.2 + 40, y * 0.14), plate = noise(x * 0.42 + 9, y * 0.27 + x * 0.08) * 5, pf = plate - Math.floor(plate), slab = (Math.floor(plate) + smooth(0.62, 0.95, pf)) * 0.17, crease = Math.pow(1 - Math.abs(noise(x * 0.5 - y * 0.22 + 30, y * 0.33) * 2 - 1), 6) * 0.30, s = y / 5.6 + n * 1.3 + x * 0.03, step = s - Math.floor(s); return 1.1 * n + slab - crease + 0.30 * noise(x * 0.72, y * 0.6) + 0.10 * noise(x * 2.1, y * 2.4) + 0.55 * (1 - smooth(0.72, 1, step)) * step - 0.1 * Math.pow(Math.max(0, Math.abs(x) - 5.5), 1.9) - (y > trek.len + 1 ? Math.min(60, 0.5 * Math.pow(Math.max(0, y - trek.len - 2 - 2.5 * noise(x * 0.3, 2) + Math.abs(x) * 0.3), 1.8)) : 0); }
   const KIND = { rock: 0, ledge: 1, crumble: 2, ice: 3, swing: 4 };
   // One 16 m stretch: a route that always goes, with some gaps that only a leap can cross, plus spare holds around it.
   function part(i) {
@@ -52,42 +52,34 @@ const Game = (() => {
       { name: 'Summit', top: '#2456c8', hor: '#ffe2a0', fog: '#ffe0b4', glow: '#fff4c8', cloud: '#fff2dc', sun: '#ffdf9c', sunI: 3.4, amb: '#a9c4ff', low: '#f0cfa8', ambI: 1.5, far: '#8aa0dc', city: '#6478b8', storm: '#fff0dc', dark: '#c49a8c', night: 0 }
     ]
   });
-  const mr = rng(31), jag = [...Array(90)].map(() => mr()), peak = (a, k) => { const f = a / TAU * k, i = Math.floor(f); return lerp(jag[i % k], jag[(i + 1) % k], f - i); };
-  const far = Kit.backdrop(scene, A, { radius: 1300, base: -330, height: 520, n: 720, color: 'far', haze: 0.8, ridge: a => 0.35 + 0.65 * (peak(a, 34) * 0.7 + peak(a, 85) * 0.3) }), sk = rng(8), roofs = [...Array(200)].map(() => 0.1 + sk() * 0.4 + (sk() < 0.12 ? 0.5 : 0));
-  const town = Kit.backdrop(scene, A, { radius: 760, base: -300, height: 170, n: 1000, color: 'city', haze: 0.75, ridge: a => roofs[Math.floor(a / TAU * 200) % 200] });
+  const far = Kit.range({ radius: 1300, base: -330, height: 470, teeth: 4.8, seed: 23, haze: 0.85, deep: 460, wood: 0.8, shade: A.now.far, fog: A.now.fog, sun: A.sunDir, sunC: A.now.sun }), sk = rng(8), roofs = [...Array(200)].map(() => 0.1 + sk() * 0.4 + (sk() < 0.12 ? 0.5 : 0));
+  scene.add(far); const town = Kit.backdrop(scene, A, { radius: 760, base: -300, height: 170, n: 1000, color: 'city', haze: 0.75, town: true, ridge: a => roofs[Math.floor(a / TAU * 200) % 200] });
 
-  const wallMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), solid = new T.MeshLambertMaterial({ vertexColors: true });
-  const ROCK = [['#7f8fc4', '#5f6ea8'], ['#9a86bd', '#6f62a0'], ['#8b9fb8', '#5b7296'], ['#a97f98', '#7a5880']].slice(0, 0).concat([['#8f98a8', '#6a7488'], ['#d08a5c', '#a4583c'], ['#7fb4dc', '#4f86bc'], ['#a084b4', '#74588c'], ['#8c9cc0', '#5f6f98'], ['#6d76a8', '#474f82']]).map(p => p.map(c => new T.Color(c))), SNOW = new T.Color('#fbfdff'), mix = new T.Color(), tmpC = new T.Color();
-  const NX = 60, NY = 32, WIDE = 19, ICICLE = merge([[new T.ConeGeometry(0.09, 1, 6), '#dff6ff', at(0, -0.5, 0, Math.PI, 0, 0)], [new T.ConeGeometry(0.06, 0.6, 5), '#c4ecff', at(0.14, -0.3, 0.02, Math.PI, 0, 0)], [new T.ConeGeometry(0.05, 0.42, 5), '#eefaff', at(-0.13, -0.21, 0.03, Math.PI, 0, 0)]]), iceMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0, emissive: '#5fa8d8', emissiveIntensity: 0.18 });
+  const wallMat = Real.as(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { ground: true, snowAt: 0.58 }), solid = new T.MeshLambertMaterial({ vertexColors: true });
+  const ROCK = [['#7f8fc4', '#5f6ea8'], ['#9a86bd', '#6f62a0'], ['#8b9fb8', '#5b7296'], ['#a97f98', '#7a5880']].slice(0, 0).concat([['#99958c', '#6f6d6a'], ['#b98560', '#8c5a42'], ['#93a5b0', '#64788a'], ['#a08c84', '#75635f'], ['#8d9199', '#626771'], ['#84848a', '#5a5b63']]).map(p => p.map(c => new T.Color(c))), SNOW = new T.Color('#fbfdff'), mix = new T.Color(), tmpC = new T.Color();
+  const NX = 104, NY = 48, WIDE = 19, NV = (NX + 1) * (NY + 1);
   function make() {
-    const geo = new T.BufferGeometry(); for (const k of ['position', 'normal', 'color']) geo.setAttribute(k, new T.BufferAttribute(new Float32Array(NX * NY * 18), 3));
-    const mesh = new T.Mesh(geo, wallMat); mesh.receiveShadow = mesh.castShadow = true; mesh.frustumCulled = false; scene.add(mesh); const P = { sapling: Forge.props('sapling', null, 30), rocka: Forge.props('rocka', null, 16), ice: Kit.props(ICICLE, iceMat, 60) }; for (const k in P) mesh.add(P[k].mesh); return { geo, mesh, P };
+    const geo = new T.BufferGeometry(), index = []; for (const k of ['position', 'normal', 'color']) geo.setAttribute(k, new T.BufferAttribute(new Float32Array(NV * 3), 3)); for (let r = 0; r < NY; r++) for (let q = 0; q < NX; q++) { const a = r * (NX + 1) + q, b = a + NX + 1; if ((r + q) % 2) index.push(a, a + 1, b, b, a + 1, b + 1); else index.push(a, a + 1, b + 1, a, b + 1, b); } geo.setIndex(index);
+    const mesh = new T.Mesh(geo, wallMat); mesh.receiveShadow = mesh.castShadow = true; mesh.frustumCulled = false; scene.add(mesh); const P = { sapling: Forge.props('sapling', null, 30), rocka: Forge.props('rocka', null, 20), heath: Forge.props('heath', null, 40), ice: Forge.props('icicle', iceMat, 70) }; for (const k in P) mesh.add(P[k].mesh); return { geo, mesh, P };
   }
-  const grid = new Float32Array((NX + 1) * (NY + 1) * 3), va = V(), vb = V(), vc = V(), nn = V();
-  function fill(c, i) { // one flat colour per facet: rock, or snow where the facet faces up
-    const { position, normal, color } = c.geo.attributes, y0 = i * LEN; c.mesh.position.y = y0; for (const k in c.P) c.P[k].clear(); const z = trek.stages[trek.stage(Math.max(0, y0))], nx = trek.stages[z.i + 1] || z, sn = trek.prop(Math.max(0, y0), 'snow'), tree = z.p.tree; let k = 0;
-    for (let r = 0; r <= NY; r++) for (let q = 0; q <= NX; q++, k += 3) { const inner = r > 0 && r < NY, y = y0 + (r + (inner && q % 2 ? 0.35 : 0)) * LEN / NY, x = (q / NX * 2 - 1) * WIDE + (inner ? (noise(q * 3.1, y * 2) - 0.5) * 0.5 : 0); grid[k] = x; grid[k + 1] = y - y0; grid[k + 2] = relief(x, y); }
-    let n = 0; const face = (a, b, d) => {
-      va.fromArray(grid, a * 3); vb.fromArray(grid, b * 3); vc.fromArray(grid, d * 3); const x = (va.x + vb.x + vc.x) / 3, y = (va.y + vb.y + vc.y) / 3 + y0; nn.copy(vb).sub(va).cross(vc.clone().sub(va)).normalize();
-      const p = ROCK[z.p.rock], q = ROCK[nx.p.rock], v = clamp((noise(x * 0.4 + 9, y * 0.4) - 0.38) * 4, 0, 1), h0 = hashed(x, y), vein = noise(x * 0.22 + 60, y * 0.9 + x * 0.5); mix.copy(p[0]).lerp(p[1], v); if (y > z.to - 60) mix.lerp(tmpC.copy(q[0]).lerp(q[1], v), smooth(z.to - 60, z.to, y)); mix.multiplyScalar(0.84 + 0.32 * h0); if (vein > 0.72) mix.lerp(SNOW, 0.22); const up = nn.y + (noise(x * 0.3, y * 0.25 + 20) - 0.5) * 0.3 * sn;
-      if (up > 0.42 - 0.32 * sn + 0.08 * h0 || y > trek.len + 1) { mix.copy(SNOW); if (n % 6 === 0 && y < trek.len) { if (tree > 0 && h0 > 0.62 - tree * 0.2 && Math.abs(x) > 2.5) c.P.sapling.put(x, y - y0 - 0.1, va.z - 0.1, h0 * 20, 0.6 + h0 * 0.8); else if (h0 > 0.7 && Math.abs(x) > 6) c.P.rocka.put(x, y - y0, va.z, h0 * 30, 0.35 + h0 * 0.4, p[1]); } } else if (nn.y < -0.12 && sn > 0.28 && h0 > 0.5 - sn * 0.35) c.P.ice.put(x, y - y0, (va.z + vb.z + vc.z) / 3 + 0.04, h0 * 9, [1.2, 0.5 + h0 * 1.5 * sn, 1.2]);
-      for (const e of [va, vb, vc]) { position.setXYZ(n, e.x, e.y, e.z); normal.setXYZ(n, nn.x, nn.y, nn.z); color.setXYZ(n, mix.r, mix.g, mix.b); n++; }
-    };
-    for (let r = 0; r < NY; r++) for (let q = 0; q < NX; q++) { const a = r * (NX + 1) + q, b = a + NX + 1; if ((r + q) % 2) { face(a, a + 1, b); face(b, a + 1, b + 1); } else { face(a, a + 1, b + 1); face(a, b + 1, b); } }
+  const nn = V(), iceMat = Real.as(new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.78, emissive: '#7f97a4', emissiveIntensity: 0.12 }), { kind: 'paint' });
+  function fill(c, i) { // rock, with snow where it faces up; the picture on it breaks the edge of the snow up
+    const { position, normal, color } = c.geo.attributes, y0 = i * LEN; c.mesh.position.y = y0; for (const k in c.P) c.P[k].clear(); const z = trek.stages[trek.stage(Math.max(0, y0))], nx = trek.stages[z.i + 1] || z, sn = trek.prop(Math.max(0, y0), 'snow'), tree = z.p.tree, p = ROCK[z.p.rock], q = ROCK[nx.p.rock], e = 0.16; let n = 0, ice = 0;
+    for (let r = 0; r <= NY; r++) for (let u = 0; u <= NX; u++, n++) {
+      const inner = r > 0 && r < NY, y = y0 + (r + (inner ? (noise(u * 2.3, r * 1.7 + i) - 0.5) * 0.7 : 0)) * LEN / NY, x = (u / NX * 2 - 1) * WIDE + (inner ? (noise(u * 3.1, y * 2) - 0.5) * 0.25 : 0), d = relief(x, y); nn.set(-(relief(x + e, y) - relief(x - e, y)) / (2 * e), -(relief(x, y + e) - relief(x, y - e)) / (2 * e), 1).normalize();
+      const v = smooth(0.35, 0.65, noise(x * 0.4 + 9, y * 0.4)), h0 = hashed(x, y), streak = noise(x * 0.55 + 60, y * 0.05), band = noise(x * 0.05 + 3, y * 0.35 + x * 0.06); mix.copy(p[0]).lerp(p[1], v); if (y > z.to - 60) mix.lerp(tmpC.copy(q[0]).lerp(q[1], v), smooth(z.to - 60, z.to, y)); mix.multiplyScalar((0.78 + 0.44 * band) * lerp(1, 0.66, smooth(0.62, 0.8, streak)));
+      const up = nn.y + (noise(x * 0.3, y * 0.25 + 20) - 0.5) * 0.3 * sn, cap = y > trek.len + 1 ? 1 : smooth(0.43 - 0.30 * sn, 0.54 - 0.30 * sn, up); mix.lerp(SNOW, cap);
+      if (inner && y < trek.len && u > 2 && u < NX - 2) { if (cap > 0.6) { if (n % 7 === 0) { if (tree > 0 && h0 > 0.66 - tree * 0.2 && Math.abs(x) > 2.5) c.P.sapling.put(x, y - y0 - 0.1, d - 0.12, h0 * 20, 0.6 + h0 * 0.8); else if (h0 > 0.66 && Math.abs(x) > 6) c.P.rocka.put(x, y - y0, d - 0.1, h0 * 30, 0.3 + h0 * 0.35, tmpC.copy(p[1]).multiplyScalar(1.3)); } } else if (up > 0.16 && tree > 0 && n % 5 === 0 && h0 > 0.58) c.P.heath.put(x, y - y0 - 0.05, d - 0.06, h0 * 20, 0.35 + h0 * 0.4, '#c9c79a'); else if (nn.y < -0.22 && sn > 0.28 && n % 2 && h0 > 0.66 - sn * 0.2 && ice++ < 70) c.P.ice.put(x, y - y0, d + 0.02, h0 * 9, [0.95, 0.3 + h0 * h0 * 1.5 * sn, 0.95]); }
+      position.setXYZ(n, x, y - y0, d); normal.setXYZ(n, nn.x, nn.y, nn.z); color.setXYZ(n, mix.r, mix.g, mix.b);
+    }
     for (const k in c.P) c.P[k].done(); position.needsUpdate = normal.needsUpdate = color.needsUpdate = true;
   }
   const hashed = (x, y) => noise(Math.round(x * 7) * 1.31, Math.round(y * 7) * 1.77);
   const world = Kit.stream({ len: LEN, behind: 1, ahead: 2, make, fill });
 
   const W = '#ffffff', lump = (sx, sy, sz) => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.2 * Math.abs(Math.sin(x * 5 + y * 4 + z * 7)); p.setXYZ(i, x * k * sx, y * k * sy, z * k * sz); } return g; };
-  const HOLD = [
-    [merge([[lump(0.3, 0.2, 0.26), '#ffd61f', null], [cyl(0.05, 0.05, 0.06, 6), '#1d1438', at(0, 0, 0.26, Math.PI / 2, 0, 0)]]), 90],
-    [merge([[box(1.35, 0.2, 0.5), '#ffd61f', at(0, 0, 0)], [box(1.42, 0.1, 0.54), W, at(0, 0.14, 0)], [box(0.1, 0.34, 0.3), '#1d1438', at(-0.5, -0.2, -0.05)], [box(0.1, 0.34, 0.3), '#1d1438', at(0.5, -0.2, -0.05)]]), 40],
-    [merge([[lump(0.34, 0.17, 0.26), '#ff6a3c', null], [box(0.5, 0.03, 0.03), '#5a1f1a', at(0, 0.02, 0.25, 0, 0, 0.5)], [box(0.3, 0.03, 0.03), '#5a1f1a', at(0.06, -0.03, 0.25, 0, 0, -0.7)]]), 60],
-    [merge([[lump(0.32, 0.2, 0.24), '#6fe6ff', null], ...[-0.18, 0, 0.17].map((x, i) => [new T.ConeGeometry(0.055, 0.34 + i * 0.09, 5), '#c4f7ff', at(x, -0.28 - i * 0.03, 0.08, Math.PI, 0, 0)])]), 60],
-    [merge([[lump(0.27, 0.3, 0.27), '#ff5a7a', null], [cyl(0.29, 0.29, 0.08, 10), W, at(0, 0, 0)], [cyl(0.02, 0.02, 5, 5), '#1d1438', at(0, 2.7, 0)]]), 30]
-  ].map(([g, n]) => { const p = Kit.props(g, solid, n); scene.add(p.mesh); return p; });
-  const chunk = Kit.props(merge([[lump(0.42, 0.6, 0.42), '#c4f1ff', null], [new T.ConeGeometry(0.3, 0.9, 6), '#8fdcff', at(0, -0.6, 0, Math.PI, 0, 0)]]), solid, 6); scene.add(chunk.mesh);
+  const HOLD = [['grip', 90], ['shelf', 40], ['flake', 60], ['frozen', 60], ['buoy', 30]].map(([g, n]) => { const p = Forge.props(g, null, n); scene.add(p.mesh); return p; });
+  const chunk = Kit.props(merge([[lump(0.42, 0.6, 0.42), '#cfe4ea', null], [new T.ConeGeometry(0.3, 0.9, 6), '#b4d8e4', at(0, -0.6, 0, Math.PI, 0, 0)]]), solid, 6); scene.add(chunk.mesh);
   const flag = new T.Mesh(merge([[cyl(0.03, 0.03, 26, 5), '#1d1438', at(0, 0, 0, 0, 0, Math.PI / 2)], ...[...Array(24)].map((_, i) => [new T.ConeGeometry(0.2, 0.42, 3), ['#ff5a7a', '#ffd61f', '#00c2b5', '#1f6bff'][i % 4], at(-11.5 + i, -0.24, 0, Math.PI, 0, 0)])]), solid); scene.add(flag);   // a line of flags every 100 m
 
   // The storm: a few sheets of boiling cloud, one behind the other
@@ -102,7 +94,7 @@ const Game = (() => {
   // ---------- the climber ----------
   const root = new T.Group(); scene.add(root);
   const R = Forge.rider(root, { top: '#ff5a7a', legs: '#2c3f8f', skin: '#d99a6c', hat: '#ffd61f', shoe: '#1d1438', head: 'cap', sleeves: false, own: ['top', 'legs', 'skin', 'hat', 'shoe'] });
-  { const m = new T.Mesh(merge([[box(0.34, 0.42, 0.2), '#ffd61f', at(0, 0, 0)], [cyl(0.075, 0.075, 0.4, 8), '#00a79d', at(0, 0.25, 0, 0, 0, Math.PI / 2)]]), solid); m.castShadow = true; R.pack = m; root.add(m); }
+  R.pack = Forge.mesh('rucksack', null, root);
   const lampLight = new T.PointLight('#ffe9b0', 0, 15, 1.1); scene.add(lampLight);
   const P = { air: 0, sw: 0, sx: 0, z: 1 }, H = [V(), V()], F = [V(), V()];
   function pose(G, dt, clock) {

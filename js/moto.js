@@ -77,9 +77,7 @@ const Game = (() => {
       { name: 'Downpour', top: '#3a4466', hor: '#a49cac', fog: '#8c8494', glow: '#f0ecf4', cloud: '#5c6484', sun: '#d8d4e0', sunI: 1.8, amb: '#94a0cc', low: '#9c7c78', ambI: 1.6, mesa: '#6c4654', far: '#746c8a', dust: '#7a5446', night: 0.15 }
     ]
   });
-  const mr = rng(12), mesaH = [...Array(46)].map(() => mr() < 0.45 ? 0.3 + mr() * 0.7 : 0.08 + mr() * 0.12), mesa = (a, k, w) => { const f = a / TAU * k, i = Math.floor(f), t = f - i; return lerp(mesaH[i % 46 % k], mesaH[(i + 1) % k % 46], smooth(0.5 - w, 0.5 + w, t)); };
-  const far = [Kit.backdrop(scene, A, { radius: 1250, base: -90, height: 330, n: 700, color: 'far', haze: 0.6, bands: 0.7, ridge: a => mesa(a, 30, 0.08) }),
-    Kit.backdrop(scene, A, { radius: 900, base: -70, height: 230, n: 900, color: 'mesa', haze: 0.92, bands: 1, ridge: a => mesa((a + 1.3) % TAU, 46, 0.1) })];
+  const far = [[1250, -90, 330, 11, 5, 0.6, 'far'], [900, -70, 210, 9, 31, 0.92, 'mesa']].map(([radius, base, height, teeth, seed, haze, k]) => { const q = Kit.range({ radius, base, height, teeth, seed, haze, deep: height * 1.7, bands: 1, shade: A.now[k], fog: A.now.fog, sun: A.sunDir, sunC: A.now.sun }); scene.add(q); return q; });
 
   const dirt = canvas(512, 512, (g, w) => {
     const r = rng(8); g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); const blob = (x, y, a, b, c) => { g.fillStyle = c; for (const ox of [-w, 0, w]) for (const oy of [-w, 0, w]) { g.beginPath(); g.ellipse(x + ox, y + oy, a, b, 0, 0, 7); g.fill(); } };
@@ -104,7 +102,7 @@ const Game = (() => {
   };
   const W = '#ffffff';
   const COLS = [-190, -145, -110, -82, -62, -47, -36, -27, -20.5, -17, -14, -11, -9.4, -8.2, -7.3, -6.6, -4.5, -2.2, 0, 2.2, 4.5, 6.6, 7.3, 8.2, 9.4, 11, 14, 17, 20.5, 27, 36, 47, 62, 82, 110, 145, 190];
-  const water = new T.MeshStandardMaterial({ color: '#3aa8ff', emissive: '#0a4a78', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.85 }), mudMat = new T.MeshStandardMaterial({ color: '#5e3222', roughness: 0.55, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+  const water = new T.MeshStandardMaterial({ color: '#3a6a94', emissive: '#0a4a78', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.85 }), mudMat = new T.MeshStandardMaterial({ color: '#5e3222', roughness: 0.55, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
   const sign = text => new T.MeshBasicMaterial({ map: canvas(1024, 128, (g, w, h) => { g.fillStyle = '#1d1438'; g.fillRect(0, 0, w, h); for (let i = 0; i < 12; i++) { g.fillStyle = i % 2 ? '#ffd61f' : '#1d1438'; for (const x of [0, w - 108]) { g.beginPath(); g.moveTo(x + i * 18 - 60, h); g.lineTo(x + i * 18 - 42, h); g.lineTo(x + i * 18 - 2, 0); g.lineTo(x + i * 18 - 20, 0); g.fill(); } } g.fillStyle = '#1d1438'; g.fillRect(110, 0, w - 220, h); g.fillStyle = '#fff'; g.font = 'italic 900 100px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 6); }) });
   const edge = new T.MeshBasicMaterial({ color: '#1d1438' }), faced = m => [edge, edge, edge, edge, m, m], signs = { start: faced(sign('START')), knock: faced(sign('KNOCKOUT')) };
   const MANY = { cactus: 14, sage: 34, juniper: 12, boulder: 46, slab: 42, butte: 3, hoodoo: 5, ledge: 34, bale: 8, tyres: 30, fan: 60, fence: 16, floodlight: 3, feather: 12, tent: 3, truck: 3, arch: 1, spruce: 36, snag: 12 };
@@ -267,7 +265,7 @@ const Game = (() => {
   }
   function dust(G, dt) {
     if (G.grounded && G.down <= 0 && G.v > 5) { const n = G.v * dt * (G.turbo ? 1.5 : 0.7) + Math.abs(G.a - G.move) * 2, luck = Math.random(); for (let i = 0; i < Math.floor(n + luck); i++) fx.puff(G.x + rnd(0.2), G.y + 0.15, -G.d + 0.8, rnd(1.4) - Math.sin(G.a) * 2, 1 + Math.random() * 2.6, 2 + Math.random() * 3, 0.3 + Math.random() * 0.45, 0.45 + Math.random() * 0.5, A.now.dust, 1.5, 2); }
-    if (G.turbo && Math.random() < dt * 60) fx.puff(G.x + 0.2, G.y + 0.75, -G.d + 1, rnd(0.4), 0.4, 3, 0.22, 0.2, Math.random() < 0.5 ? '#ffd61f' : '#ff6a1f', 0); if (G.stall > 0 && Math.random() < dt * 30) fx.puff(G.x, G.y + 0.8, -G.d, rnd(0.5), 2, 1, 0.5, 0.9, '#5c5780', -1, 2);
+    if (G.turbo && Math.random() < dt * 60) fx.puff(G.x + 0.2, G.y + 0.75, -G.d + 1, rnd(0.4), 0.4, 3, 0.14, 0.14, Math.random() < 0.5 ? '#ffb05a' : '#ff6a1f', 0); if (G.stall > 0 && Math.random() < dt * 30) fx.puff(G.x, G.y + 0.8, -G.d, rnd(0.5), 2, 1, 0.5, 0.9, '#55524e', -1, 2);
     for (const q of G.rivals) if (!q.out && q.grounded && q.v > 8 && Math.abs(q.d - G.d) < 60 && Math.random() < dt * 26) fx.puff(q.x + rnd(0.2), q.y + 0.15, -q.d + 0.8, rnd(1), 1 + Math.random() * 2, 2, 0.5, 0.7, A.now.dust, 1.5, 2);
   }
   const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Riders outlasted', G.outs], ['Overtakes', G.passes], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];

@@ -106,7 +106,7 @@ const World = (() => {
     zones: [
       { name: 'Summit morning', top: '#1668dc', hor: '#a9dcfb', fog: '#cbe8fa', glow: '#fff6dc', cloud: '#ffffff', sun: '#fff0d2', sunI: 2.7, amb: '#7fb2ff', low: '#dcecff', ambI: 1.35, lit: '#ffffff', shade: '#6f97dc', night: 0 },
       { name: 'Golden hour', top: '#3b78c9', hor: '#ffd08c', fog: '#ffdcae', glow: '#fff0b8', cloud: '#fff0dc', sun: '#ffb765', sunI: 2.7, amb: '#b0b4ff', low: '#ffeeda', ambI: 1.3, lit: '#ffe2b4', shade: '#9a83c8', night: 0 },
-      { name: 'Alpenglow', top: '#43339c', hor: '#ff8a86', fog: '#ee9cab', glow: '#ffc79a', cloud: '#ff9c94', sun: '#ff8468', sunI: 2.6, amb: '#8f8cf4', low: '#ffc4cc', ambI: 1.3, lit: '#ffb49c', shade: '#6d5cb4', night: 0.25 },
+      { name: 'Alpenglow', top: '#3d5490', hor: '#f0a088', fog: '#d8a8a4', glow: '#ffc79a', cloud: '#e8a094', sun: '#ffae84', sunI: 2.6, amb: '#93a4dc', low: '#d8c4c8', ambI: 1.35, lit: '#ffc8a8', shade: '#6f6f9c', night: 0.25 },
       { name: 'Northern lights', top: '#0a1136', hor: '#2f5aa8', fog: '#2f4f94', glow: '#a9c8ff', cloud: '#22366e', sun: '#b5d0ff', sunI: 1.7, amb: '#4f74dd', low: '#6f8fe0', ambI: 1.25, lit: '#90b2f2', shade: '#223a7c', night: 1, aurora: 1 },
       { name: 'Bluebird', top: '#0f50c4', hor: '#8fd0f8', fog: '#bfe2f8', glow: '#ffffff', cloud: '#ffffff', sun: '#fff8ea', sunI: 2.9, amb: '#6fa8ff', low: '#d4e6ff', ambI: 1.25, lit: '#ffffff', shade: '#5f8cdc', night: 0 },
       { name: 'Snowfall', top: '#7f9cc4', hor: '#dfe8f0', fog: '#d6e0ea', glow: '#ffffff', cloud: '#eef3f8', sun: '#f4f1ea', sunI: 1.7, amb: '#b4c8e8', low: '#d4dce8', ambI: 1.5, lit: '#eef3fa', shade: '#8fa4c8', night: 0 },
@@ -115,49 +115,17 @@ const World = (() => {
     ]
   }), { now, sunDir } = A;
 
-  // Two rings of peaks that dissolve into valley mist.
+  // Two rings of peaks that dissolve into valley mist: folded ridges with rock showing through the snow on the steep sides
   const peaks = new T.Group();
-  function ring(radius, height, base, teeth, s, haze) {
-    const N = 168, R = 7, r = rng(s), pos = [], idx = [], phase = [...Array(5)].map(() => r() * 6.28);
-    const ridge = a => {
-      let h = 0;
-      [1, 2.1, 4.3].forEach((f, k) => { h += (1 - Math.abs(Math.sin(a * teeth * f * 0.5 + phase[k]))) / (k + 1); });
-      return 0.28 + 0.44 * h;
-    };
-    for (let i = 0; i < N; i++) for (let j = 0; j <= R; j++) {
-      const a = i / N * Math.PI * 2, t = j / R, jag = j && j < R ? (r() - 0.5) : 0;
-      const rad = radius + (1 - t) * -height * 0.9 + jag * height * 0.22;
-      pos.push(Math.sin(a + jag * 0.02) * rad, base + ridge(a) * height * Math.pow(t, 1.15), -Math.cos(a + jag * 0.02) * rad);
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < R; j++) {
-      const a = i * (R + 1) + j, b = ((i + 1) % N) * (R + 1) + j;
-      idx.push(a, b, a + 1, b, b + 1, a + 1);
-    }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const m = new T.Mesh(g, new T.ShaderMaterial({
-      side: T.DoubleSide,
-      uniforms: { lit: { value: now.lit }, shade: { value: now.shade }, fog: { value: now.fog }, sun: { value: sunDir }, lo: { value: base + height * 0.12 }, hi: { value: base + height * 0.85 }, haze: { value: haze } },
-      vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec3 v; uniform vec3 lit,shade,fog,sun; uniform float lo,hi,haze;
-        void main(){
-          vec3 n=normalize(cross(dFdx(v),dFdy(v))); if(dot(n,-v)<0.) n=-n;
-          float l=smoothstep(-.1,.75,dot(n,normalize(sun*vec3(1.,.6,1.)))*.6+n.y*.45);
-          vec3 c=mix(shade,lit,l);
-          gl_FragColor=vec4(mix(fog,c,smoothstep(lo,hi,v.y)*haze),1.);
-          #include <colorspace_fragment>
-        }` }));
-    m.frustumCulled = false; m.renderOrder = -2;
-    peaks.add(m);
-  }
-  ring(1150, 420, -170, 9, 11, 0.62);
-  ring(820, 250, -150, 13, 42, 0.92);
+  const ring = (radius, height, base, teeth, seed, haze) => peaks.add(Kit.range({ radius, height, base, teeth, seed, haze, lit: now.lit, shade: now.shade, fog: now.fog, sun: sunDir }));
+  ring(1150, 350, -170, 4.6, 11, 0.62);
+  ring(820, 190, -150, 5.6, 42, 0.92);
   scene.add(peaks);
 
   // ---------- chunks ----------
   // Groomed on the piste, smooth powder beside it, bare rock where it is too steep for snow to lie, and glitter up close
   const snowMat = new T.MeshStandardMaterial({ map: snowTexture(), roughness: 0.88 }), glint = { value: 1 };
-  snowMat.onBeforeCompile = s => {
+  Real.as(snowMat, { ground: true }); snowMat.onBeforeCompile = s => {
     s.uniforms.glint = glint;
     s.vertexShader = 'attribute float off; varying float vOff; varying vec3 vAt, vUp; varying vec2 vLo;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOff=off; vUp=normal; vLo=position.xz; vAt=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = `varying float vOff; varying vec3 vAt, vUp; varying vec2 vLo; uniform float glint;

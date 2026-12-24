@@ -61,32 +61,40 @@ const Game = (() => {
       { name: 'Moonlight', top: '#070a2e', hor: '#2a4a98', fog: '#223a78', glow: '#dfeaff', cloud: '#232c68', sun: '#b8ccff', sunI: 1.7, amb: '#5f7ce8', low: '#7a5aa8', ambI: 1.6, mesa: '#262a66', deep: '#0b2f66', wave: '#1f78b0', foam: '#c4ecff', night: 1 }
     ]
   });
-  const mr = rng(23), tops = [...Array(40)].map(() => mr() < 0.5 ? 0.35 + mr() * 0.65 : 0.06 + mr() * 0.14), far = Kit.backdrop(scene, A, { radius: 1100, base: -120, height: 420, n: 800, color: 'mesa', haze: 0.7, bands: 0.9, ridge: a => { const f = a / TAU * 40, i = Math.floor(f); return lerp(tops[i % 40], tops[(i + 1) % 40], smooth(0.4, 0.6, f - i)); } });
-  const waterU = { time: { value: 0 }, a: { value: A.now.deep }, b: { value: A.now.wave }, foamC: { value: A.now.foam }, fog: { value: A.now.fog }, hor: { value: A.now.hor }, glow: { value: A.now.glow }, sun: { value: A.sunDir }, light: { value: 1 }, fogR: { value: new T.Vector2(90, 380) } }, waterMat = new T.ShaderMaterial({ uniforms: waterU,
+  const far = Kit.range({ radius: 1100, base: -120, height: 420, teeth: 9, seed: 17, haze: 0.8, deep: 520, bands: 0.9, shade: A.now.mesa, fog: A.now.fog, sun: A.sunDir, sunC: A.now.sun }); scene.add(far);
+  const waterU = { time: { value: 0 }, a: { value: A.now.deep }, b: { value: A.now.wave }, foamC: { value: A.now.foam }, fog: { value: A.now.fog }, hor: { value: A.now.hor }, glow: { value: A.now.glow }, sun: { value: A.sunDir }, light: { value: 1 }, fogR: { value: new T.Vector2(90, 380) }, ...Real.water({}) }, waterMat = new T.ShaderMaterial({ uniforms: waterU,
     vertexShader: 'attribute vec3 color; varying vec3 w,k,n; varying vec2 q; void main(){ k=color; q=uv; n=normal; w=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'varying vec3 w,k,n; varying vec2 q; uniform float time,light; uniform vec2 fogR; uniform vec3 a,b,foamC,fog,hor,glow,sun; ' + NOISE + ` void main(){ vec3 v=cameraPosition-w; float l=length(v); v/=l; float run=q.y-time*(7.+5.*k.r); float far=1.-smoothstep(40.,190.,l);
-        float f=fbm(vec2(q.x*.62+fbm(vec2(q.x*.3,run*.12))*1.6,run*.2)), g=fbm(vec2(q.x*1.5,run*.55)+4.); vec3 N=normalize(n+vec3((f-.45)*.9,0.,(g-.45)*.9)*far);
-        vec3 c=mix(a,b,smoothstep(.2,.75,f)*.75+.2*k.b); c=mix(c,hor,pow(1.-max(dot(N,v),0.),3.)*.5); c+=glow*pow(max(dot(reflect(-sun,N),v),0.),60.)*.5;
-        float white=smoothstep(.62-.3*k.b,.74-.2*k.b,g*.5+f*.55)*(.35+.65*k.b)+smoothstep(.35,.95,k.g+(g-.5)*1.1)*.85; float fall=smoothstep(.12,.5,k.r)*(.55+.6*smoothstep(.3,.65,fbm(vec2(q.x*2.2,run*.35)))); c=mix(c,foamC,clamp(white*.8+fall,0.,1.));
-        float spark=pow(max(0.,fbm(vec2(q.x*5.,run*1.6))-.52),2.)*pow(max(dot(reflect(-sun,normalize(n+vec3(f-.45,0.,g-.45)*.5)),v),0.),5.); c+=glow*spark*18.*far; gl_FragColor=vec4(mix(c*light,fog,smoothstep(fogR.x,fogR.y,l)),1.);
+    fragmentShader: 'varying vec3 w,k,n; varying vec2 q; uniform float time,light; uniform vec2 fogR; uniform vec3 a,b,foamC,fog,hor,glow,sun; ' + NOISE + Real.WATER + ` void main(){ vec3 v=cameraPosition-w; float l=length(v); v/=l; float run=q.y-time*7., far=1.-smoothstep(50.,220.,l), fast=clamp(k.b+k.r,0.,1.);
+        vec2 p=vec2(q.x*1.5,run*.75); float f=fbm(vec2(q.x*.62+fbm(vec2(q.x*.3,run*.12))*1.6,run*.2)), g=fbm(vec2(q.x*1.5,run*.55)+4.); vec2 s=wS(p*2.2,time*2.)*(1.+1.3*fast)+vec2(f-.45,g-.45)*(.5+.9*fast); vec3 N=normalize(n+vec3(s.x*.62,0.,-s.y*.62)*mix(.25,1.,far));
+        float deep=smoothstep(.0,.9,k.g); vec3 c=mix(a*.42,b*.52,smoothstep(.25,.8,f)*.5+.25*k.b+s.x*.25); c=mix(c,vec3(.34,.27,.17),deep*.35*(1.-fast)); // the bed shows through near the banks
+        float lace=wL(p*1.1), white=lace*smoothstep(.62-.42*k.b,.9-.5*k.b,g*.55+f*.6)+smoothstep(.55,1.05,k.g+(g-.5)*1.2)*lace*1.2, streak=fbm(vec2(q.x*4.5,run*.22)), fall=smoothstep(.10,.45,k.r)*(.35+.75*smoothstep(.32,.62,streak)); float foam=clamp(white*(.55+.8*k.b)+fall,0.,1.);
+        c=wC(c,N,v,l,foam,foamC*(.78+.3*streak)); gl_FragColor=vec4(mix(c*light,fog,smoothstep(fogR.x,fogR.y,l)),1.);
         #include <colorspace_fragment>
       }` });
 
-  const W = '#ffffff', INK = '#1d1438', solid = new T.MeshLambertMaterial({ vertexColors: true }), rockTex = canvas(256, 256, (g, w) => { const r = rng(6); g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); for (let i = 0; i < 46; i++) { g.fillStyle = r() < 0.5 ? 'rgba(90,35,40,.1)' : 'rgba(255,235,205,.2)'; g.fillRect(r() * w, 0, 2 + r() * 9, w); } for (let i = 0; i < 500; i++) { g.fillStyle = r() < 0.5 ? 'rgba(90,40,50,.14)' : 'rgba(255,255,255,.2)'; g.fillRect(r() * w, r() * w, 1 + r() * 4, 1 + r() * 2); } }, true), landMat = new T.MeshLambertMaterial({ vertexColors: true, map: rockTex });
-  const stone = (() => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.8 + 0.32 * Math.abs(Math.sin(x * 6 + y * 4.3 + z * 8)); p.setXYZ(i, x * k, y * k * 0.95, z * k); } return merge([[g, W, null]]); })();
+  const W = '#ffffff', INK = '#1d1438', solid = new T.MeshLambertMaterial({ vertexColors: true }), landMat = new T.MeshLambertMaterial({ vertexColors: true });
   const GEO = {
-    rock: [stone, 60], foam: [new T.CircleGeometry(1, 18).rotateX(-Math.PI / 2), 22],
+    rock: ['riverstone', 60], foam: [new T.PlaneGeometry(2.2, 3.9).rotateX(-Math.PI / 2).translate(0, 0, -0.85), 22],
     boulder: ['boulder', 30], sage: ['sage', 26], juniper: ['juniper', 22], cactus: ['cactus', 16], palm: ['palm', 16], fern: ['fern', 24], jungle: ['jungle', 16], hoodoo: ['hoodoo', 5]
   };
   // A slalom gate: two striped poles hanging from a wire
   const pole = c => merge([...[0, 1, 2, 3, 4, 5].map(i => [cyl(0.07, 0.07, 0.36, 8), i % 2 ? W : c, at(0, 0.55 + i * 0.36, 0)]), [cyl(0.015, 0.015, 1.4, 4), INK, at(0, 3.3, 0)]]), poles = { green: Kit.props(pole('#16b364'), solid, 48), gold: Kit.props(pole('#ffd61f'), solid, 48), red: Kit.props(pole('#e5301c'), solid, 48) }, wires = Kit.props(box(1, 0.03, 0.03), new T.MeshBasicMaterial({ color: INK }), 24, false); for (const k in poles) scene.add(poles[k].mesh); scene.add(wires.mesh);
   const swirl = canvas(256, 256, (g, w) => { g.clearRect(0, 0, w, w); g.translate(w / 2, w / 2); g.lineCap = 'round'; for (let k = 0; k < 4; k++) { g.rotate(TAU / 4); g.beginPath(); for (let t = 0; t < 1; t += 0.04) g.lineTo(Math.cos(t * 5) * (14 + t * 104), Math.sin(t * 5) * (14 + t * 104)); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 11; g.stroke(); } g.fillStyle = 'rgba(10,40,80,.65)'; g.beginPath(); g.arc(0, 0, 30, 0, 7); g.fill(); }), swirlMat = new T.MeshBasicMaterial({ map: swirl, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  const foamMat = new T.MeshBasicMaterial({ color: W, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), logGeo = merge([[cyl(0.36, 0.42, 1, 9).rotateZ(Math.PI / 2), '#8a5a3c', null]]), stub = merge([[cyl(0.07, 0.1, 0.7, 6), '#6f452c', at(0, 0.45, 0, 0.3, 0, 0.2)]]);
-  const COLS = [-85, -60, -42, -30, -22, -17, -14, -12, -10.4, -9.2, -8.2, -7.3, -6.4, -5, 5, 6.4, 7.3, 8.2, 9.2, 10.4, 12, 14, 17, 22, 30, 42, 60, 85], WCOLS = [-9.4, -8, -7, -6, -5, -3.75, -2.5, -1.25, 0, 1.25, 2.5, 3.75, 5, 6, 7, 8, 9.4];
-  const STRATA = ['#c4583a', '#e07a4c', '#b04a3a', '#eb9a62', '#c9654a', '#a8433c'].map(c => new T.Color(c)), GOLD = ['#d08a4a', '#eab060', '#b87444', '#f2c880', '#d6955a', '#a8643e'].map(c => new T.Color(c)), PLUM = ['#8a5a86', '#a87498', '#74487a', '#c08ca6', '#94648c', '#6a4272'].map(c => new T.Color(c)), JADE = ['#7a8a62', '#98a870', '#667a5a', '#b4b482', '#84946a', '#5e7056'].map(c => new T.Color(c)), ROSE = ['#b8506a', '#e0808a', '#9a4060', '#f0a898', '#c8687a', '#8c3a58'].map(c => new T.Color(c)), ASH = ['#5a4a58', '#7a5a62', '#483c50', '#94605c', '#66505c', '#3c3248'].map(c => new T.Color(c)), PAL = [STRATA, GOLD, PLUM, JADE, ROSE, ASH], tone = new T.Color(), tone2 = new T.Color();
+  // Foam round the rocks: a broken collar that streams away with the current
+  const foamMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, uniforms: waterU,
+    vertexShader: `varying vec2 p; varying vec3 w; void main(){ p=position.xz; vec4 q=modelMatrix*instanceMatrix*vec4(position,1.); q.y+=position.z*${SLOPE.toFixed(3)}*length(instanceMatrix[2].xyz); w=q.xyz; gl_Position=projectionMatrix*viewMatrix*q; }`,
+    fragmentShader: 'varying vec2 p; varying vec3 w; uniform float time,light; uniform vec2 fogR; uniform vec3 foamC,fog; ' + Real.WATER + `void main(){
+      float down=max(0.,-p.y), side=abs(p.x), l=length(vec2(p.x,p.y>0.?p.y*1.15:0.)); vec2 q=w.xz+vec2(0.,time*3.2);
+      float body=p.y>0.?smoothstep(1.02,.66,l):smoothstep(.30,.0,abs(side-.74-down*.06))+smoothstep(.95,.55,side)*.55; body*=smoothstep(2.7,.4,down);
+      float lace=wL(q*vec2(1.5,.8))*.9+wL(q*vec2(3.4,1.9)+3.)*.7, a=clamp(body*(lace*1.25+.55*smoothstep(.5,1.,body)*smoothstep(1.2,0.,down)),0.,1.)*.9;
+      float f=length(cameraPosition-w); if(a<.02) discard; gl_FragColor=vec4(mix(foamC*light*(.75+.25*lace),fog,smoothstep(fogR.x,fogR.y,f)),a);
+      #include <colorspace_fragment>
+    }` }), logGeo = merge([[cyl(0.36, 0.42, 1, 9).rotateZ(Math.PI / 2), '#8a5a3c', null]]), stub = merge([[cyl(0.07, 0.1, 0.7, 6), '#6f452c', at(0, 0.45, 0, 0.3, 0, 0.2)]]);
+  const COLS = [-85, -60, -42, -30, -22, -17, -14, -12, -10.4, -9.2, -8.2, -7.3, -6.4, -5, -3.4, 3.4, 5, 6.4, 7.3, 8.2, 9.2, 10.4, 12, 14, 17, 22, 30, 42, 60, 85], WCOLS = [-9.4, -8, -7, -6, -5, -3.75, -2.5, -1.25, 0, 1.25, 2.5, 3.75, 5, 6, 7, 8, 9.4];
+  const STRATA = ['#a8583e', '#bf7a55', '#96493a', '#cc9468', '#ad6148', '#8c4439'].map(c => new T.Color(c)), GOLD = ['#b5834f', '#cda468', '#9d6d47', '#d8b987', '#bb8d5e', '#8f5f41'].map(c => new T.Color(c)), PLUM = ['#7a6a72', '#94828a', '#655660', '#a8979c', '#837279', '#5c4e58'].map(c => new T.Color(c)), JADE = ['#7a8a62', '#98a870', '#667a5a', '#b4b482', '#84946a', '#5e7056'].map(c => new T.Color(c)), ROSE = ['#a05a58', '#c08478', '#854a4c', '#cfa08c', '#ab6c68', '#784245'].map(c => new T.Color(c)), ASH = ['#57504f', '#705f5b', '#464142', '#85695e', '#62564f', '#3a3637'].map(c => new T.Color(c)), PAL = [STRATA, GOLD, PLUM, JADE, ROSE, ASH], tone = new T.Color(), tone2 = new T.Color();
   function paint(x, d, c, out) {
     const o = Math.abs(x - centre(d)) - half(d), h = height(x, d), z = trek.stages[trek.stage(Math.max(0, d))], nx = trek.stages[z.i + 1] || z, j = ((Math.floor(h / 1.9 + noise(d * 0.03, 2) * 2) % 6) + 6) % 6; tone.copy(PAL[z.p.pal][j]).lerp(PAL[nx.p.pal][j], smooth(z.to - 300, z.to, d)); tone.multiplyScalar(0.86 + 0.26 * noise(x * 0.35, d * 0.35 + h));
-    if (o < 3) tone.lerp(tone2.set('#f0cf94'), smooth(3, 1, o)); const flat = Math.abs(height(x + 0.8, d) - height(x - 0.8, d)); const green = trek.prop(Math.max(0, d), 'green'); if (flat < 1.2 && o > 1.6) tone.lerp(tone2.set(green > 0.8 ? '#5fa04a' : '#8fb45a'), 0.8 * smooth(0.95, 0.35, noise(x * 0.08 + 9, d * 0.06) + 0.6 - green * 0.75)); if (o < 0.5) tone.multiplyScalar(0.7); out[0] = tone.r; out[1] = tone.g; out[2] = tone.b;
+    if (o < 3) tone.lerp(tone2.set('#c4aa80'), smooth(3, 1, o)); const flat = Math.abs(height(x + 0.8, d) - height(x - 0.8, d)); const green = trek.prop(Math.max(0, d), 'green'); if (flat < 1.2 && o > 1.6) tone.lerp(tone2.set(green > 0.8 ? '#55793a' : '#7f8f4a'), 0.8 * smooth(0.95, 0.35, noise(x * 0.08 + 9, d * 0.06) + 0.6 - green * 0.75)); if (o < 0.5) tone.multiplyScalar(0.7); out[0] = tone.r; out[1] = tone.g; out[2] = tone.b;
   }
   const bridgeSign = canvas(1024, 128, (g, w, h) => { g.fillStyle = INK; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd61f'; g.font = 'italic 900 104px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BIG DROP AHEAD', w / 2, h / 2 + 7); }), signMat = new T.MeshBasicMaterial({ map: bridgeSign });
   function make() {
@@ -114,10 +122,9 @@ const Game = (() => {
 
   // ---------- boat and paddler ----------
   const root = new T.Group(), tilt = new T.Group(); scene.add(root); root.add(tilt);
-  { const hull = new T.SphereGeometry(1, 18, 12), p = hull.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), y = p.getY(i); p.setXYZ(i, p.getX(i) * 0.4 * (1 - 0.25 * z * z), (y > 0 ? y * 0.2 : y * 0.26) + z * z * z * z * 0.24, z * 1.62); } const deck = new T.SphereGeometry(1, 14, 8, 0, TAU, 0, 1.2); deck.scale(0.27, 0.1, 0.56);
-    const m = new T.Mesh(merge([[hull, '#ffd61f', at(0, 0.18, 0)], [deck, INK, at(0, 0.33, 0.16)], [box(0.5, 0.03, 0.14), '#ff5a7a', at(0, 0.39, -0.82, 0.12, 0, 0)], [box(0.42, 0.03, 0.12), '#ff5a7a', at(0, 0.42, -1.06, 0.2, 0, 0)]]), solid); m.castShadow = true; tilt.add(m); }
-  const R = Forge.rider(tilt, { top: '#e5301c', legs: '#2c2152', skin: '#a86a43', hat: '#1fb0ff', shoe: '#1d1438', hand: '#120c26', head: 'cap', sleeves: true, own: ['top', 'legs', 'skin', 'hat'] }); { const v = new T.Mesh(merge([[box(0.5, 0.42, 0.36), '#1fb0ff', null], [box(0.52, 0.07, 0.38), W, at(0, -0.06, 0)]]), solid); v.castShadow = true; R.vest = v; tilt.add(v); }
-  const paddle = new T.Mesh(merge([[cyl(0.022, 0.022, 2, 6).rotateZ(Math.PI / 2), INK, null], ...[-1, 1].map(s => [box(0.42, 0.2, 0.03), '#ffd61f', at(s * 1.12, 0, 0, s * 0.35, 0, 0)])]), solid); paddle.castShadow = true; tilt.add(paddle);
+  Forge.mesh('kayak', null, tilt);
+  const R = Forge.rider(tilt, { top: '#e5301c', legs: '#2c2152', skin: '#a86a43', hat: '#1fb0ff', shoe: '#1d1438', hand: '#120c26', head: 'cap', sleeves: true, own: ['top', 'legs', 'skin', 'hat'] }); R.vest = Forge.mesh('lifevest', null, tilt);
+  const paddle = Forge.mesh('paddle', null, tilt);
   const P = { ph: 0, lift: 0, lean: 0 };
   function pose(G, dt, clock) {
     const title = G.state === 'title', air = !G.grounded; P.ph += dt * (title ? 1.6 : G.down > 0 ? 9 : air ? 1 : 4.6 + G.push * 3); P.lift = damp(P.lift, air ? 1 : 0, 9, dt); P.lean = damp(P.lean, air ? 0 : G.steer, 8, dt); const s = Math.sin(P.ph) * (1 - P.lift), L = P.lean, roll = s * 0.5 + L * 0.25;
@@ -134,7 +141,7 @@ const Game = (() => {
   }
   const multi = G => Math.min(6, 1 + Math.floor(G.chain / 4));
   function pts(api, n, name, cls) { const G = api.G; n = Math.round(n * multi(G)); G.score += n; api.say(`${name} +${n.toLocaleString()}`, cls); if (n > G.best) { G.best = n; G.bestName = name; } }
-  function splash(x, y, z, n, power) { for (let i = 0; i < n; i++) fx.puff(x + rnd(0.7), y + 0.1, z + rnd(0.9), rnd(power * 0.7), (0.4 + Math.random()) * power * 0.75, rnd(power * 0.7), 0.2 + Math.random() * 0.4, 0.5 + Math.random() * 0.6, i % 3 ? A.now.foam : A.now.wave, 11, 0.8); }
+  function splash(x, y, z, n, power) { for (let i = 0; i < n * 2; i++) fx.puff(x + rnd(0.7), y + 0.1, z + rnd(0.9), rnd(power * 0.7), (0.4 + Math.random()) * power * 0.75, rnd(power * 0.7), i % 4 ? 0.04 + Math.random() * 0.09 : 0.5 + Math.random() * 0.6, i % 4 ? 0.5 + Math.random() * 0.6 : 0.4, A.now.foam, i % 4 ? 11 : 4, i % 4 ? 0.2 : 1.4); }
   function soak(G, n) { G.swamp = clamp(G.swamp + n, 0, 1); }
   function flip(api, why, n = 0.2) {
     const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: TUNE.down, chain: 0, shake: 1 }); G.falls++; G.v *= 0.35; soak(G, n); api.say(why, 'bad'); api.buzz(100); splash(G.x, G.y, -G.d, 40, 6); S.tone(0, { hz: 140, to: 40, len: 0.4, vol: 0.45, type: 'sine' }); S.hiss({ len: 0.6, vol: 0.35, f: 900, type: 'lowpass' }); api.hurt('The river won');
@@ -178,7 +185,7 @@ const Game = (() => {
   }
   const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Gates', G.gates], ['Biggest drop', G.biggest > 2 ? G.biggest.toFixed(1) + ' m' : 'None yet'], ['Best move', G.best ? `${G.bestName.split(',')[0]}, ${G.best.toLocaleString()}` : 'None yet']];
   function spray(G, dt) {
-    if (G.grounded && G.v > 4 && Math.random() < dt * (20 + G.v * 3)) { const k = Math.random() < 0.5 ? -1 : 1; fx.puff(G.x + k * 0.35, G.y + 0.12, -G.d - 0.5, k * (1 + Math.random() * 1.6), 1 + Math.random() * 1.8, 1, 0.16 + Math.random() * 0.2, 0.5, A.now.foam, 9, 0.8); }
+    if (G.grounded && G.v > 4 && Math.random() < dt * (20 + G.v * 3)) { const k = Math.random() < 0.5 ? -1 : 1; fx.puff(G.x + k * 0.35, G.y + 0.12, -G.d - 0.5, k * (1 + Math.random() * 1.6), 1 + Math.random() * 1.8, 1, 0.05 + Math.random() * 0.09, 0.45, A.now.foam, 9, 0.6); }
     mist += dt * 46; while (mist > 1) { mist--; for (const j of [0, 1]) { const q = slot(Math.floor(G.d / LEN) + j); if (!q.h) continue; const d = q.i * LEN + q.a + 2.2 + Math.random() * 2; if (d < G.d - 10 || d > G.d + 95) continue; const x = centre(d) + rnd(half(d)); fx.puff(x, level(d) + 0.3, -d, rnd(1.2), 1.5 + Math.random() * 3 + q.h * 0.15, 1.2, 1 + Math.random() * 1.4, 1 + Math.random() * 0.6, A.now.foam, 2.2, 1.2); } }
   }
 

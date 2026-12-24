@@ -42,7 +42,7 @@ const Game = (() => {
 
   // ---------- what is on each block ----------
   let seed = 1; const blocks = new Map();
-  const CAR = ['#ffffff', '#ffcf3f', '#4cc3ff', '#ff6b5e', '#8ee08a', '#b79bff', '#ff9ec4'];
+  const CAR = ['#e4e4e2', '#d9a514', '#2c4a6e', '#8c1f1f', '#3a5040', '#8a8d92', '#1c1d20'];
   function block(i) {
     let b = blocks.get(i); if (b) return b;
     const r = rng(seed * 7919 + (i + 9) * 131), d0 = i * LEN, hard = trek.t(d0), z = zoneOf(i); b = { i, rails: [], kicks: [], obs: [], cross: null };
@@ -90,13 +90,13 @@ const Game = (() => {
     ]
   });
   const skyline = rng(77), steps = [...Array(150)].map(() => 0.18 + skyline() * 0.35 + (skyline() < 0.14 ? 0.45 : 0));
-  const city = Kit.backdrop(scene, A, { radius: 1100, base: -96, height: 300, n: 900, color: 'city', haze: 0.72, ridge: a => steps[Math.floor(a / TAU * 150) % 150] });
+  const city = Kit.backdrop(scene, A, { radius: 1100, base: -96, height: 300, n: 900, color: 'city', haze: 0.72, town: true, ridge: a => steps[Math.floor(a / TAU * 150) % 150] });
 
   // The bay below town and its red bridge. Like the skyline they travel with the camera.
   const bay = new T.Mesh(new T.RingGeometry(260, 1090, 72, 1), new T.ShaderMaterial({
-    depthWrite: false, uniforms: { c: { value: A.now.bay }, fog: { value: A.now.fog }, time: { value: 0 } },
+    depthWrite: false, uniforms: { c: { value: A.now.bay }, fog: { value: A.now.fog }, time: { value: 0 }, ...Real.water({}) },
     vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 v; uniform vec3 c,fog; uniform float time; ${Kit.NOISE} void main(){ float r=length(v.xy), w=vn(v.xy*vec2(.02,.09)+time*.12); vec3 k=c*(.86+.24*w)+step(.93,vn(v.xy*vec2(.05,.22)+time*.3))*.12; gl_FragColor=vec4(mix(fog,k,smoothstep(300.,560.,r)*.85),1.);
+    fragmentShader: `varying vec3 v; uniform vec3 c,fog; uniform float time; ${Kit.NOISE} ${Real.WATER} void main(){ float r=length(v.xy), kk=1.-smoothstep(500.,1090.,r); vec2 s=wS(v.xy*.5,time*.7); vec3 N=normalize(vec3(-s.x*.4*kk,1.,-s.y*.4*kk)), e=normalize(vec3(-v.x,r*.09,v.y)); vec3 k=wC(c*.62,N,e,r,0.,vec3(1.)); gl_FragColor=vec4(mix(fog,k,smoothstep(300.,560.,r)*.85),1.);
       #include <colorspace_fragment>
     }` }));
   bay.rotation.x = -Math.PI / 2; bay.renderOrder = -2.5; bay.frustumCulled = false; scene.add(bay);
@@ -104,22 +104,22 @@ const Game = (() => {
 
   const makeRoad = winding => canvas(768, 3840, (g, W, H) => {
     const S = 32, X = x => W / 2 + x * S, Y = t => H - t * S, r = rng(3), rect = (x, t, w, l, c) => { g.fillStyle = c; g.fillRect(X(x), Y(t + l), w * S, l * S); };
-    rect(-12, 0, 24, LEN, '#dccdd2');                                              // pavement
-    for (let t = 0; t < LEN; t += 2) for (const x of [-12, 6.5]) rect(x, t, 5.5, 0.06, 'rgba(90,60,100,.25)');
-    for (const x of [-9.5, 9.5]) rect(x, 0, 0.05, LEN, 'rgba(90,60,100,.22)');
-    rect(-ROAD, 0, ROAD * 2, LEN, '#77708c'); if (!winding) rect(-12, 2, 24, FLAT - 3, '#77708c'); // road and cross street
-    for (let n = 0; n < 2600; n++) { const x = -12 + r() * 24, t = r() * LEN; if (Math.abs(x) < ROAD || (!winding && t > 2 && t < FLAT - 1)) rect(x, t, 0.05 + r() * 0.12, 0.05 + r() * 0.2, r() < 0.5 ? 'rgba(40,25,60,.16)' : 'rgba(255,255,255,.1)'); }
-    for (let n = 0; n < 16; n++) rect(-5.5 + r() * 9, 28 + r() * 84, 1 + r() * 2.4, 1.2 + r() * 4, 'rgba(50,35,70,.22)');
+    rect(-12, 0, 24, LEN, '#b5b1aa');                                              // pavement
+    for (let t = 0; t < LEN; t += 2) for (const x of [-12, 6.5]) rect(x, t, 5.5, 0.06, 'rgba(50,48,45,.35)');
+    for (const x of [-9.5, 9.5]) rect(x, 0, 0.05, LEN, 'rgba(50,48,45,.3)');
+    rect(-ROAD, 0, ROAD * 2, LEN, '#555556'); if (!winding) rect(-12, 2, 24, FLAT - 3, '#555556'); // road and cross street
+    for (let n = 0; n < 2600; n++) { const x = -12 + r() * 24, t = r() * LEN; if (Math.abs(x) < ROAD || (!winding && t > 2 && t < FLAT - 1)) rect(x, t, 0.05 + r() * 0.12, 0.05 + r() * 0.2, r() < 0.5 ? 'rgba(20,20,22,.22)' : 'rgba(255,255,255,.13)'); }
+    for (let n = 0; n < 16; n++) rect(-5.5 + r() * 9, 28 + r() * 84, 1 + r() * 2.4, 1.2 + r() * 4, 'rgba(25,25,27,.30)');
     if (winding) { // double line down the middle, edge lines, tar seams
-      for (const x of [-0.17, 0.07]) rect(x, 0, 0.1, LEN, '#ffc83d'); for (const s of [-1, 1]) { rect(s * ROAD - 0.16, 0, 0.32, LEN, '#f3e9e4'); rect(s * 4.15 - 0.05, 0, 0.1, LEN, 'rgba(255,255,255,.75)'); }
-      for (let n = 0; n < 26; n++) { let x = -5 + r() * 10, t = r() * LEN; g.strokeStyle = 'rgba(45,32,66,.45)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(x), Y(t)); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 1.2; t += r() * 1.6; g.lineTo(X(x), Y(t)); } g.stroke(); }
+      for (const x of [-0.17, 0.07]) rect(x, 0, 0.1, LEN, '#c79b2e'); for (const s of [-1, 1]) { rect(s * ROAD - 0.16, 0, 0.32, LEN, '#d6d3cc'); rect(s * 4.15 - 0.05, 0, 0.1, LEN, 'rgba(255,255,255,.75)'); }
+      for (let n = 0; n < 26; n++) { let x = -5 + r() * 10, t = r() * LEN; g.strokeStyle = 'rgba(18,18,20,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(X(x), Y(t)); for (let k = 0; k < 6; k++) { x += (r() - 0.5) * 1.2; t += r() * 1.6; g.lineTo(X(x), Y(t)); } g.stroke(); }
       return;
     }
-    for (const s of [-1, 1]) { rect(s * ROAD - 0.16, FLAT - 1, 0.32, LEN - FLAT + 3, '#f3e9e4'); rect(s * ROAD - 0.16, 0, 0.32, 2, '#f3e9e4'); for (let t = 33; t < 114; t += 7.5) rect(s > 0 ? 4.3 : -6.3, t, 2, 0.1, 'rgba(255,255,255,.6)'); }
-    for (const x of [-0.16, 0.08]) rect(x, FLAT + 2, 0.1, LEN - FLAT - 6, '#ffc83d');
-    for (const t0 of [2.6, FLAT - 5]) for (let x = -5.9; x < 5.8; x += 1.3) rect(x, t0, 0.75, 3, '#fff8f0'); // crossings
-    rect(0.4, LEN - 3.2, 5.8, 0.4, '#fff8f0'); rect(-6.2, FLAT + 1.4, 5.8, 0.4, '#fff8f0');
-    for (const t of [48, 87]) { g.fillStyle = '#4e4766'; g.beginPath(); g.arc(X(1.4), Y(t), 0.42 * S, 0, 7); g.fill(); g.strokeStyle = '#a49dba'; g.lineWidth = 3; g.stroke(); }
+    for (const s of [-1, 1]) { rect(s * ROAD - 0.16, FLAT - 1, 0.32, LEN - FLAT + 3, '#d6d3cc'); rect(s * ROAD - 0.16, 0, 0.32, 2, '#d6d3cc'); for (let t = 33; t < 114; t += 7.5) rect(s > 0 ? 4.3 : -6.3, t, 2, 0.1, 'rgba(255,255,255,.6)'); }
+    for (const x of [-0.16, 0.08]) rect(x, FLAT + 2, 0.1, LEN - FLAT - 6, '#c79b2e');
+    for (const t0 of [2.6, FLAT - 5]) for (let x = -5.9; x < 5.8; x += 1.3) rect(x, t0, 0.75, 3, '#dedbd4'); // crossings
+    rect(0.4, LEN - 3.2, 5.8, 0.4, '#dedbd4'); rect(-6.2, FLAT + 1.4, 5.8, 0.4, '#dedbd4');
+    for (const t of [48, 87]) { g.fillStyle = '#3a3a3b'; g.beginPath(); g.arc(X(1.4), Y(t), 0.42 * S, 0, 7); g.fill(); g.strokeStyle = '#77767a'; g.lineWidth = 3; g.stroke(); }
   }, true);
   const roadMats = [false, true].map(w => { const map = makeRoad(w); map.offset.x = 0.5; return new T.MeshStandardMaterial({ map, roughness: 0.92, vertexColors: true }); });
   const lotMat = Kit.meadow(new T.MeshLambertMaterial({ vertexColors: true })), solid = Forge.solid;
@@ -127,16 +127,12 @@ const Game = (() => {
 
   // Houses come as a tinted shell plus separate glass, so windows can light up after dark. All were made in Forma.
   const W = '#ffffff', HOUSES = ['lady', 'flats', 'shop', 'cube', 'mansion', 'pier', 'high', 'block'];
-  // Downtown towers: a shell with ledges, and bands of glass that light up at night
-  const gr = rng(71), paneMat = new T.MeshBasicMaterial({ vertexColors: true }); paneMat.color = glassMat.color;
-  const tower = (w, h, crown) => { const f = [], g = []; for (let y = 5; y < h - 2; y += 3.4) { f.push([box(w + 0.35, 0.28, w + 0.35), '#f4ecf4', at(0, y - 0.6, 0)]); for (let k = -1; k < 2; k++) for (const e of [0, 1]) { const q = (w - 1.2) / 3, on = gr(), c = on < 0.42 ? '#3a4a78' : on < 0.72 ? '#ffffff' : on < 0.86 ? '#d4e4ff' : '#ffd0b0'; g.push([e ? box(w + 0.12, 2, q - 0.35) : box(q - 0.35, 2, w + 0.12), c, e ? at(0, y + 1, k * q) : at(k * q, y + 1, 0)]); } }
-    f.push([box(w, h, w), W, at(0, h / 2, 0)], [box(w + 0.9, 0.4, w + 0.9), '#33294f', at(0, 3.7, 0)], [box(w * 0.62, 3, w * 0.62), '#e8dfee', at(0, h + 1.5, 0)]); if (crown) f.push([box(w * 0.36, 4, w * 0.36), W, at(0, h + 5, 0)], [cyl(0.08, 0.2, 9, 6), '#33294f', at(0, h + 11, 0)]); g.push([box(w + 0.1, 2.7, w - 0.9), W, at(0, 1.9, 0)], [box(w - 0.9, 2.7, w + 0.1), W, at(0, 1.9, 0)]); return [merge(f), merge(g)]; };
-  const TOWERS = { high: tower(8.6, 46, true), block: tower(8.8, 25, false) }, neonMat = new T.MeshBasicMaterial({ color: '#fff' }), NEON = ['#ff4fa3', '#4cf0ff', '#ffd61f', '#8cff6a', '#ff6a3c', '#b07aff'].map(c => new T.Color(c));
-  const shellOf = (k, n) => TOWERS[k] ? Kit.props(TOWERS[k][0], solid, n) : Forge.props(k, null, n), glassOf = (k, n) => TOWERS[k] ? Kit.props(TOWERS[k][1], paneMat, n, false) : Forge.props(k + 'glass', glassMat, n, false);
-  const PAINT = ['#ffb3a7', '#ffe08a', '#9fe0d0', '#a8c9ff', '#f7b7dc', '#cdb8ff', '#fff1d6', '#ff9d7a', '#b7e39a'].map(c => new T.Color(c));
+  const winMat = Real.pane(glassMat.color), neonMat = new T.MeshBasicMaterial({ color: '#fff' }), NEON = ['#ff4fa3', '#4cf0ff', '#ffd61f', '#8cff6a', '#ff6a3c', '#b07aff'].map(c => new T.Color(c));
+  const shellOf = (k, n) => Forge.props(k, null, n), glassOf = (k, n) => Forge.props(k + 'glass', winMat, n, false);
+  const PAINT = ['#cf9a82', '#dfc78c', '#a9bfb2', '#9fb0c4', '#c9a6a0', '#b3aab5', '#eadfca', '#b8705a', '#a3ad86'].map(c => new T.Color(c));
   const STUFF = { car: 14, hatch: 14, van: 10, tree: 26, palm: 16, lamp: 14, bin: 6, bench: 6, hydrant: 6, cone: 26, barrier: 8, planter: 8, signal: 4, cypress: 40, shrub: 60, guard: 50, stone: 50, sail: 5, spruce: 44, rocka: 14 };
   const COLS_IN = [-12, -10.4, -9, -7.5, -6.55, -6.45, -4.5, -2.5, 0, 2.5, 4.5, 6.45, 6.55, 7.5, 9, 10.4, 12], COLS_OUT = s => (s < 0 ? [-170, -120, -84, -58, -40, -28, -20, -15, -12] : [12, 15, 20, 28, 40, 58, 84, 120, 170]);
-  const railMat = new T.MeshStandardMaterial({ color: '#ffd61f', metalness: 0.3, roughness: 0.4 }), stoneMat = new T.MeshLambertMaterial({ color: '#efe2da' }), edgeMat = new T.MeshLambertMaterial({ color: '#7fe3f0' }), kickMat = new T.MeshLambertMaterial({ color: '#c98f5a', side: T.DoubleSide }), kickTop = new T.MeshLambertMaterial({ color: '#ff5a7a', side: T.DoubleSide });
+  const railMat = new T.MeshStandardMaterial({ color: '#d9a514', metalness: 0.3, roughness: 0.4 }), stoneMat = Real.as(new T.MeshLambertMaterial({ color: '#b5ad9f' }), { kind: 'rock' }), edgeMat = new T.MeshLambertMaterial({ color: '#aeb4b8' }), kickMat = Real.as(new T.MeshLambertMaterial({ color: '#8f6a45', side: T.DoubleSide }), { kind: 'wood' }), kickTop = Real.as(new T.MeshLambertMaterial({ color: '#c79a62', side: T.DoubleSide }), { kind: 'wood' });
 
   // A long thin block that follows the street between two distances.
   function beam(x, a, b, y, w, h, y0, d0, mat) {
@@ -153,7 +149,7 @@ const Game = (() => {
     const a = Math.abs(o), w = part(wild, d), b = part(wet, d), hill = way.side(o, d) * smooth(13, 44, a), q = inCross(d);
     return street(d) + lerp(q ? -Math.max(0, a - 30) * 0.12 : -0.02, hill + 0.1 + (Kit.noise(o * 0.09, d * 0.06) - 0.5) * 1.6 * smooth(14, 26, a), w) - b * 3.2 * smooth(24, 30, a) + (1 - w) * (1 - b) * way.side(o, d) * 0.35 * smooth(40, 90, a);
   }
-  const GROUND = [['#7fb765', '#cdb878'], ['#b8b060', '#d8a868'], ['#f2f6fc', '#b4b8c8'], ['#a8a452', '#d88f4a']].map(p => p.map(c => new T.Color(c))), g1 = new T.Color(), g2 = new T.Color(), LOT = new T.Color(0.5, 0.42, 0.5), TAR = new T.Color(0.19, 0.165, 0.26), SEA = new T.Color(), shadeOf = new T.Color();
+  const GROUND = [['#6f8a4a', '#a39a63'], ['#8d8a50', '#b0966a'], ['#eef1f5', '#a9abb0'], ['#74793f', '#8c7650']].map(p => p.map(c => new T.Color(c))), g1 = new T.Color(), g2 = new T.Color(), LOT = new T.Color(0.40, 0.38, 0.34), TAR = new T.Color(0.09, 0.09, 0.092), SEA = new T.Color(), shadeOf = new T.Color();
   function paintLand(o, d, out) {
     const w = part(wild, d), b = part(wet, d) * smooth(23, 27, Math.abs(o)), n = Kit.noise(o * 0.05 + 9, d * 0.05); shadeOf.copy(inCross(d) ? TAR : LOT); if (w > 0) { const q = d / LEN - 0.5, i = Math.floor(q), a = GROUND[zoneOf(i).g], c = GROUND[zoneOf(i + 1).g], m = smooth(0.35, 0.7, n); g1.copy(a[0]).lerp(a[1], m); if (a !== c) g1.lerp(g2.copy(c[0]).lerp(c[1], m), smooth(0.35, 0.65, q - i)); shadeOf.lerp(g1, w); }
     if (b > 0) shadeOf.lerp(SEA.set('#3d86bd'), b); const k = 0.9 + n * 0.2; out[0] = shadeOf.r * k; out[1] = shadeOf.g * k; out[2] = shadeOf.b * k;
@@ -354,7 +350,7 @@ const Game = (() => {
     if (Math.ceil(G.clock) !== Math.ceil(G.clock + dt) && G.clock < 6 && G.clock > 0) S.tone(81, { len: 0.1, vol: 0.13, type: 'square' });
     if (G.clock <= 0) { if (G.combo && G.down <= 0) bank(api); S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); api.say("Time's up", 'bad'); if (!api.hurt("Time's up")) { G.clock = 20; api.say('+20 s', 'time'); } }
   }
-  function sparks(G, dt) { if (Math.random() < dt * 60) fx.puff(WX(G), G.y + 0.03, -G.d + 0.2, rnd(1.5), 1 + Math.random() * 2, 2 + Math.random() * 3, 0.1, 0.35, Math.random() < 0.5 ? '#ffd61f' : '#ff8a1f'); }
+  function sparks(G, dt) { if (Math.random() < dt * 60) fx.puff(WX(G), G.y + 0.03, -G.d + 0.2, rnd(1.5), 1 + Math.random() * 2, 2 + Math.random() * 3, 0.045, 0.35, Math.random() < 0.5 ? '#ffdf9a' : '#ff9a3c'); }
   // Rolling off a crest is not a jump: there, an arrow only flips the board when there is time to land it
   function airLeft(G) { for (let t = 0.05; t < 1.2; t += 0.05) if (G.y + G.vy * t - TUNE.gravity * t * t / 2 <= ground(G.x, G.d + G.v * t)) return t; return 1.2; }
   function pop(G) { G.popped = true; G.grounded = false; G.airT = 0; S.tone(0, { hz: 700, to: 180, len: 0.07, vol: 0.3, type: 'square' }); S.hiss({ len: 0.05, vol: 0.3, f: 2500 }); }

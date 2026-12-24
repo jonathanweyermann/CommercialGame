@@ -11,6 +11,7 @@ const Forge = (() => {
     for (let i = 0; i < q.length; i++) P[i] = m.lo[i % 3] + q[i] / 65535 * m.size[i % 3];
     for (let i = 0; i < c.length; i++) C[i] = LIN[c[i]];
     g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(bytes(m.n, Int8Array), 3, true)); g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(bytes(m.i, Uint16Array), 1));
+    if (m.k) g.setAttribute('kind', new T.BufferAttribute(bytes(m.k, Uint8Array), 1)); if (m.w) g.setAttribute('card', new T.BufferAttribute(bytes(m.w, Uint8Array), 2, true));
     g.computeBoundingSphere(); g.computeBoundingBox(); made.set(name, g); return g;
   }
   // A copy's colour goes on the pure white parts only; a grey one lightens or darkens the whole copy.
@@ -18,7 +19,7 @@ const Forge = (() => {
   solid.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `vColor=color;
       #ifdef USE_INSTANCING_COLOR
-        vec3 ic=instanceColor.xyz; bool grey=max(ic.r,max(ic.g,ic.b))-min(ic.r,min(ic.g,ic.b))<.002, white=max(color.r,max(color.g,color.b))-min(color.r,min(color.g,color.b))<.002; if(grey||white) vColor*=ic;
+        vec3 ic=instanceColor.xyz; bool grey=max(ic.r,max(ic.g,ic.b))-min(ic.r,min(ic.g,ic.b))<.002, white=max(color.r,max(color.g,color.b))-min(color.r,min(color.g,color.b))<.002; if(grey||white||max(ic.r,max(ic.g,ic.b))>2.) vColor*=ic;
       #endif`);
   };
   function dye(name, color) {
@@ -27,12 +28,34 @@ const Forge = (() => {
   }
   // A material that colours a whole model.
   const paint = color => { let m = tinted.get(color); if (!m) tinted.set(color, m = new T.MeshLambertMaterial({ vertexColors: true, color })); return m; };
-  function mesh(name, color, parent) { const o = new T.Mesh(color ? dye(name, color) : geo(name), solid); o.castShadow = true; if (parent) parent.add(o); return o; }
+  function mesh(name, color, parent) { const o = Real.leafy(new T.Mesh(color ? dye(name, color) : geo(name), solid)); o.castShadow = true; if (parent) parent.add(o); return o; }
+
+  // Lighter copies of a shape for when it is far away. Corners that share a small cell and face the same way become one;
+  // of the leafy plates only some are kept, and those grow to cover for the rest.
+  const lights = new WeakMap();
+  function thin(g, cell, keep) {
+    const P = g.attributes.position, N = g.attributes.normal, K = g.attributes.kind, W = g.attributes.card, I = g.index ? g.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), n = P.count, spot = new Int32Array(n), seen = new Map(), sum = [], used = [];
+    const leaf = i => K && K.getX(i) > 15, up = new Int32Array(n).map((_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    for (let i = 0; i < n; i++) { const l = leaf(i), x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = l ? `${x},${y},${z}` : `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)},${N.getX(i) > 0 ? 1 : 0}${N.getY(i) > 0 ? 1 : 0}${N.getZ(i) > 0 ? 1 : 0}${K ? K.getX(i) : 0}`;
+      let q = seen.get(k); if (q === undefined) { seen.set(k, q = sum.length); sum.push([0, 0, 0, 0]); used.push(i); } const s = sum[q]; s[0] += x; s[1] += y; s[2] += z; s[3]++; spot[i] = q; if (l && used[q] !== i) up[root(i)] = root(used[q]); }
+    for (let t = 0; t < I.length; t += 3) if (leaf(I[t])) { up[root(I[t])] = root(I[t + 1]); up[root(I[t + 2])] = root(I[t + 1]); }
+    const plates = new Map(), grow = Math.min(1.7, Math.sqrt(1 / keep)); for (let i = 0; i < n; i++) if (leaf(i)) { const r = root(i); let q = plates.get(r); if (!q) plates.set(r, q = { on: Math.floor((plates.size + 1) * keep) > Math.floor(plates.size * keep), c: [0, 0, 0], n: 0 }); q.c[0] += P.getX(i); q.c[1] += P.getY(i); q.c[2] += P.getZ(i); q.n++; }
+    const at = new Map(), list = [], idx = [], corner = i => { const l = leaf(i), k = l ? i : 'c' + spot[i] + ',' + g.attributes.color.getX(i).toFixed(2); let q = at.get(k); if (q === undefined) { at.set(k, q = list.length); list.push(i); } return q; };
+    for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (leaf(a) ? !plates.get(root(a)).on : spot[a] === spot[b] || spot[b] === spot[c] || spot[a] === spot[c]) continue; idx.push(corner(a), corner(b), corner(c)); }
+    const o = new T.BufferGeometry(), pos = new Float32Array(list.length * 3); list.forEach((i, q) => { if (leaf(i)) { const p = plates.get(root(i)); for (let k = 0; k < 3; k++) { const m = p.c[k] / p.n; pos[q * 3 + k] = m + (P.array[i * 3 + k] - m) * grow; } } else { const m = sum[spot[i]]; for (let k = 0; k < 3; k++) pos[q * 3 + k] = m[k] / m[3]; } });
+    for (const k in g.attributes) { const a = g.attributes[k]; if (k === 'position') { o.setAttribute(k, new T.BufferAttribute(pos, 3)); continue; } const v = new a.array.constructor(list.length * a.itemSize); list.forEach((i, q) => { for (let c = 0; c < a.itemSize; c++) v[q * a.itemSize + c] = a.array[i * a.itemSize + c]; }); o.setAttribute(k, new T.BufferAttribute(v, a.itemSize, a.normalized)); }
+    o.setIndex(idx); o.boundingSphere = g.boundingSphere; o.boundingBox = g.boundingBox; return o;
+  }
+  const STEPS = [null, [0.055, 0.6], [0.12, 0.34], [0.22, 0.16]];
+  function levels(g) { let l = lights.get(g); if (!l) { if (!g.boundingSphere) g.computeBoundingSphere(); lights.set(g, l = { r: g.boundingSphere.radius, all: [g], many: (g.index ? g.index.count : g.attributes.position.count) / 3 > 120 }); } return l; }
+  // Picks the copy that suits how big each group looks from the camera. Call it now and then. Copies are made when first needed, a few at a time.
+  const groups = [], mid = new T.Vector3();
+  function level(cam) { let left = 3; for (const m of groups) { if (!m.visible || !m.count || !m.boundingSphere) continue; const { r, all } = m.userData.light; mid.copy(m.boundingSphere.center).applyMatrix4(m.matrixWorld); const q = r / Math.max(0.1, mid.distanceTo(cam.position) - m.boundingSphere.radius), k = q > 0.17 ? 0 : q > 0.06 ? 1 : q > 0.022 ? 2 : 3; if (!all[k]) { if (left-- <= 0) continue; all[k] = thin(all[0], r * STEPS[k][0], STEPS[k][1]); } if (m.geometry !== all[k]) m.geometry = all[k]; } }
 
   // Many copies of one model: clear(), put(...) for each, done(). Whole groups are skipped when out of view.
   const dummy = new T.Object3D(), tint = new T.Color();
   function props(g, mat, max, shadow = true) {
-    const m = new T.InstancedMesh(typeof g === 'string' ? geo(g) : g, mat || solid, max); m.castShadow = shadow; m.count = 0; m.visible = false;
+    const m = new T.InstancedMesh(typeof g === 'string' ? geo(g) : g, mat || solid, max); m.castShadow = shadow; m.count = 0; m.visible = false; Real.leafy(m); if (typeof g === 'string') { m.userData.light = levels(m.geometry); if (m.userData.light.many) groups.push(m); }
     return {
       mesh: m, clear() { m.count = 0; },
       put(x, y, z, ry = 0, s = 1, color = '#fff', rx = 0, rz = 0) {
@@ -57,15 +80,15 @@ const Forge = (() => {
   function dress(l) { look = String(l || ''); wardrobe.forEach(fn => fn(colors())); }
   // The head from the town, with its hair or hat, sized for the riders here
   function townHead(parent) {
-    const g = new T.Group(); g.scale.setScalar(0.82); g.position.y = -0.165; parent.add(g); const bit = (n, color) => { const m = new T.Mesh(geo(n), color ? paint(color) : solid); m.castShadow = true; g.add(m); };
-    return w => { g.clear(); bit('fhead', w.skin); bit('fface'); if (w.style !== 'Hair') bit('funder', w.hair); bit({ Cap: 'fcap', Hair: 'fhair', Beanie: 'fbeanie', Crown: 'tcrown' }[w.style], w.hat); };
+    const g = new T.Group(); parent.add(g); const bit = (n, color) => { const m = new T.Mesh(geo(n), color ? paint(color) : solid); m.castShadow = true; g.add(m); return m; };
+    return w => { g.clear(); bit('head', w.skin); bit('face'); if (w.style !== 'Hair') bit('under', w.hair); const top = bit({ Cap: 'cap', Hair: 'hair', Beanie: 'beanie', Crown: 'tcrown' }[w.style], w.hat); if (w.style === 'Crown') { top.scale.setScalar(0.56); top.position.y = -0.085; } };
   }
   // Same call and same pose numbers as Kit.rider. c: colours, head: moto | cap | hair, feet: sneaker | mxboot | foot. own: the colours that come from the player's look.
   function rider(parent, c) {
     const rig = new T.Group(); parent.add(rig); const skin = c.skin || '#f2b48c', own = c.own || [], bits = [], add = (n, col, p = rig) => { const m = mesh(n, col, p); bits.push([m, n, col]); return m; }, two = f => [0, 1].map(f);
     const thighs = two(() => add('thigh', c.legs)), shins = two(() => add(c.shorts ? 'shinbare' : 'shin', c.shorts ? skin : c.legs)), torso = add('torso', c.top), hips = add('pelvis', c.legs);
-    const uppers = two(() => add('upper', c.bare ? skin : c.top)), fores = two(() => add('fore', c.sleeves ? c.top : skin)), hands = two(() => add('hand', c.hand || skin)), shoes = two(() => add(c.feet || { moto: 'mxboot', cap: 'sneaker', hair: 'foot' }[c.head] || 'sneaker', c.shoe));
-    const throat = add('fore', skin), head = new T.Group(); rig.add(head); hands[0].scale.x = -1;
+    const uppers = two(() => add(c.bare ? 'upperbare' : 'upper', c.bare ? skin : c.top)), fores = two(() => add('fore', c.sleeves ? c.top : skin)), hands = two(() => add('hand', c.hand || skin)), shoes = two(() => add(c.feet || { moto: 'mxboot', cap: 'sneaker', hair: 'foot' }[c.head] || 'sneaker', c.shoe));
+    const throat = add('fore', skin), head = new T.Group(); head.scale.setScalar(0.76); rig.add(head); hands[0].scale.x = -1;
     let hats = null; if (own.length && c.head !== 'moto') hats = townHead(head); else if (c.head === 'moto') add('mxhelmet', c.hat, head); else { add('head', skin, head); add('face', '#ffffff', head); add(c.head === 'cap' ? 'cap' : 'hair', c.hat, head); }
     if (c.pack) { const p = add('bibpack', c.pack, torso); p.scale.y = 1; }
     // Each piece goes from the colour it was given to the player's colour for the same thing. Colours must differ from each other for that, so skin comes first.
@@ -74,15 +97,15 @@ const Forge = (() => {
     function set(p) {
       cross.copy(p.chestX).add(p.hipX).normalize(); front.crossVectors(UP, cross); hips.position.copy(p.hip); hips.rotation.set(0, Math.atan2(-front.x, -front.z), 0); front.crossVectors(UP, p.chestX); bone(torso, p.chest, p.hip, front, 1.06);
       for (const i of [0, 1]) {
-        const s = i ? 1 : -1, hj = V().copy(p.hip).addScaledVector(p.hipX, s * 0.1), sh = V().copy(p.chest).addScaledVector(p.chestX, s * 0.215); sh.y -= 0.02;
+        const s = i ? 1 : -1, hj = V().copy(p.hip).addScaledVector(p.hipX, s * 0.1), sh = V().copy(p.chest).addScaledVector(p.chestX, s * 0.198); sh.y -= 0.03;
         const kn = joint(hj, p.feet[i], 0.45, p.knee[i]), eb = joint(sh, p.hands[i], 0.31, p.elbow[i]);
         bone(thighs[i], kn, hj, p.knee[i]); bone(shins[i], p.feet[i], kn, p.knee[i]); bone(uppers[i], eb, sh, p.elbow[i]); bone(fores[i], p.hands[i], eb, p.elbow[i]);
         dir.subVectors(p.hands[i], eb).normalize(); hands[i].position.copy(p.hands[i]).addScaledVector(dir, 0.045); hands[i].quaternion.copy(fores[i].quaternion);
         shoes[i].position.copy(p.feet[i]); shoes[i].position.y += 0.005; shoes[i].rotation.set(p.footX || 0, p.footY || 0, 0);
       }
-      head.position.copy(p.neck); head.position.y += 0.12; dir.copy(p.chest).addScaledVector(p.neck, 1).multiplyScalar(0.5); bone(throat, head.position, dir.clone(), front, 1.15); head.rotation.set(p.headX || 0, p.headY || 0, p.headZ || 0, 'YXZ');
+      head.position.copy(p.neck); head.position.y += 0.105; dir.copy(p.chest).addScaledVector(p.neck, 1).multiplyScalar(0.5); bone(throat, head.position, dir.clone(), front, 1.15); head.rotation.set(p.headX || 0, p.headY || 0, p.headZ || 0, 'YXZ');
     }
     return { rig, set, head, torso };
   }
-  return { geo, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
+  return { level, geo, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
 })();
