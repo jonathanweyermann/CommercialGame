@@ -86,3 +86,56 @@ video.feed { object-fit: contain; background: #050a1c; }
 #moved[hidden] { display: none; }
 #moved h2 { margin: 0 0 16px; font: italic 900 34px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
 #moved button { min-height: 48px; padding: 0 20px; border: 0; background: var(--ink); color: #fff; font: 700 21px "Barlow Condensed", sans-serif; cursor: pointer; }
+
+/* Your level, and where it comes from */
+#rank[aria-expanded=true] { background: var(--sun); color: var(--ink); }
+#levels { left: 16px; top: 66px; bottom: auto; transform: none; grid-template-columns: 1fr; width: min(400px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100dvh - 90px); overflow: auto; padding: 16px 18px; }
+#levels[hidden] { display: none; }
+#levels h2 { margin: 0 0 4px; font: italic 900 34px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#levels div { display: grid; grid-template-columns: 118px 1fr; align-items: center; gap: 0 10px; }
+#levels b { font-size: 21px; white-space: nowrap; }
+#levels .steps { display: flex; gap: 3px; } #levels .steps i { flex: 1; height: 16px; background: #e3dcf5; }
+#levels small { grid-column: 2; font-size: 17px; color: #574a7d; }
+#levels p { margin: 6px 0 0; font-size: 18px; line-height: 1.25; }
+
+/* The games garden: a board beside the view, for players and for everyone who watches */
+#table { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); z-index: 4; display: grid; gap: 10px; width: min(430px, calc(100vw - 32px), calc(100dvh - 330px)); min-width: 280px; padding: 14px 16px 16px; background: #fff; color: var(--ink); box-sizing: border-box; }
+#table[hidden], #fish[hidden], .arriving #table, .arriving #fish { display: none; }
+#table header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 0; padding: 0; margin: -30px 0 -4px; }
+#table h2 { margin: 0; padding: 2px 16px 4px; background: var(--c); color: var(--i); font: italic 900 32px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#teyes { margin: 26px 0 0; font-size: 18px; font-weight: 600; color: #574a7d; }
+#tsay { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.15; min-height: 25px; }
+#tboard { position: static; display: block; width: 100%; height: auto; aspect-ratio: 1; touch-action: manipulation; cursor: pointer; }
+#tplayers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #tplayers:empty { display: none; }
+#tplayers span { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; background: #ebe6fa; font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+#tplayers .on { background: var(--sun); }
+#tplayers i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--ink); box-sizing: border-box; }
+#tplayers em, #tplayers b { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; } #tplayers b + em { margin-left: 0; } #tplayers .late { color: #c4002e; }
+.solo #bar [data-open=phrases], .solo #phrases { display: none; }
+#tacts { display: flex; flex-wrap: wrap; gap: 6px; }
+#tacts button { flex: 1; min-width: max-content; min-height: 46px; padding: 0 12px; border: 0; background: #ebe6fa; color: var(--ink); font: 600 20px "Barlow Condensed", sans-serif; white-space: nowrap; cursor: pointer; }
+#tacts .main { background: var(--sun); } #tacts button:hover { filter: brightness(.94); }
+.attable #riding, .attable #hint { display: none; }
+
+/* Fishing */
+#fish { position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; width: min(440px, calc(100vw - 24px)); padding: 14px 16px 16px; box-sizing: border-box; background: #1d1438f0; color: #fff; }
+#fish p { width: 100%; margin: 0; font-size: 24px; font-weight: 700; line-height: 1.15; text-align: center; }
+#fish[data-st=bite] p, #fish.run p { color: var(--sun); }
+#fbars { width: 100%; display: grid; gap: 6px; } #fbars[hidden] { display: none; }
+#fbars label { display: grid; grid-template-columns: 44px 1fr; align-items: center; font-size: 19px; font-weight: 600; }
+#fbars span { height: 18px; background: #4a3d78; overflow: hidden; } #fbars i { display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0); background: #1fb0ff; }
+#fish button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 56px; padding: 0 14px; border: 0; background: #4a3d78; color: #fff; font: 700 22px "Barlow Condensed", sans-serif; white-space: nowrap; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+#fish button[hidden] { display: none; }
+#fmain { flex: 2; } #fish #fmain { background: #fff; color: var(--ink); } #fish #fmain.hot { background: var(--sun); }
+.fishing #hint { bottom: 258px; }
+.attable #near { display: none; }
+@media (max-width: 700px) {
+  #top { flex-wrap: wrap; right: 10px; gap: 6px; } #top p, .tb { padding: 0 12px; }
+  #levels { left: 12px; top: 116px; max-height: calc(100dvh - 200px); }
+  #riding { top: 116px; }
+  #table { right: auto; left: 50%; top: auto; bottom: 10px; transform: translateX(-50%); width: min(100vw - 20px, 100dvh - 420px); min-width: 300px; }
+  .attable #bar, .attable #deck { display: none; }
+}
+@media (max-height: 480px) {
+  #table { top: 6px; bottom: 6px; right: 8px; transform: none; width: auto; min-width: 0; grid-template-columns: auto 190px; grid-template-rows: auto auto auto 1fr; gap: 6px 12px; padding: 10px; align-content: start; } #tboard { grid-column: 1; grid-row: 1 / 5; width: calc(100dvh - 32px); } #table header { margin: 0; } #teyes { margin: 0; } #table h2 { font-size: 24px; padding: 1px 10px 3px; } #tplayers { grid-template-columns: 1fr; } #tacts { align-self: end; } #tacts button { min-height: 40px; } #fish { bottom: 8px; padding: 8px 10px; } .attable #bar { display: none; }
+}

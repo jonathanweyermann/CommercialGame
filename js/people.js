@@ -7,9 +7,10 @@ const People = (() => {
   const GEO = {}; for (const [k, name] of Object.entries({ thigh: 'fthigh', shin: 'fshin', shoe: 'fshoe', sole: 'fsole', torso: 'ftorso', hips: 'fhips', sleeve: 'fsleeve', fore: 'ffore', head: 'fhead', face: 'fface', under: 'funder', pack: 'fpack', deck: 'fdeck', deckart: 'fdeckart', Cap: 'fcap', Hair: 'fhair', Beanie: 'fbeanie', Crown: 'tcrown' })) GEO[k] = Forge.geo(name);
   const PAIRS = /thigh|shin|shoe|sole|sleeve|fore/;
 
-  function tag(text, own) {
-    const c = document.createElement('canvas'), g = c.getContext('2d'), font = '700 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.font = font; const w = Math.ceil(g.measureText(text).width) + 36; c.width = w; c.height = 58;
-    g.font = font; g.fillStyle = own ? '#ffd61f' : '#1d1438'; g.fillRect(0, 0, w, 58); g.fillStyle = own ? '#1d1438' : '#fff'; g.textBaseline = 'middle'; g.fillText(text, 18, 31); return sprite(c, 0.36);
+  // A name, with the player's level in a box of the other colour in front of it
+  function tag(text, own, lv) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), font = '700 40px "Barlow Condensed", "Arial Narrow", sans-serif'; g.font = font; const b = lv ? Math.max(50, Math.ceil(g.measureText(lv).width) + 24) : 0, w = b + Math.ceil(g.measureText(text).width) + 36; c.width = w; c.height = 58;
+    g.font = font; g.fillStyle = own ? '#ffd61f' : '#1d1438'; g.fillRect(0, 0, w, 58); g.fillStyle = own ? '#1d1438' : '#fff'; g.textBaseline = 'middle'; g.fillText(text, b + 18, 31); if (lv) { g.fillRect(4, 4, b - 4, 50); g.fillStyle = own ? '#ffd61f' : '#1d1438'; g.textAlign = 'center'; g.fillText(lv, b / 2 + 2, 31); } return sprite(c, 0.36);
   }
   function bubble(text) {
     const c = document.createElement('canvas'), g = c.getContext('2d'), font = '700 46px "Barlow Condensed", "Arial Narrow", sans-serif'; g.font = font; const w = Math.ceil(g.measureText(text).width) + 48; c.width = w; c.height = 98;
@@ -28,7 +29,7 @@ const People = (() => {
     // Two jointed pieces: `len` is the length of the first, `r` turns the root joint and `f` the middle one. `ends` ride along with the second.
     const upper = new T.Matrix4(), lower = new T.Matrix4(), set = (k, mx, color) => { const i = parts[k]; if (i.count >= i.instanceMatrix.count) return; i.setMatrixAt(i.count, mx); i.setColorAt(i.count, col.set(color)); i.count++; };
     function limb(x, y, z, r, len, f, first, ends, from) { upper.compose(p.set(x, y, z), q.setFromEuler(e.set(r[0], 0, r[1])), one).premultiply(from); set(first[0], upper, first[1]); lower.compose(p.set(0, -len, 0), q.setFromEuler(e.set(f[0], 0, f[1])), one).premultiply(upper); for (const [k, c] of ends) set(k, lower, c); }
-    function add(id, name, look, x, z, r, a, own) { remove(id); const o = { id, n: Math.random() * 6, name, look: parse(look), x, z, r, a: 0, b: 0, st: 0, hop: 0, lean: 0, push: 0, kick: 0, seat: -1, on: 0, tx: x, tz: z, tr: r, v: 0, ph: Math.random() * 6, y: 0, sit: 0, act: 0, t: 0, own, tag: tag(name, own), say: null, sayT: 0 }; pose(o, a); scene.add(o.tag); all.set(id, o); return o; }
+    function add(id, name, look, x, z, r, a, own, lv = 0) { remove(id); const o = { id, n: Math.random() * 6, name, look: parse(look), x, z, r, a: 0, b: 0, st: 0, hop: 0, lean: 0, push: 0, kick: 0, seat: -1, on: 0, tx: x, tz: z, tr: r, v: 0, ph: Math.random() * 6, y: 0, sit: 0, act: 0, t: 0, own, lv, tag: tag(name, own, lv), say: null, sayT: 0 }; pose(o, a); scene.add(o.tag); all.set(id, o); return o; }
     // What someone is doing travels as one number: an emote, or from 10 up a seat on a ride (24 of them, in steps of 30 for each emote).
     function pose(o, n) { const seat = n >= 10 ? (n - 10) % 30 : -1; o.a = seat < 0 ? n : Math.floor((n - 10) / 30); if (seat !== o.seat) { o.seat = seat; o.on = 0; o.from = [o.x, o.gy, o.z]; if (seat < 0) o.gy = undefined; } }
     // A skateboard is a number too: 1 to 6 carried on your back, from 11 riding it, from 21 in the air. The last digit is which board.
@@ -40,7 +41,7 @@ const People = (() => {
       for (const [seat, list] of full) { const c = seats[seat]; if (!c) continue; list.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).forEach((o, i) => { const n = Math.min(4, list.length), a = i % n / n * TAU, r = n > 1 ? 0.42 : 0, sx = c.chair ? Math.cos(c.r) * ((i % n) - (n - 1) / 2) * Math.min(0.8, 1.5 / n) : Math.cos(a) * r, sz = c.chair ? -Math.sin(c.r) * ((i % n) - (n - 1) / 2) * Math.min(0.8, 1.5 / n) : Math.sin(a) * r; if (c.chair) o.r = c.r; o.chair = c.chair; o.on = Math.min(1, o.on + dt * 2.2); const k = o.on * o.on * (3 - 2 * o.on), [fx, fy, fz] = o.from; o.x = lerp(fx, c.x + sx, k); o.gy = lerp(fy === undefined ? c.y : fy, c.y, k); o.z = lerp(fz, c.z + sz, k); o.v = 0; }); }
     }
     function remove(id) { const o = all.get(id); if (!o) return; drop(o.tag); drop(o.say); all.delete(id); }
-    function rename(o, name) { if (o.name === name) return; o.name = name; drop(o.tag); o.tag = tag(name, o.own); scene.add(o.tag); }
+    function rename(o, name, lv = o.lv) { if (o.name === name && o.lv === lv) return; o.name = name; o.lv = lv; drop(o.tag); o.tag = tag(name, o.own, lv); scene.add(o.tag); }
     function say(id, text) { const o = all.get(id); if (!o) return; drop(o.say); o.say = bubble(text); o.sayT = 4.5; scene.add(o.say); }
     function draw(dt, clock, cam) {
       for (const k in parts) parts[k].count = 0;
@@ -70,11 +71,11 @@ const People = (() => {
         if (o.b && !skating) for (const k of ['deck', 'deckart']) put(k, 0, 0.36 + breathe, l.legs % 2 ? 0.535 : 0.335, -Math.PI / 2, 0.5, 0, k === 'deck' ? '#ffffff' : DECKS[o.b % 10 - 1] || DECKS[0], up);
         for (const i of [0, 1]) {
           const k = i ? 1 : -1; let rx = s * k * (0.6 + run * 0.35) + o.sit * 0.55, rz = k * (0.13 + w * 0.05 + st * (0.5 + fly * 0.7 + Math.abs(o.lean) * 0.8)), fx = 0.22 + w * 0.35 + run * 0.9 + o.sit * 0.7, fz = 0; const to = (t, a1, a2, a3, a4) => { rx = lerp(rx, a1, t); rz = lerp(rz, a2, t); fx = lerp(fx, a3, t); fz = lerp(fz, a4, t); };
-          if (a === 1 && i) to(o.act, 0.2, 2.1, 0, 0.65 + Math.sin(clock * 11) * 0.5); if (dance) to(dance, 0.35, k * (1.15 + Math.sin(beat + (i ? 0 : 2.2)) * 0.7), 0.7, k * (0.7 + Math.sin(beat * 2) * 0.4)); if (cheer) to(cheer, 0.1, k * (2.5 + Math.sin(clock * 13) * 0.12), 0.1, k * 0.25); if (a === 5) to(o.act, 0.75, k * 0.12, 0.95, -k * (0.52 + Math.sin(clock * 19) * 0.22));
-          limb(k * 0.245, 0.535 + breathe, 0, [rx, rz], 0.25, [fx, fz], ['sleeve', c.top[l.top]], [['fore', c.skin[l.skin]]], up);
+          if (a === 1 && i) to(o.act, 0.2, 2.1, 0, 0.65 + Math.sin(clock * 11) * 0.5); if (dance) to(dance, 0.35, k * (1.15 + Math.sin(beat + (i ? 0 : 2.2)) * 0.7), 0.7, k * (0.7 + Math.sin(beat * 2) * 0.4)); if (cheer) to(cheer, 0.1, k * (2.5 + Math.sin(clock * 13) * 0.12), 0.1, k * 0.25); if (a === 6) to(o.act, i ? 0.62 : 0.85, i ? -0.12 : -0.5, i ? 0.95 : 0.75, i ? -0.25 : 0.1); if (a === 5) to(o.act, 0.75, k * 0.12, 0.95, -k * (0.52 + Math.sin(clock * 19) * 0.22));
+          limb(k * 0.245, 0.535 + breathe, 0, [rx, rz], 0.25, [fx, fz], ['sleeve', c.top[l.top]], [['fore', c.skin[l.skin]]], up); if (a === 6 && i) (o.hand = o.hand || V()).set(0, -0.25, -0.03).applyMatrix4(lower); // where the rod goes
         }
         const hy = 0.68 + breathe, nod = dance * Math.sin(beat * 2) * 0.1 - lean * 0.7, hz = sway * 0.8; for (const [k, color] of [['head', c.skin[l.skin]], ...(close ? [['face', '#ffffff']] : []), ...(l.style === 1 ? [] : [['under', wear.hair]]), [c.style[l.style], wear.hat]]) put(k, 0, hy, 0, nod, st * 0.68, hz, color, up);
-        const top = gy + lift + hip + (aboard && !o.chair ? 2 : 1.3), d = cam.position.distanceTo(o.tag.position), k = clamp(d / 11, 0.75, 2.1); o.tag.position.set(o.x, top + 0.12 + 0.18 * k, o.z); o.tag.scale.set(o.tag.userData.w * k, o.tag.userData.h * k, 1); o.tag.visible = d < 45;
+        const top = gy + lift + hip + (aboard && !o.chair ? 2 : 1.3), d = cam.position.distanceTo(o.tag.position), k = clamp(d / 11, 0.75, 2.1); o.tag.position.set(o.x, top + 0.12 + 0.18 * k, o.z); o.tag.scale.set(o.tag.userData.w * k, o.tag.userData.h * k, 1); o.tag.visible = d < 45 && !o.quiet;
         if (o.say) { o.sayT -= dt; if (o.sayT <= 0) { drop(o.say); o.say = null; } else { const pop = clamp((4.5 - o.sayT) * 7, 0.01, 1) * k; o.say.position.set(o.x, top + 0.3 + 0.36 * k + 0.36 * k, o.z); o.say.scale.set(o.say.userData.w * pop, o.say.userData.h * pop, 1); } }
       }
       for (const k in parts) { parts[k].instanceMatrix.needsUpdate = true; if (parts[k].instanceColor) parts[k].instanceColor.needsUpdate = true; }

@@ -70,3 +70,5 @@ body.hub { overflow: auto; background: var(--ink); color: #fff; user-select: aut
 #town { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 16px clamp(16px, 3vw, 44px); background: var(--sun); color: var(--ink); font-size: 21px; text-decoration: none; }
 #town strong { font: italic 900 38px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
 #town:hover, #town:focus-visible { background: #ffe566; }
+#level { display: inline-block; margin: 4px 0 0; padding: 2px 14px 4px; background: var(--sun); color: var(--ink); font: italic 800 26px/1.2 "Barlow Condensed", sans-serif; transform: skewX(-8deg); }
+#level[hidden] { display: none; }

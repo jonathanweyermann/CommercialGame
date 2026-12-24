@@ -34,7 +34,12 @@ Without the AWS part, scores are kept in the browser only.
 
 ## The town
 
-A shared place to walk around, meet the other players, watch live runs on big screens and enter the games. It needs its own small server, which so far only runs on your own computer:
+A place to walk around, fish, play table games and enter the games. It comes in two kinds, made from the same page:
+
+- **Solo** needs no server and is what the public site has. You are there alone, the computer plays you at the tables, and everything runs in the browser (`js/solo.js`). A table game you leave halfway is kept.
+- **Live** adds the other players, shared fishing records and live runs on the big screens. It needs its own small server, which so far only runs on your own computer. When the server cannot be reached, the town turns into a solo one by itself and moves back later.
+
+To start the live one:
 
 ```powershell
 node server/town.js
@@ -47,6 +52,9 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 - **Your look** (hat or hair, skin, top, trousers) is the same in town and in all eight games, and people watching you see it too. `Arcade.looks` holds it; `own` in a game's `Forge.rider` call says which colours it takes over.
 - **Rides:** press `E` at the Ferris wheel on the pier or at the bottom of the chairlift in the north, and `E` again to hop off. From the lift you drop into the snow below. Everyone in town sees you riding.
 - **The board shop:** Dez, outside the shop near the start of the street in the east, gives you a mission: finish Hill Bomb and pick a skateboard. Any finish counts, also after going on from a stage or one from before you met Dez. `B` rides the board or puts it on your back, `Space` is an ollie. It rolls on hard ground, gains speed downhill, and the ramps in the skate park throw you back. You ride the same board in Hill Bomb. The mission and the board are kept in the browser (`mission`, `deck`).
+- **Levels:** your best score in each of the eight games is worth up to ten levels, and they add up. Bronze is the third level in a game, silver the fifth and gold the eighth (`Arcade.levels` in `js/arcade.js`). Your level is in front of your name, on the front page and in the "Level" button in town. The browser reports its own level, so somebody determined can fake it.
+- **The games garden,** north of the square: two chess tables, checkers, four in a row and tic tac toe for two, and dots and boxes for two to four. `E` sits down, `F` watches. A game starts when the seats are full (dots and boxes can start with two) and then the seats are locked; anyone else can watch, on the upright board or up close. Every move has a time limit. If you lose the connection or reload, your seat is kept for 40 seconds. Nobody around? Sit down and press "Play the computer" (or "Add a computer" at dots and boxes). A robot takes the chair, plays at a casual level (`js/brain.js`) and gives its seat to the first real person who sits down, who plays on from there.
+- **The pond,** in the north-east by the skate park: Gil gives you a lure once you have finished any one of the eight games, all ten stages. One you finished earlier counts. Then press `E` by the water, pull when the float goes under, hold to reel, and let go when the fish runs. Eels and catfish come out after dark. Everyone sees your catch, and the board shows the five best anglers (kept in `server/data/catches.json`). The lure and your own catches are kept in the browser (`lure`, `fish`).
 - **Stars:** 12 are hidden around town. Finding them all unlocks a gold crown. They are remembered in the browser.
 - **New games:** Topout, Sideways, Big Drop and Ground Rush have buildings further out. Each says "Opening soon" until its picture, `img/<game>.webp`, exists; then the door opens by itself.
 - **Sitting down:** `3` near a bench, a café chair, a bar stool, a picnic table, a log by the fire or the rim of the fountain sits you on it. Anywhere else you sit on the ground.
@@ -57,13 +65,13 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 - **Privacy:** each game's title screen has a switch to keep your runs private.
 - The best run of each game (its first ten minutes) is kept in `server/data/replays-2.json` and shown when nobody is riding. Delete the file to clear them.
 
-`js/land.js` holds the shape of the land and where everything stands, `js/town.js` the walking, camera and screens, `js/plaza.js` the fountain, gardens, kiosk, stage and pigeons, and `js/people.js` the characters. The models are made with Forma from these files in `tools/models/`: `town` (scenery), `townfolk` (characters), `plaza` (the square), `streets` (houses and shops), `outskirts` (cars, food court, skate park, beach) `doors` (what stands beside each game, cabins and the lodge), `life` (animals, camp and lookout) and `starship` (Choirbreaker's landing site). After changing one, rebuild it by name:
+`js/land.js` holds the shape of the land and where everything stands, `js/town.js` the walking, camera and screens, `js/plaza.js` the fountain, gardens, kiosk, stage and pigeons, `js/tables.js` the games garden, `js/pond.js` the pond and the fishing, and `js/people.js` the characters. The models are made with Forma from these files in `tools/models/`: `town` (scenery), `townfolk` (characters), `plaza` (the square), `streets` (houses and shops), `outskirts` (cars, food court, skate park, beach) `doors` (what stands beside each game, cabins and the lodge), `life` (animals, camp and lookout), `garden` (the games garden and the pond) and `starship` (Choirbreaker's landing site). After changing one, rebuild it by name:
 
 ```powershell
 node tools/models.mjs town
 ```
 
-To put the town online, it needs an always-on server that runs `server/town.js`, a `/live` route to it on the same address, the town's page, styles, scripts and models in `tools/deploy.ps1`, and `ONLINE` set to true in `js/live.js`. The link on the front page also has to be switched on in `js/hub.js`.
+To make the public town a live one, run `node server/town.js --host 0.0.0.0 --site https://<the site>` on an always-on machine behind https, put its address in `LIVE` at the top of `js/arcade.js` (like `wss://town.example.com/live`) and deploy. Nothing else has to change. Until then no part of the public site contacts a town server.
 
 A run you leave halfway is kept in the browser, one for each game, until it ends or you start a new one. The game's title screen, the front page and its door in town then offer to keep going. `Trek.stash` saves it; `carry` in each game lists the numbers worth keeping. The scoreboard accepts its score for 30 days.
 
@@ -117,6 +125,9 @@ Take a name off the scoreboard (it asks before each deletion):
 - `js/ski/`: Fall Line, which has its own engine
 - `api/index.js`: the scoreboard service (Lambda and DynamoDB); `api/names.js`: the name filter, shared with the town
 - `town.html`, `town.css`, `js/town.js`, `js/people.js`: the town and its people
+- `js/rules.js`: the rules of the table games, where the tables stand, and the pond's fish; used by the page and by the server
+- `js/host.js`, `js/brain.js`: running the tables, and the computer player; used by the server and by a solo town
+- `js/solo.js`: the town without a server
 - `js/live.js`: sending a run and watching one, used by every game
 - `server/town.js`, `server/socket.js`: the town server; no packages to install
 - `tools/site.yaml`: all AWS resources

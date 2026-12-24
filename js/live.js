@@ -2,11 +2,10 @@
    draws somebody else's run from those numbers with the same game code, about a second behind. No video is involved. */
 const Live = (() => {
   const q = new URLSearchParams(location.search), watching = q.has('watch'), embedded = q.has('embed') && window.parent !== window, town = q.has('town');
-  // The town server only runs on your own computer for now. Set this to true once it is on AWS as well.
-  const ONLINE = false, on = ONLINE || ['localhost', '127.0.0.1'].includes(location.hostname);
+  const on = !!Arcade.SERVER;   // without a live server nothing is sent or watched, and the town is a solo one
   const EVERY = 0.1, DELAY = 1100, SKIP = new Set(['overT', 'latchX', 'latchY', 'prevVy', 'bump', 'warn', 'tip', 'toldManual', 'chainT', 'flowT']);
   const LEAP = { d: 15, F: 15, av: 15, x: 6, y: 6, score: Infinity, time: Infinity };   // a bigger change than this between two updates is a jump, not a movement
-  const url = () => { const u = new URL('live', location.href); u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:'; u.search = ''; return u.href; };
+  const url = () => { const u = new URL(Arcade.SERVER, location.href); u.protocol = u.protocol.replace('http', 'ws'); return u.href; };
   const round = v => Math.round(v * 1000) / 1000, sharing = () => on && !watching && Arcade.store.get('share', true);
   let used = 1, forced = 0, again = 0;
   const seed = () => { used = forced || again || 1 + Math.floor(Math.random() * 1e6); again = 0; return used; };
@@ -68,5 +67,5 @@ const Live = (() => {
     const api = window.Watch = { state, advance(dt) { o.advance(dt); }, next() { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, after: asked })); }, pick(run) { asked = run; if (sock && sock.readyState === 1) sock.send(JSON.stringify({ t: 'watch', game, run })); }, canvas: () => document.getElementById('view') };
     connect(); show(); return { apply, state };
   }
-  return { on, watching, embedded, town, sharing, seed, reuse, get used() { return used; }, start, frame, end, viewer };
+  return { on, url, watching, embedded, town, sharing, seed, reuse, get used() { return used; }, start, frame, end, viewer };
 })();

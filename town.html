@@ -3,9 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>The town - Send It</title>
-<meta name="description" content="Walk around with other players, watch live runs on the big screens and step through a door to play.">
+<meta name="description" content="Explore a small town, go fishing, play chess against a robot and step through a door into eight games.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1d1438">
+<meta property="og:title" content="The town on Send It">
+<meta property="og:description" content="Explore, go fishing, play chess against a robot and step through a door into eight games.">
+<meta property="og:image" content="https://d2fo8dv6l2rbnz.cloudfront.net/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap">
@@ -18,6 +22,7 @@
   <a href="./" class="tb">All games</a>
   <p id="here" role="status">Arriving</p>
   <p id="stars" hidden></p>
+  <button id="rank" class="tb" data-open="levels" aria-expanded="false" hidden></button>
 </header>
 <aside id="riding" hidden><h2>Riding now</h2><div></div></aside>
 <div id="near" hidden><b></b><button id="nplay">Play <kbd>E</kbd></button><button id="nwatch">Watch <kbd>F</kbd></button></div>
@@ -26,16 +31,29 @@
 <div id="stick" hidden><i></i></div>
 <div id="deck" hidden><button id="bdeck">Skate <kbd>B</kbd></button><button id="bollie" hidden>Ollie <kbd>Space</kbd></button></div>
 <section id="talk" role="dialog" aria-labelledby="talkh" hidden><h2 id="talkh"></h2><p></p><div class="decks"></div><div class="say"></div></section>
+<section id="table" role="region" aria-labelledby="tableh" hidden>
+  <header><h2 id="tableh"></h2><p id="teyes"></p></header>
+  <p id="tsay" role="status"></p>
+  <canvas id="tboard" width="800" height="800" tabindex="0" aria-label="The board. Arrow keys choose a square, Enter plays it."></canvas>
+  <div id="tplayers"></div>
+  <div id="tacts"></div>
+</section>
+<section id="fish" aria-label="Fishing" hidden>
+  <p id="fsay" role="status"></p>
+  <div id="fbars"><label>Line<span id="fline"><i></i></span></label><label>Fish<span id="freel"><i></i></span></label></div>
+  <button id="fmain">Pull <kbd>E</kbd></button><button id="fstop">Stop fishing</button>
+</section>
 <nav id="bar">
   <button data-open="emotes" aria-expanded="false">Emotes</button><button data-open="phrases" aria-expanded="false">Say</button><button data-open="looks" aria-expanded="false">Look</button><button id="bmute" aria-pressed="false">Sound on</button>
 </nav>
 <div id="emotes" class="pop" hidden></div>
 <div id="phrases" class="pop" hidden></div>
 <div id="looks" class="pop" hidden></div>
+<div id="levels" class="pop" hidden></div>
 <section id="welcome" hidden>
   <h1>The town</h1>
-  <p>Hang out with other players, explore from the ski lodge to the pier, watch live runs on the big screens, and walk through a door to play.</p>
-  <form class="rider"><label for="wname">What should people call you?</label><div><input id="wname" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nickname"><button>Walk in</button></div><small>Everyone in town can see it.</small></form>
+  <p>Explore from the ski lodge to the pier, go fishing, play chess against a robot, and walk through a door to play.</p>
+  <form class="rider"><label for="wname">What should people call you?</label><div><input id="wname" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Nickname"><button>Walk in</button></div><small>It goes on the scoreboard, where everyone can see it.</small></form>
 </section>
 <section id="moved" role="alertdialog" aria-labelledby="movedh" hidden>
   <h2 id="movedh">You are in town in another tab</h2>
@@ -48,6 +66,7 @@
 <script src="js/real.js"></script>
 <script src="js/look.js"></script>
 <script src="js/kit.js"></script>
+<script src="js/rules.js"></script>
 <script src="js/forge.js"></script>
 <script src="js/models/town.js"></script>
 <script src="js/models/townfolk.js"></script>
@@ -57,9 +76,15 @@
 <script src="js/models/doors.js"></script>
 <script src="js/models/starship.js"></script>
 <script src="js/models/life.js"></script>
+<script src="js/models/garden.js"></script>
 <script src="js/people.js"></script>
 <script src="js/land.js"></script>
 <script src="js/plaza.js"></script>
+<script src="js/brain.js"></script>
+<script src="js/host.js"></script>
+<script src="js/solo.js"></script>
+<script src="js/tables.js"></script>
+<script src="js/pond.js"></script>
 <script src="js/town.js"></script>
 </body>
 </html>

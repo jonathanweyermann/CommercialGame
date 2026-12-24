@@ -1,16 +1,17 @@
 // The town server: who is where, who is riding, and passing live runs on to the people watching.
 //   node server/town.js [--port 5200] [--crowd 12]     then open http://localhost:5200/town.html
+// When the site itself is somewhere else, name it: --host 0.0.0.0 --site https://example.com, and give this server's address in js/arcade.js (SERVER).
 // It also serves the site, so this one command is enough to try everything on your own computer. --crowd adds walking extras for testing.
-const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js");
+const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js"), Rules = require("../js/rules.js"), { createHash } = require("node:crypto");
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
-const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json");
-const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
+const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json"), CATCHES = path.join(__dirname, "data", "catches.json");
+const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, TOP_LEVEL = 81, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".mp4": "video/mp4", ".jpg": "image/jpeg" };
 const server = http.createServer((req, res) => {
   let url; try { url = decodeURIComponent(req.url.split("?")[0]); } catch { res.writeHead(400).end(); return; }
-  if (url === "/live/status") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ ok: true, people: people.size, riding: [...runs.values()].filter(r => r.owner).length })); return; }
+  if (url === "/live/status") { res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", ...(SITE && { "access-control-allow-origin": SITE }) }).end(JSON.stringify({ ok: true, people: people.size, riding: [...runs.values()].filter(r => r.owner).length })); return; }
   if (url === "/") url = "/index.html";
   // Only pages, styles, scripts and pictures: nothing from server/, api/ or tools/
   if (!/^\/([a-z]+\.(html|css)|js\/([a-z]+\/)?[a-z]+\.js|img\/[a-z]+\.(svg|webp|jpg|mp4))$/.test(url)) { res.writeHead(404).end("Not found"); return; }
@@ -27,13 +28,27 @@ const server = http.createServer((req, res) => {
 const people = new Map(), rooms = [], homes = new Map(), // homes: which visitor each browser's secret belongs to, so nobody is in town twice
    num = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v * 100) / 100)) : 0;
 let ids = 0;
-const card = p => [p.id, p.name, p.look, p.x, p.z, p.r, p.a, p.b || 0];
+const card = p => [p.id, p.name, p.look, p.x, p.z, p.r, p.a, p.b || 0, p.lv || 1], level = v => Number.isInteger(v) ? Math.min(TOP_LEVEL, Math.max(1, v)) : 1;
 const toRoom = (room, o, but) => { const b = encode(o); for (const p of room) if (p !== but && p.c) p.c.sendRaw(b); };
-function enter(p) { let room = rooms.find(r => r.size < ROOM); if (!room) rooms.push(room = new Set()); p.room = room; toRoom(room, { t: "join", p: card(p) }); room.add(p); people.set(p.id, p); }
-function leave(p) { if (!p.room) return; p.room.delete(p); people.delete(p.id); toRoom(p.room, { t: "bye", id: p.id }); if (!p.room.size) rooms.splice(rooms.indexOf(p.room), 1); p.room = null; }
+const tables = require("../js/host.js")(toRoom);
+// Someone who lost the connection in the middle of a table game goes back to the room where their seat is kept
+function enter(p) { let room = (p.who && rooms.find(r => tables.kept(r, p.who))) || rooms.find(r => r.size < ROOM); if (!room) { rooms.push(room = new Set()); room.tables = tables.make(); } p.room = room; toRoom(room, { t: "join", p: card(p) }); room.add(p); people.set(p.id, p); if (p.who) tables.back(p); }
+function leave(p) { if (!p.room) return; tables.gone(p); p.room.delete(p); people.delete(p.id); toRoom(p.room, { t: "bye", id: p.id }); tidyRoom(p.room); p.room = null; }
+function tidyRoom(room) { if (!room.size && !tables.kept(room)) rooms.splice(rooms.indexOf(room), 1); }
+setInterval(() => { for (const room of [...rooms]) { tables.tick(room); tidyRoom(room); } }, 1000);
 setInterval(() => { // everyone who moved, ten times a second
   for (const room of rooms) { const moved = []; for (const p of room) if (p.dirty) { p.dirty = false; moved.push([p.id, p.x, p.z, p.r, p.a, p.b || 0]); } if (moved.length) toRoom(room, { t: "mv", p: moved }); }
 }, 100);
+
+// ---------- the pond ----------
+// The heaviest fish of the best five anglers, for the board beside the water. `by` tells them apart and stays here.
+let catches = []; try { catches = JSON.parse(fs.readFileSync(CATCHES, "utf8")); } catch { /* none yet */ }
+const board = () => catches.map(({ name, k, kg }) => ({ name, k, kg }));
+function caught(p, k, kg) {
+  const f = Rules.FISH[k], now = Date.now(); if (!f || p.a !== FISHING || !(kg >= f.lo && kg <= f.hi) || now - (p.fished || 0) < 4000 || Rules.edge(p.x, p.z) > 6) return; p.fished = now; kg = Math.round(kg * 10) / 10; toRoom(p.room, { t: "fish", id: p.id, k, kg });
+  if (k === Rules.BOOT || (catches.length > 4 && kg <= catches[4].kg)) return; const by = p.who ? createHash("sha256").update(p.who).digest("hex").slice(0, 12) : "", mine = catches.find(q => q.by === by); if (mine && mine.kg >= kg) return;
+  catches = [...catches.filter(q => q !== mine), { name: p.name, k, kg, by }].sort((a, b) => b.kg - a.kg).slice(0, 5); for (const room of rooms) toRoom(room, { t: "catches", list: board() }); fs.mkdir(path.dirname(CATCHES), { recursive: true }, () => fs.writeFile(CATCHES, JSON.stringify(catches), () => {}));
+}
 
 // ---------- runs ----------
 // A run is a first message plus small changes. `state` holds everything so far, so a late viewer can start from it.
@@ -78,7 +93,7 @@ function tidy(v, deep = 0) {
   const o = {}; for (const k of Object.keys(v).slice(0, 90)) if (/^[A-Za-z_]\w{0,15}$/.test(k) && k !== "__proto__") o[k] = tidy(v[k], deep + 1); return o;
 }
 
-attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin).host === req.headers.host, c => {
+attach(server, "/live", req => { const from = req.headers.origin; if (!from || from === SITE) return true; try { return new URL(from).host === req.headers.host; } catch { return false; } }, c => {
   const p = { id: ++ids, c, name: "", look: "", x: 0, z: 0, r: 0, a: 0, b: 0, budget: 60 }, w = { c, game: "", run: null };
   const refill = setInterval(() => { p.budget = Math.min(90, p.budget + 15); }, 500);
   const rename = n => { p.name = cleanName(n) || "Visitor"; };
@@ -86,10 +101,17 @@ attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin
   c.onmessage = m => {
     if (--p.budget < 0) { if (p.budget < -200) c.close(1008); return; }
     switch (m.t) {
-      case "town": if (p.room) return; if (/^[a-z0-9]{28}$/.test(m.who)) { const old = homes.get(p.who = m.who); homes.set(p.who, p); if (old) { old.c.send({ t: "moved" }); leave(old); old.c.close(4001); } } rename(m.name); p.look = /^[0-9a-z]{1,8}$/.test(m.look) ? m.look : "0"; move(p, m.at); enter(p); c.send({ t: "all", you: p.id, p: [...p.room].map(card), ...(listed ? JSON.parse(listed) : { list: [], old: Object.keys(best) }) }); break;
-      case "me": if (p.room) { rename(m.name); if (/^[0-9a-z]{1,8}$/.test(m.look)) p.look = m.look; toRoom(p.room, { t: "me", id: p.id, name: p.name, look: p.look }); } break;
+      case "town": if (p.room) return; if (/^[a-z0-9]{28}$/.test(m.who)) { const old = homes.get(p.who = m.who); homes.set(p.who, p); if (old) { old.c.send({ t: "moved" }); leave(old); old.c.close(4001); } } rename(m.name); p.look = /^[0-9a-z]{1,8}$/.test(m.look) ? m.look : "0"; p.lv = level(m.lv); move(p, m.at); enter(p); c.send({ t: "all", you: p.id, p: [...p.room].map(card), tables: p.room.tables.map(tables.view), catches: board(), ...(listed ? JSON.parse(listed) : { list: [], old: Object.keys(best) }) }); break;
+      case "me": if (p.room) { rename(m.name); if (/^[0-9a-z]{1,8}$/.test(m.look)) p.look = m.look; p.lv = level(m.lv); toRoom(p.room, { t: "me", id: p.id, name: p.name, look: p.look, lv: p.lv }); tables.renamed(p); } break;
       case "at": if (p.room) { move(p, m.at); p.dirty = true; } break;
       case "say": if (p.room && Number.isInteger(m.i) && m.i >= 0 && m.i < PHRASES) toRoom(p.room, { t: "say", id: p.id, i: m.i }, p); break;
+      case "sit": if (p.room) tables.sit(p, m.n); break;
+      case "local": if (p.room) tables.local(p); break;
+      case "up": if (p.room) tables.up(p); break;
+      case "go": if (p.room) tables.go(p); break;
+      case "play": if (p.room) tables.play(p, m.m); break;
+      case "look": if (p.room) tables.look(p, m.n); break;
+      case "fish": if (p.room) caught(p, m.k, m.kg); break;
       case "start": endRun(p, false); if (!GAMES.includes(m.game) || !Number.isInteger(m.seed)) return; rename(m.name); p.riding = { id: "run-" + (++ids), owner: p, game: m.game, name: p.name, look: /^[0-9]{5}$/.test(m.look) ? m.look : "", seed: m.seed, state: {}, ts: 0, rec: [] }; runs.set(p.riding.id, p.riding); break;
       case "s": { const r = p.riding; if (!r || !m.s || typeof m.s !== "object" || !(m.ts > r.ts)) return; const s = tidy(m.s); if (r.rec.length < MAX_FRAMES) r.rec.push([m.ts, s]); const first = !r.ts; apply(r, m.ts, s); if (first) for (const q of watchers) if (q.game === r.game && (!q.run || !q.run.owner)) show(q, r); break; }
       case "end": endRun(p, true); break;
@@ -97,9 +119,9 @@ attach(server, "/live", req => !req.headers.origin || new URL(req.headers.origin
     }
   };
 });
-// What someone is doing: an emote, or 10 and up for a seat on a ride, in steps of 30 for each emote in it
+// What someone is doing: an emote, 6 for fishing, or 10 and up for a seat on a ride, in steps of 30 for each emote in it
 // The last number is a skateboard: which of the six, plus 10 when riding it and 20 in the air
-function move(p, at) { if (!Array.isArray(at)) return; p.b = Number.isInteger(at[4]) && at[4] > 0 && at[4] < 27 && at[4] % 10 > 0 && at[4] % 10 < 7 ? at[4] : 0; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= EMOTES) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
+function move(p, at) { if (!Array.isArray(at)) return; p.b = Number.isInteger(at[4]) && at[4] > 0 && at[4] < 27 && at[4] % 10 > 0 && at[4] % 10 < 7 ? at[4] : 0; p.x = num(at[0], -EDGE, EDGE); p.z = num(at[1], -EDGE, EDGE); p.r = num(at[2], -10, 10); p.a = Number.isInteger(at[3]) && ((at[3] >= 0 && at[3] <= FISHING) || (at[3] >= 10 && at[3] < 10 + 30 * (EMOTES + 1) && (at[3] - 10) % 30 < SEATS)) ? at[3] : 0; }
 
 // ---------- extras for testing ----------
 const EXTRA = ["Ada", "Bo", "Cruz", "Dev", "Esme", "Finn", "Gus", "Hana", "Iris", "Jun", "Kai", "Lola", "Milo", "Nia", "Otto", "Pia"];
@@ -110,7 +132,7 @@ const SPOTS = [[0, -12, 1.5, [1, 3, 4]], [12, 0, 1.5, [0, 2, 5]], [0, 12, 1.5, [
 SPOTS[0][3].push(8); SPOTS[1][3].push(8, 17); SPOTS[2][3].push(24); SPOTS[3][3].push(24);
 for (let i = 0; i < CROWD; i++) {
   const R = Math.random, pick = a => a[Math.floor(R() * a.length)]; let at = Math.floor(R() * (i % 3 ? 8 : SPOTS.length)); const near = k => { const [x, z, s] = SPOTS[k]; return [x + (R() - 0.5) * 2 * s, z + (R() - 0.5) * 2 * s]; }, [x, z] = near(at);
-  const p = { id: ++ids, c: null, name: EXTRA[i % 16] + (i > 15 ? " " + (1 + (i >> 4)) : ""), look: [6, 5, 3, 6, 4].map(n => Math.floor(R() * n)).join(""), x, z, r: R() * 6, a: 0, tx: x, tz: z, w: R() * 5 }; enter(p);
+  const p = { id: ++ids, c: null, name: EXTRA[i % 16] + (i > 15 ? " " + (1 + (i >> 4)) : ""), look: [6, 5, 3, 6, 4].map(n => Math.floor(R() * n)).join(""), x, z, r: R() * 6, a: 0, lv: 1 + Math.floor(R() ** 2 * 40), tx: x, tz: z, w: R() * 5 }; enter(p);
   setInterval(() => {
     p.w -= 0.1; const dx = p.tx - p.x, dz = p.tz - p.z, l = Math.hypot(dx, dz);
     if (p.w > 0) return; if (p.a) { p.a = 0; p.dirty = true; }

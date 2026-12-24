@@ -1,5 +1,8 @@
 /* Shared by every page: the list of games, who is playing, the scoreboard, and the screens around a run. */
 const Arcade = (() => {
+  // The live town: other people, and watching runs as they happen. It needs server/town.js running all the time, which so far only happens on your own
+  // computer. Everywhere else the town is a solo one (solo.js). Once there is a server, put its address here, like 'wss://town.example.com/live'.
+  const LIVE = '', SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'live' : LIVE;
   const GAMES = {
     ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [40000, 150000, 350000] },
     skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [40000, 130000, 280000] },
@@ -43,6 +46,15 @@ const Arcade = (() => {
     random: () => KEYS.map(k => Math.floor(Math.random() * (k === 'style' ? 3 : LOOK[k].length))).join(''),
     mine() { let l = store.get('look', ''); if (!/^\d{5}$/.test(l)) store.set('look', l = looks.random()); return l; },
     colors(o) { return { top: LOOK.top[o.top], legs: LOOK.legs[o.legs], skin: LOOK.skin[o.skin], hat: o.style === 3 ? '#ffc81f' : LOOK.hat[o.hat], shoe: LOOK.top[(o.top + 2) % 6], hair: LOCKS[(o.hat + o.skin) % 4], style: LOOK.style[o.style] }; }
+  };
+  // ---------- levels ----------
+  // Your best score in each of the eight games is worth up to ten levels, and they add up. Bronze is the third level in a game, silver the fifth and gold the eighth.
+  const levels = {
+    MAX: 10,
+    steps(id) { const [b, s, g] = GAMES[id].medals; return [b * 0.2, b * 0.55, b, (b + s) / 2, s, s + (g - s) / 3, s + (g - s) * 2 / 3, g, g * 1.5, g * 2.25].map(v => Math.round(v / 500) * 500); },
+    best(id) { const s = store.get('scores', []).find(q => q.game === id); return Math.max(store.get('best.' + id, 0), s ? s.score : 0); },
+    of: (id, score = levels.best(id)) => levels.steps(id).filter(v => score >= v).length,
+    all() { const games = Object.keys(GAMES).map(id => { const best = levels.best(id), n = levels.of(id, best); return { id, best, n, next: levels.steps(id)[n] }; }); return { level: 1 + games.reduce((a, g) => a + g.n, 0), games }; }
   };
   function setName(s) { const n = clean(s); if (!n) return false; me.name = n; store.set('player', me); return true; }
 
@@ -116,7 +128,7 @@ const Arcade = (() => {
       if (full) r.append(el('td', 'w', ago(s.at)));
     });
   }
-  return { looks, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
+  return { SERVER, looks, levels, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
 })();
 
 /* Title, pause and end-of-run screens plus the in-run display. The game supplies the words. */
@@ -193,12 +205,13 @@ ${c.action ? `<button id="act" aria-label="${c.action}">${c.action}</button>` : 
 
   function over({ score, title, stats, note = '', win = false }) {
     score = Math.max(0, Math.round(score));
-    const record = score > best(); if (record) store.set('best.' + cfg.id, score);
+    const was = Arcade.levels.all().level, record = score > best(); if (record) store.set('best.' + cfg.id, score); const now = Arcade.levels.all().level;
     $('overhead').textContent = record && !win ? 'Best run yet' : title; $('over').classList.toggle('won', win);
     $('fscore').textContent = score.toLocaleString();
     $('fbest').textContent = record ? '' : `Best ${best().toLocaleString()}`;
     const m = Arcade.medal(cfg.id, score); $('fmedal').textContent = '';
     if (m.won) $('fmedal').append(el('span', 'medal ' + m.won.toLowerCase(), m.won + ' medal')); if (m.next) $('fmedal').append(el('span', '', `${m.next} at ${m.at.toLocaleString()}`));
+    if (now > was) $('fmedal').prepend(el('span', 'medal levelup', `Level up! You are level ${now}`));
     $('fstats').textContent = '';
     for (const [k, v] of stats) { const d = el('div'); d.append(el('dt', '', k), el('dd', '', String(v))); $('fstats').append(d); }
     last = { score, note }; $('miniboard').textContent = ''; $('boardnote').textContent = ''; $('boardhead').textContent = '';

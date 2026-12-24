@@ -5,7 +5,7 @@
 
   function bestLine(id, best) {
     const e = el('span', 'best'), m = Arcade.medal(id, best);
-    if (store.get('beat.' + id, false)) e.append(el('span', 'medal beaten', 'Beaten')); if (m.won) e.append(el('span', 'medal ' + m.won.toLowerCase(), m.won));
+    if (store.get('beat.' + id, false)) e.append(el('span', 'medal beaten', 'Beaten')); if (m.won) e.append(el('span', 'medal ' + m.won.toLowerCase(), m.won)); const n = Arcade.levels.of(id); if (n) e.append(el('span', 'medal rank', `${n} ${n === 1 ? 'level' : 'levels'}`));
     const kept = Arcade.runs.get(id); if (kept) e.append(el('span', 'medal kept', `Keep going, stage ${kept.stage + 1}`));
     e.append(el('span', '', best ? `Your best: ${best.toLocaleString()}` : `${m.next} at ${m.at.toLocaleString()}`)); return e;
   }
@@ -30,7 +30,7 @@
     if (i >= 0 && step && (Math.abs(step) === 1 || all[i + step])) { e.preventDefault(); all[(i + step + all.length) % all.length].focus(); }
   });
 
-  const field = $('name'); field.value = me.name;
+  const field = $('name'), rank = Arcade.levels.all(); field.value = me.name; $('level').hidden = rank.level < 2; $('level').textContent = `Level ${rank.level}`;
   function named() { $('rider').classList.toggle('set', !!me.name); $('save').textContent = me.name ? 'Change' : 'Save'; }
   $('rider').addEventListener('submit', e => {
     e.preventDefault();
@@ -40,8 +40,8 @@
   // Keep a typed name even if Save was not pressed before choosing a game
   $('games').addEventListener('click', () => setName(field.value)); named();
 
-  // The town needs its own server, which only runs on your own computer for now
-  if (['localhost', '127.0.0.1'].includes(location.hostname)) fetch('live/status').then(r => r.ok ? r.json() : null).then(s => { if (!s) return; const a = $('town'); a.hidden = false; a.lastElementChild.textContent = s.people ? `${s.people} ${s.people === 1 ? 'person is' : 'people are'} there now` : 'Meet people and watch live runs'; }).catch(() => {});
+  // Says how many people are in town when there is a live one
+  if (Arcade.SERVER) fetch(Arcade.SERVER.replace(/^ws/, 'http') + '/status').then(r => r.ok ? r.json() : null).then(s => { if (!s) return; $('town').lastElementChild.textContent = s.people ? `${s.people} ${s.people === 1 ? 'person is' : 'people are'} there now` : 'Meet people and watch live runs'; }).catch(() => {});
 
   let shown = 'all';
   for (const id of ['all', ...Object.keys(GAMES), 'overall']) {

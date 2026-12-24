@@ -1,10 +1,10 @@
 /* The town's land: its shape, paths and scenery, and what you can stand on or bump into. Used by town.js.
    The north is snow, the east the city, the south the beach and the west the desert. Heights come from ground(x, z), so every page agrees on them. */
 const Land = (() => {
-  const T = THREE, { clamp, lerp, smooth, noise, rng, TAU } = Kit, hyp = Math.hypot, EDGE = 106, WATER = -0.35;
+  const T = THREE, { clamp, lerp, smooth, noise, rng, TAU } = Kit, { POND, JETTY, TABLES } = Rules, hyp = Math.hypot, EDGE = 106, WATER = -0.35;
 
   // ---------- places ----------
-  const LAKE = [-31, -76, 13], HILL = [36, -83], LODGE = [-3, -84], MESA = [-86, 31], RAMP = [[-64, 13], [-77, 27]], LIGHT = [-66, 59], PIER = { x: 18, z0: 50, z1: 91, w: 2.05, end: [5, 31, 91, 102] }, WHEEL = [18, 97], FIRE = [-18.5, 18.5], MILL = [-88, -27], CAMP = [-74, -31], SKATE = [77, -41], SHOP = [45, -13], DEZ = [47.4, -7.2], FOOD = [77, 41], TOP = [103, 0];
+  const LAKE = [-31, -76, 13], HILL = [36, -83], LODGE = [-3, -84], MESA = [-86, 31], RAMP = [[-64, 13], [-77, 27]], LIGHT = [-66, 59], PIER = { x: 18, z0: 50, z1: 91, w: 2.05, end: [5, 31, 91, 102] }, WHEEL = [18, 97], FIRE = [-18.5, 18.5], MILL = [-88, -27], CAMP = [-74, -31], SKATE = [77, -41], SHOP = [45, -13], DEZ = [47.4, -7.2], FOOD = [77, 41], TOP = [103, 0], GIL = [55.7, -43.6], RECORDS = [61.6, -44.4], BANK = 0.5;
   // Each path: half its width, then its corners.
   const ring = [...Array(33)].map((_, i) => { const a = i / 32 * TAU, s = Math.exp(-(((a - Math.PI) / 0.5) ** 2)), r = 46.5 - 4.5 * s; return [Math.sin(a) * r, -Math.cos(a) * r]; });
   const PATHS = [
@@ -14,7 +14,7 @@ const Land = (() => {
     [1.6, [0, -46], [-1, -60], [-3, -74]], [1.5, [-1, -60], [-10, -66], [-18, -72]], [1.6, [0, -50], [12, -60], [20, -72], [28, -79], [36, -83]],
     [1.9, [18, 38], [18, 52]], [1.5, [-41, 22], [-57, 34], [-64, 48], [-65, 55]], [1.6, [-46, 0], [-58, 1], [-66, 0], [-76, -8], [-84, -21]], [1.6, [-58, 1], ...RAMP, MESA], [1.4, [-76, -8], [-74, -24]],
     [1.7, [-44, -12.4], [-57, -16]],
-    [1.7, [36, 32], [52, 38], [66, 41]], [1.7, [39, -35], [54, -39], [66, -41]]
+    [1.7, [36, 32], [52, 38], [66, 41]], [1.7, [39, -35], [54, -39], [66, -41]], [1.2, [57.6, -39.8], [58, -44.6]]
   ];
   const seg = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return [hyp(x - ax - dx * t, z - az - dz * t), t]; };
   // Asked for hundreds of thousands of times while the town is built, so it works on plain numbers
@@ -38,6 +38,7 @@ const Land = (() => {
       for (const [fx, fz, fr, fh] of flats) { const e = hyp(x - fx, z - fz); if (e < fr + 9) h = lerp(fh, h, smooth(fr, fr + 9, e)); }
       { const e = hyp(x - HILL[0], z - HILL[1]); if (e < 27) h = lerp(h, 10.5, dome(Math.max(0, e - 5) / 22)); }
       if (d > 0) h -= Math.min(7, d * 0.075 + d * d * 0.0011);
+      if (x > 34 && z < -30) { const e = Rules.edge(x, z); if (e < 9) h = e < 1 ? lerp(-1.7, BANK, smooth(-2.4, 1, e)) : lerp(BANK, h, smooth(3, 9, e)); }
       { const e = hyp(x - LIGHT[0], z - LIGHT[1]) + (n - 0.5) * 3; if (e < 17) h = lerp(3.4, h, smooth(8.5, 15, e)); }
       { const e = hyp(x - MESA[0], z - MESA[1]) + (n - 0.5) * 2.4, [q, t] = seg(x, z, ...RAMP), top = 7.4; h = Math.max(lerp(h, top, 1 - smooth(10, 13.4, e)), t > 0 && q < 5 ? lerp(h, lerp(0.8, top, t), 1 - smooth(2.4, 4.6, q)) : -9); }
     }
@@ -46,16 +47,16 @@ const Land = (() => {
   const onPier = (x, z) => (Math.abs(x - PIER.x) < PIER.w && z > PIER.z0 && z <= PIER.z1) || (x > PIER.end[0] && x < PIER.end[1] && z > PIER.end[2] && z < PIER.end[3]);
   function floor(x, z) { // what your feet are on
     if (hyp(x + 12.4, z + 18.8) < 6.1) return 0.1; // the deck of the coffee kiosk
-    const h = ground(x, z); if (z > PIER.z0 - 0.1 && onPier(x, z)) return Math.max(h, 1.22 * smooth(PIER.z0, PIER.z0 + 5, z)); if (hyp(x - HILL[0], z - HILL[1]) < 3.5) return h + 0.32; return h;
+    const h = ground(x, z); if (Rules.onJetty(x, z)) return Math.max(h, 0.62); if (z > PIER.z0 - 0.1 && onPier(x, z)) return Math.max(h, 1.22 * smooth(PIER.z0, PIER.z0 + 5, z)); if (hyp(x - HILL[0], z - HILL[1]) < 3.5) return h + 0.32; return h;
   }
   // Hard ground, where a skateboard rolls: paths, the square, the street with its pavements, the skate park, the top of the hill, the food court and the pier
   function paved(x, z) {
-    if (hyp(x, z) < 14 || onPier(x, z) || pathDist(x, z) < 0.4) return true; if (x < Math.abs(z)) return false;
+    if (hyp(x, z) < 14 || onPier(x, z) || Rules.onJetty(x, z) || (Math.abs(x - 9.7) < 6.9 && Math.abs(z + 22.6) < 6.4) || pathDist(x, z) < 0.4) return true; if (x < Math.abs(z)) return false;
     const az = Math.abs(z), street = Math.min(Math.max(az - 6.2, 38.5 - x, x - 105), Math.max(Math.abs(x - 72) - 4.6, az - 36));
     return street < 2.7 || hyp(x - SKATE[0], z - SKATE[1]) < 11.7 || hyp(x - TOP[0], z - TOP[1]) < 9 || hyp(x - FOOD[0], z - FOOD[1]) < 11;
   }
   const onIce = (x, z) => hyp(x - LAKE[0], z - LAKE[1]) < LAKE[2] - 0.6;
-  const AREAS = [[0, 0, 15, 'The square'], [...LAKE, 'The frozen lake'], [...HILL, 8, 'The lookout'], [LODGE[0], LODGE[1] + 6, 9, 'The lodge'], [77, 0, 24, 'Bomb Hill'], [...SKATE, 13, 'The skate park'], [45.5, -7, 4.6, 'The board shop'], [...FOOD, 12, 'The food court'], [18, 46, 7, 'The beach'], [-14, 49, 9, 'The beach bar'], [18, 97, 12, 'The pier'], [...LIGHT, 10, 'The lighthouse'], [-66, 0, 7, 'The arch'], [...MESA, 9, 'The mesa'], [...MILL, 9, 'The windmill'], [...CAMP, 9, 'The camp']];
+  const AREAS = [[0, 0, 15, 'The square'], [9.6, -22.8, 6.6, 'The games garden'], [POND.x, POND.z, 11.5, 'The pond'], [...LAKE, 'The frozen lake'], [...HILL, 8, 'The lookout'], [LODGE[0], LODGE[1] + 6, 9, 'The lodge'], [77, 0, 24, 'Bomb Hill'], [...SKATE, 13, 'The skate park'], [45.5, -7, 4.6, 'The board shop'], [...FOOD, 12, 'The food court'], [18, 46, 7, 'The beach'], [-14, 49, 9, 'The beach bar'], [18, 97, 12, 'The pier'], [...LIGHT, 10, 'The lighthouse'], [-66, 0, 7, 'The arch'], [...MESA, 9, 'The mesa'], [...MILL, 9, 'The windmill'], [...CAMP, 9, 'The camp']];
   const area = (x, z) => { for (const [ax, az, r, n] of AREAS) if (hyp(x - ax, z - az) < r) return n; return ''; };
   const STARS = [[36, -83], [-31, -76], [-3, -93.5], [84, 18.5], [79.5, -46.5], [71, 47], [28.5, 100], [-66, 66.8], [-66, 0], [-91, 34], [-84.5, -32], [100, -7]];
 
@@ -88,6 +89,7 @@ const Land = (() => {
           vec3 c=mix(mix(sand,snow,step(q.y,0.)),mix(dirt,city,step(0.,q.x)),edge(ax-az));
           float beach=smoothstep(.5,-.4,vP.y+n1*.5)*smoothstep(44.,58.,p.y); c=mix(c,sand,beach);
           vec3 ice=mix(c_ice,c_deep,.6*smoothstep(.3,.8,vn(p*.16+3.))); ice+=.22*smoothstep(.035,.0,abs(vn(p*.4)-.5))+.12*smoothstep(.03,.0,abs(vn(p*1.1+7.)-.5)); c=mix(c,ice,edge(-M.g)); c=mix(c,c_snow,edge(-M.g)*smoothstep(-1.6,-.2,M.g)*.8);
+          { vec2 pd=p-vec2(${POND.x.toFixed(1)},${POND.z.toFixed(1)}); if(dot(pd,pd)<520.){ float pa=atan(pd.y,pd.x), pe=length(pd)-(${POND.r.toFixed(1)}+1.1*sin(pa*2.+1.)+.7*sin(pa*3.)); c=mix(c,grass,smoothstep(10.5,7.,pe+(n1-.5)*4.)); c=mix(c,c_wet*.92,smoothstep(1.7,.6,pe+(n2-.5)*1.3)); c=mix(c,vec3(.11,.17,.10),smoothstep(.3,-1.9,pe)); } }
           float path=max(M.r,-(r-9.)); vec2 b=p*.62; b.x+=.5*floor(b.y); float slab=max(joint(b.x,.025),joint(p.y*.62,.025)); vec3 paved=mix(mix(c_plaza,c_tile,.8*h2(floor(b+.5)*1.7)),c_line,slab*.55); paved=mix(paved,paved*mix(vec3(1.),c*1.35,.45),smoothstep(38.,58.,r));
           float roadHere=edge(-street)*step(0.,q.x)*edge(ax-az); path+=roadHere*9.; float rough=(n2-.5)*.7*smoothstep(38.,58.,r); c=mix(c,c*.84,(1.-smoothstep(0.,1.1,path+rough))*step(14.,r)); c=mix(c,paved,edge(-path-rough)); c=mix(c,c_line*1.08,edge(.24-abs(path+.1))*step(14.,r)*(1.-smoothstep(38.,50.,r)));
           float ang=atan(p.y,p.x)/6.28318, rg=floor(r/1.7), k=6.*(rg+1.); float disc=max(joint(r/1.7,.018),joint(ang*k+rg*.37,.018*k/(r*3.7+1.))); vec3 plaza=mix(mix(c_plaza,c_tile,.85*h2(vec2(floor(ang*k+rg*.37+.5),rg))),c_line,disc*.55);
@@ -138,7 +140,7 @@ const Land = (() => {
     const put = (k, x, z, ry = 0, s = 1, c, dy = 0) => many[k].put(x, ground(x, z) + dy, z, ry, s, c);
     const PASTEL = ['#ffb09c', '#8fd8c4', '#ffd483', '#b7a4f2', '#f6a3c6', '#9cc8f5'], BRIGHT = ['#ff5a7a', '#ffd61f', '#00a79d', '#1f6bff', '#ff8a1f', '#8a5cff'], pick = a => a[Math.floor(R() * a.length)];
     // Free ground: away from paths, places and anything already standing there
-    const keep = [[...LAKE], [...HILL, 5], [...LODGE, 11], [...SKATE, 13], [...FOOD, 12.5], [...TOP, 9], [...MILL, 6], [...CAMP, 8], [...MESA, 9], [...LIGHT, 7], ...places.map(p => [p.nx * (p.f + 2.5), p.nz * (p.f + 2.5), 11]), ...places.map(p => [p.nx * (p.f - 6), p.nz * (p.f - 6), 7])];
+    const keep = [[...LAKE], [POND.x, POND.z, 12.5], ...TABLES.map(t => [t.x, t.z, 2.6]), [...HILL, 5], [...LODGE, 11], [...SKATE, 13], [...FOOD, 12.5], [...TOP, 9], [...MILL, 6], [...CAMP, 8], [...MESA, 9], [...LIGHT, 7], ...places.map(p => [p.nx * (p.f + 2.5), p.nz * (p.f + 2.5), 11]), ...places.map(p => [p.nx * (p.f - 6), p.nz * (p.f - 6), 7])];
     const clear = (x, z, r) => { if (hyp(x, z) < 24 + r || pathDist(x, z) < r + 0.5) return false; for (const [a, b, c] of keep) if (hyp(x - a, z - b) < c + r) return false; for (const [a, b, c] of stops) if (hyp(x - a, z - b) < c + r) return false; for (const [a, b, w, d] of blocks) if (hyp(x - a, z - b) < Math.max(w, d) + r) return false; return true; };
     const side = (x, z) => Math.abs(z) > Math.abs(x) ? z < 0 ? 'n' : 's' : x > 0 ? 'e' : 'w';
     function scatter(n, where, r, lo, hi, fn) { for (let i = 0, t = 0; i < n && t < n * 14; t++) { const a = R() * TAU, d = Math.sqrt(lerp(lo * lo, hi * hi, R())), x = Math.sin(a) * d, z = -Math.cos(a) * d; if (side(x, z) !== where || (where === 's' && z > shore(x) - 2) || (where === 'e' && (Math.abs(z) < 19 + r || Math.abs(x - 72) < 8 + r && Math.abs(z) < 38)) || (z > 20 && z > shore(x) - 6) || !clear(x, z, r)) continue; fn(x, z, i); i++; } }
@@ -155,12 +157,12 @@ const Land = (() => {
     [[-190, -34, 46, 58], [-214, 40, 56, 72], [-168, 66, 30, 40], [-196, -104, 44, 46], [-158, -76, 22, 30], [-250, 6, 70, 90]].forEach(([x, z, r, h]) => many.tmesa.put(x, -1, z, R() * 6, [r, h, r]));
 
     // ---------- the square ----------
-    add('tlamp', 44); add('tglobe', 44, { mat: globes, shadow: false }); add('tbench', 20); add('tplanter', 18); add('tflag', 40, { mat: cloth }); add('ttyre', 60); add('tpicnic', 8); const lamps = [];
+    add('tlamp', 50); add('tglobe', 50, { mat: globes, shadow: false }); add('tbench', 24); add('tplanter', 18); add('tflag', 40, { mat: cloth }); add('ttyre', 60); add('tpicnic', 8); const lamps = [];
     const perches = [];
     const lamp = (x, z) => { put('tlamp', x, z); put('tglobe', x, z, 0, 1, '#ffffff', 4.05); stop(x, z, 0.28); lamps.push([x, ground(x, z), z]); }, bench = (x, z, face) => { put('tbench', x, z, face); stop(x, z, 0.85); for (const s of [-0.52, 0.52]) perches.push([x + Math.cos(face) * s, z - Math.sin(face) * s, face + Math.PI, 0.56]); };
     for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + TAU / 16; lamp(Math.cos(a) * 14.7, Math.sin(a) * 14.7); }
     for (const a of [0.4, 1.17, 1.97, 2.74, 3.54, 4.31, 5.11, 5.88]) { const x = Math.cos(a) * 9.3, z = Math.sin(a) * 9.3; bench(x, z, Math.atan2(-x, -z)); }
-    for (const a of [0.24, 1.33, 1.81, 2.9, 3.38, 4.47, 4.95, 6.04]) { const x = Math.cos(a) * 19.5, z = Math.sin(a) * 19.5; if (pathDist(x, z) < 1.4) continue; put('tplanter', x, z); put('ttree', x, z, a * 3, 0.82, '#ffffff', 0.45); for (let i = 0; i < 3; i++) { const b = i * 2.1 + a; many.tflowers.put(x + Math.cos(b) * 0.62, 0.5, z + Math.sin(b) * 0.62, b, 0.8, BRIGHT[(i + Math.round(a)) % 6]); } stop(x, z, 1.25); }
+    for (const a of [0.24, 1.33, 1.81, 2.9, 3.38, 4.47, 4.95, 6.04]) { const x = Math.cos(a) * 19.5, z = Math.sin(a) * 19.5; if (pathDist(x, z) < 1.4 || TABLES.some(t => hyp(x - t.x, z - t.z) < 3)) continue; put('tplanter', x, z); put('ttree', x, z, a * 3, 0.82, '#ffffff', 0.45); for (let i = 0; i < 3; i++) { const b = i * 2.1 + a; many.tflowers.put(x + Math.cos(b) * 0.62, 0.5, z + Math.sin(b) * 0.62, b, 0.8, BRIGHT[(i + Math.round(a)) % 6]); } stop(x, z, 1.25); }
     for (const p of places) for (const s of [-1, 1]) { const l = s * 12.2, r = p.f - 1.2, x = p.nx * r - p.nz * l, z = p.nz * r + p.nx * l; put('tflag', x, z, p.ry + (s > 0 ? Math.PI : 0), 1, p.g.color); stop(x, z, 0.2); lamp(p.nx * (p.f - 1.4) - p.nz * s * 9.8, p.nz * (p.f - 1.4) + p.nx * s * 9.8); }
     // Festoon lights from lamp to lamp
     { const n = 9, bulbs = G.props(new T.SphereGeometry(0.07, 7, 5), new T.MeshBasicMaterial(), n * 8, false), pts = []; for (let i = 0; i < 8; i++) { const [ax, , az] = lamps[i], [bx, , bz] = lamps[(i + 1) % 8]; let last = null; for (let k = 0; k <= n; k++) { const t = k / n, p = [lerp(ax, bx, t), 4.5 - Math.sin(t * Math.PI) * 0.75, lerp(az, bz, t)]; if (last) pts.push(...last, ...p); last = p; if (k < n) bulbs.put(p[0], p[1] - 0.1, p[2], 0, 1, ['#ffd61f', '#ff7a94', '#7fe8dd', '#ffffff', '#b59cff'][(i * n + k) % 5]); } } bulbs.done(); scene.add(bulbs.mesh); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); scene.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: '#1d1438' }))); }
@@ -212,6 +214,10 @@ const Land = (() => {
       [[4.4, -3.4, '#12a096'], [-8.6, -1.6, '#ff5a7a'], [2.4, 8.6, '#ffd61f']].forEach(([x, z, c]) => { put('obin', fx + x, fz + z, 0, 1, c); stop(fx + x, fz + z, 0.35); }); swag([[fx - 9, fz - 5, 4.4], [fx + 2, fz - 9, 4.4], [fx + 6.5, fz + 1, 3.3], [fx - 2, fz + 9.5, 3.3], [fx - 9, fz - 5, 4.4]]); bunch(fx + 5.2, fz + 4.7, 1.2); bunch(fx - 5.9, fz + 8.4, 1.2);
       block(fx - 2.4, fz + 9.5, 7.4, 2.8); [[0, 0], [-5, 2.5], [-2, -5], [1.5, 4.5]].forEach(([x, z], i) => { put('tpicnic', fx + x, fz + z, i * 1.3); put('pparasol', fx + x, fz + z, i * 0.5, 1.16, ['#ff5a7a', '#12a096', '#ffd61f', '#1f6bff'][i]); stop(fx + x, fz + z, 1.3); const w = Math.sin(i * 1.3), q = Math.cos(i * 1.3); for (const a of [-0.6, 0.6]) for (const b of [-0.98, 0.98]) perches.push([fx + x + a * q + b * w, fz + z - a * w + b * q, i * 1.3 + (b > 0 ? 0 : Math.PI), 0.56]); }); lamp(fx - 9, fz - 5); lamp(fx + 2, fz - 9);
 
+    // ---------- the pond ----------
+    lamp(55.2, -46); lamp(62.4, -46.6); bench(64.4, -44.8, Math.atan2(POND.x - 64.4, POND.z + 44.8)); bench(51.6, -44.4, Math.atan2(POND.x - 51.6, POND.z + 44.4)); stop(...GIL, 0.35);
+    [[47.2, -58, 1.15], [70, -58.5, 1.3], [68.6, -47.6, 0.95], [53, -64.6, 1.05]].forEach(([x, z, s]) => { put('ttree', x, z, x, s, pick(['#ffffff', '#e6ffd9', '#fff3c4'])); stop(x, z, 0.4); }); for (let i = 0; i < 9; i++) { const a = i * 0.7 + 0.3, x = POND.x + Math.cos(a) * 11.2, z = POND.z + Math.sin(a) * 10.6; if (pathDist(x, z) > 1.2 && Math.abs(x - POND.x) > 4) put(i % 2 ? 'tbush' : 'tflowers', x, z, a, 0.8, i % 2 ? '#ffffff' : BRIGHT[i % 6]); }
+
     // ---------- south: the beach, the bar, the pier and the lighthouse ----------
     for (const k of ['tbar', 'tnet', 'tcastle', 'twheel', 'twheelleg', 'tlight']) add(k, 1); add('tshade', 16); add('tlounger', 18); add('tboard', 14); add('tpier', 14); add('tdeck', 24); add('tgondola', 10); add('tboat', 8);
     put('tbar', -14, 50, Math.PI); block(-14, 50, 5, 4.6); for (let i = 0; i < 3; i++) { stop(-15.5 + i * 1.5, 47.4, 0.2); perches.push([-15.5 + i * 1.5, 47.4, Math.PI, 0.83]); }
@@ -244,8 +250,8 @@ const Land = (() => {
         for (const s of [1, -1]) { const q = new T.Mesh(new T.PlaneGeometry(1.76, 0.378), pm); q.position.set(0.9, 0, s * 0.047); if (s < 0) q.rotation.y = Math.PI; g.add(q); } g.position.set(x, y + 2.95 - i * 0.46, z); g.rotation.y = Math.atan2(-(tz - z), tx - x); scene.add(g);
       });
     }
-    sign(-3.8, -15.5, [['Frozen lake', ...LAKE, '#ffffff'], ['Lodge', ...LODGE, '#1546d8', '#fff'], ['Lookout', ...HILL, '#ffd61f']]); sign(15.5, 3.8, [['Board shop', 45, -9, '#8fd8c4'], ['Bomb Hill', 103, 0, '#ff5a7a'], ['Skate park', ...SKATE, '#ffffff'], ['Food court', ...FOOD, '#ffd61f']]); sign(3.8, 15.5, [['Pier', 18, 90, '#00a79d'], ['Beach bar', -14, 50, '#ffd61f'], ['Lighthouse', ...LIGHT, '#ffffff']]); sign(-15.5, -3.8, [['Arch', -66, 0, '#ff8a1f'], ['Mesa', ...MESA, '#ffd61f'], ['Camp', ...CAMP, '#ffffff'], ['Windmill', ...MILL, '#8fd8c4']]);
-    sign(2.6, -49.5, [['Lodge', ...LODGE, '#1546d8', '#fff'], ['Lookout', ...HILL, '#ffd61f'], ['The square', 0, 0, '#ffffff']]); sign(-55, 4.4, [['Mesa', ...MESA, '#ffd61f'], ['Arch', -66, 0, '#ff8a1f'], ['The square', 0, 0, '#ffffff']]); sign(21.5, 45, [['Pier', 18, 90, '#00a79d'], ['Beach bar', -14, 50, '#ffd61f'], ['The square', 0, 0, '#ffffff']]); sign(66, 8.6, [['Skate park', ...SKATE, '#ffffff'], ['Food court', ...FOOD, '#ffd61f'], ['The square', 0, 0, '#ff5a7a']]);
+    sign(-3.8, -15.5, [['Frozen lake', ...LAKE, '#ffffff'], ['Lodge', ...LODGE, '#1546d8', '#fff'], ['Lookout', ...HILL, '#ffd61f'], ['Games garden', 9.6, -22.8, '#8fd8c4']]); sign(15.5, 3.8, [['Board shop', 45, -9, '#8fd8c4'], ['Bomb Hill', 103, 0, '#ff5a7a'], ['Skate park', ...SKATE, '#ffffff'], ['Food court', ...FOOD, '#ffd61f'], ['Pond', POND.x, POND.z, '#1fb0ff']]); sign(3.8, 15.5, [['Pier', 18, 90, '#00a79d'], ['Beach bar', -14, 50, '#ffd61f'], ['Lighthouse', ...LIGHT, '#ffffff']]); sign(-15.5, -3.8, [['Arch', -66, 0, '#ff8a1f'], ['Mesa', ...MESA, '#ffd61f'], ['Camp', ...CAMP, '#ffffff'], ['Windmill', ...MILL, '#8fd8c4']]);
+    sign(2.6, -49.5, [['Lodge', ...LODGE, '#1546d8', '#fff'], ['Lookout', ...HILL, '#ffd61f'], ['The square', 0, 0, '#ffffff']]); sign(-55, 4.4, [['Mesa', ...MESA, '#ffd61f'], ['Arch', -66, 0, '#ff8a1f'], ['The square', 0, 0, '#ffffff']]); sign(21.5, 45, [['Pier', 18, 90, '#00a79d'], ['Beach bar', -14, 50, '#ffd61f'], ['The square', 0, 0, '#ffffff']]); sign(66, 8.6, [['Skate park', ...SKATE, '#ffffff'], ['Food court', ...FOOD, '#ffd61f'], ['The square', 0, 0, '#ff5a7a']]); sign(54.6, -41.2, [['Pond', POND.x, POND.z, '#1fb0ff'], ['Skate park', ...SKATE, '#ffffff'], ['The square', 0, 0, '#ff5a7a']]);
 
     // ---------- pools of lamp light and halos, only at night ----------
     const halo = Kit.canvas(128, 128, g => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, '#ffffffff'); r.addColorStop(0.25, '#ffffff77'); r.addColorStop(1, '#ffffff00'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); });
@@ -281,12 +287,13 @@ const Land = (() => {
       for (const [x, z, r] of stops) { const dx = o.x - x, dz = o.z - z, m = r + radius; if (dx < m && dx > -m && dz < m && dz > -m) { const l = hyp(dx, dz) || 0.01; if (l < m) { o.x = x + dx / l * m; o.z = z + dz / l * m; } } }
       const box = (x, z, w, d, c, s) => { const dx = o.x - x, dz = o.z - z, u = dx * c + dz * s, v = dz * c - dx * s, a = w + radius - Math.abs(u), b = d + radius - Math.abs(v); if (a <= 0 || b <= 0) return; let pu = 0, pv = 0; if (a < b) pu = a * Math.sign(u || 1); else pv = b * Math.sign(v || 1); o.x += pu * c - pv * s; o.z += pu * s + pv * c; };
       for (const [x, z, w, d, c, s] of blocks) box(x, z, w, d, c, s); if (Math.abs(o.z) < 6) box(cable.x, 0, 3.3, 1.15, 1, 0);
+      for (let i = 0; i < 12 && Rules.wet(o.x, o.z); i++) { const dx = o.x - POND.x, dz = o.z - POND.z, l = hyp(dx, dz) || 1, k = Math.max(0.1, 0.4 - Rules.edge(o.x, o.z)); o.x += dx / l * k; o.z += (dz || 1) / l * k; }
       const l = hyp(o.x, o.z); if (l > EDGE) { o.x *= EDGE / l; o.z *= EDGE / l; }
     }
     // Can you step from here to there? Not up cliffs, off the pier or into deep water.
-    function passable(x, z, dx, dz) { const l = hyp(dx, dz) || 1, nx = x + dx / l * 0.6, nz = z + dz / l * 0.6, a = floor(x, z), b = floor(nx, nz); return b - a < 0.8 && b - a > -0.95 && b > -1.05; }
+    function passable(x, z, dx, dz) { const l = hyp(dx, dz) || 1, nx = x + dx / l * 0.6, nz = z + dz / l * 0.6, a = floor(x, z), b = floor(nx, nz); if (Rules.wet(nx, nz)) return false; return b - a < 0.8 && b - a > -0.95 && b > -1.05; }
     const hides = (x, y, z) => { for (const [a, b, w, d, c, s, tall] of blocks) { const dx = x - a, dz = z - b; if (Math.abs(dx * c + dz * s) < w + 0.3 && Math.abs(dz * c - dx * s) < d + 0.3 && y < ground(a, b) + tall) return true; } return false; };
     return { leafy, chimneys, perches, perch, seats, loop, update, free, passable, hides, stops, blocks, many, lamps, take(i) { found |= 1 << i; }, get found() { return found; }, set found(v) { found = v; }, seaU, wind };
   }
-  return { make, ground, floor, onIce, paved, SKATE, DEZ, area, pathDist, STARS, PIER, WHEEL, LIFTS: [-20, -47], FIRE, EDGE, HILL, LAKE, MESA, CAMP };
+  return { make, ground, floor, onIce, paved, SKATE, DEZ, GIL, RECORDS, area, pathDist, STARS, PIER, WHEEL, LIFTS: [-20, -47], FIRE, EDGE, HILL, LAKE, MESA, CAMP };
 })();

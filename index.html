@@ -19,6 +19,7 @@
 <body class="hub">
 <header>
   <h1>Send It</h1>
+  <p id="level" hidden></p>
   <form class="rider" id="rider">
     <label for="name">Who's riding?</label>
     <div><input id="name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Your nickname" aria-describedby="namehelp"><button id="save">Save</button></div>
@@ -27,7 +28,7 @@
 </header>
 <main>
   <nav id="games" aria-label="Choose a game"></nav>
-  <a id="town" href="town.html" hidden><strong>Walk into town</strong> <span></span></a>
+  <a id="town" href="town.html"><strong>Walk into town</strong> <span>Explore, fish and play chess against a robot</span></a>
   <section id="scores" aria-labelledby="scoreshead">
     <div class="scorebar">
       <h2 id="scoreshead">Scoreboard</h2>
