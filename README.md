@@ -1,6 +1,6 @@
 # Send It
 
-Eight browser games that share one scoreboard, and a door to a ninth, Choirbreaker. Live at https://d2fo8dv6l2rbnz.cloudfront.net/
+Eight browser games that share one scoreboard, and a door to a ninth, Choirbreaker. Live at https://sendittown.com/
 
 | Game | Sport | Goal |
 | --- | --- | --- |
@@ -73,6 +73,14 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 ```powershell
 node tools/models.mjs town
 ```
+
+### The site's own name
+
+sendittown.com is registered in Route 53, and its certificate (for the name and `www.`) is in ACM in us-east-1. `www.` sends people on to the plain name. `deploy.ps1` remembers it; for another name, make the certificate and run this once, which also adds the DNS records:
+
+    powershell -File tools/deploy.ps1 -Domain example.com -Certificate <certificate ARN> -Zone <hosted zone ID>
+
+Also change the name in `HOMES` in `server/town.js`, which lists the addresses that may join the live town, and in the pages' `og:image`. The cloudfront.net address keeps working, but levels and names are kept per address.
 
 ### Putting the live town online
 

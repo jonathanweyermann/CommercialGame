@@ -5,7 +5,7 @@
 // It also serves the site, so this one command is enough to try everything on your own computer. --crowd adds walking extras for testing.
 const http = require("node:http"), fs = require("node:fs"), zlib = require("node:zlib"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js"), Rules = require("../js/rules.js"), { createHash, timingSafeEqual } = require("node:crypto"), hash = s => createHash("sha256").update(s).digest(), tag = who => who ? hash(who).toString("hex").slice(0, 12) : "";
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
-const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), ROOT = path.join(__dirname, ".."), DATA = arg("data", path.join(__dirname, "data")), SAVED = path.join(DATA, "replays-2.json"), CATCHES = path.join(DATA, "catches.json"), MURAL = path.join(DATA, "mural.json");
+const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), HOMES = new Set([SITE, "https://sendittown.com"]), ROOT = path.join(__dirname, ".."), DATA = arg("data", path.join(__dirname, "data")), SAVED = path.join(DATA, "replays-2.json"), CATCHES = path.join(DATA, "catches.json"), MURAL = path.join(DATA, "mural.json");
 const MOST = +arg("max", 250), EACH = 40, KEEPER = process.env.TOWN_KEEPER || ""; // connections in all and from one address: someone in town also has one for each screen they watch
 const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, PAINTING = 7, TOP_LEVEL = 81, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
@@ -119,7 +119,7 @@ function tidy(v, deep = 0) {
   const o = {}; for (const k of Object.keys(v).slice(0, 90)) if (/^[A-Za-z_]\w{0,15}$/.test(k) && k !== "__proto__") o[k] = tidy(v[k], deep + 1); return o;
 }
 
-const live = attach(server, "/live", (req, all) => { if (all.size >= MOST) return false; const ip = (req.headers["x-forwarded-for"] || "").split(",").pop().trim(); if (ip) { let n = 0; for (const c of all) if (c.ip === ip) n++; if (n >= EACH) return false; } const from = req.headers.origin; if (!from || from === SITE) return true; try { return new URL(from).host === req.headers.host; } catch { return false; } }, c => {
+const live = attach(server, "/live", (req, all) => { if (all.size >= MOST) return false; const ip = (req.headers["x-forwarded-for"] || "").split(",").pop().trim(); if (ip) { let n = 0; for (const c of all) if (c.ip === ip) n++; if (n >= EACH) return false; } const from = req.headers.origin; if (!from || HOMES.has(from)) return true; try { return new URL(from).host === req.headers.host; } catch { return false; } }, c => {
   const p = { id: ++ids, c, name: "", look: "", x: 0, z: 0, r: 0, a: 0, b: 0, budget: 60 }, w = { c, game: "", run: null };
   const refill = setInterval(() => { p.budget = Math.min(90, p.budget + 15); }, 500);
   const rename = n => { p.name = cleanName(n) || "Visitor"; };

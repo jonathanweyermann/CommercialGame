@@ -1,7 +1,7 @@
 # Publishes the games and the scoreboard to AWS. Run it again after any change.
 #   Creates or updates the stack in site.yaml, uploads api/index.js and the site files, then clears the CDN cache.
-#   -TownHost names the machine made by town.yaml. It is remembered, so it is only needed the first time.
-param([string]$StackName = 'fall-line', [string]$Region = 'us-west-2', [string]$AccountId = '509869771638', [string]$TownHost = '')
+#   -TownHost names the machine made by town.yaml. -Domain, -Certificate and -Zone give the site its own name (see README). They are remembered, so they are only needed the first time.
+param([string]$StackName = 'fall-line', [string]$Region = 'us-west-2', [string]$AccountId = '509869771638', [string]$TownHost = '', [string]$Domain = '', [string]$Certificate = '', [string]$Zone = '')
 $ErrorActionPreference = 'Stop'
 $env:AWS_PAGER = ''
 $root = Split-Path $PSScriptRoot -Parent
@@ -10,11 +10,20 @@ function Invoke-Aws { $out = & aws @args; if ($LASTEXITCODE) { throw "aws $($arg
 $account = Invoke-Aws sts get-caller-identity --query Account --output text
 if ($account -ne $AccountId) { throw "Signed in to AWS account $account, expected $AccountId." }
 
-$town = @(); if ($TownHost) { $town = '--parameter-overrides', "TownHost=$TownHost" }
-Invoke-Aws cloudformation deploy --stack-name $StackName --region $Region --template-file (Join-Path $PSScriptRoot 'site.yaml') --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset @town | Out-Host
+$set = @(foreach ($p in 'TownHost', 'Domain', 'Certificate') { $v = Get-Variable $p -ValueOnly; if ($v) { "$p=$v" } }); if ($set) { $set = @('--parameter-overrides') + $set }
+Invoke-Aws cloudformation deploy --stack-name $StackName --region $Region --template-file (Join-Path $PSScriptRoot 'site.yaml') --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset @set | Out-Host
 $site = @{}
 (Invoke-Aws cloudformation describe-stacks --stack-name $StackName --region $Region --query 'Stacks[0].Outputs' --output json | Out-String | ConvertFrom-Json) |
   ForEach-Object { $site[$_.OutputKey] = $_.OutputValue }
+
+# The name's DNS records, only when -Domain and -Zone are given. Z2FDTNDATAQYW2 is CloudFront itself.
+if ($Domain -and $Zone) {
+  $changes = foreach ($n in $Domain, "www.$Domain") { foreach ($t in 'A', 'AAAA') { @{ Action = 'UPSERT'; ResourceRecordSet = @{ Name = $n; Type = $t; AliasTarget = @{ DNSName = $site.CdnName; HostedZoneId = 'Z2FDTNDATAQYW2'; EvaluateTargetHealth = $false } } } } }
+  $records = Join-Path ([IO.Path]::GetTempPath()) "$StackName-dns.json"
+  [IO.File]::WriteAllText($records, (@{ Changes = @($changes) } | ConvertTo-Json -Depth 6))
+  Invoke-Aws route53 change-resource-record-sets --hosted-zone-id $Zone --change-batch "file://$records" --query ChangeInfo.Status --output text | Out-Host
+  Remove-Item $records
+}
 
 # Scoreboard code
 $zip = Join-Path ([IO.Path]::GetTempPath()) "$StackName-api.zip"
