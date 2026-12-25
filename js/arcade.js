@@ -1,8 +1,8 @@
 /* Shared by every page: the list of games, who is playing, the scoreboard, and the screens around a run. */
 const Arcade = (() => {
-  // The live town: other people, and watching runs as they happen. It needs server/town.js running all the time, which so far only happens on your own
-  // computer. Everywhere else the town is a solo one (solo.js). Once there is a server, put its address here, like 'wss://town.example.com/live'.
-  const LIVE = '', SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'live' : LIVE;
+  // The live town: other people, and watching runs as they happen. server/town.js runs on a small machine (tools/town.yaml) that the site's CDN reaches at /live.
+  // While it is away the town is a solo one (solo.js) and keeps trying to get back. Empty turns the live town off.
+  const LIVE = 'live', SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'live' : LIVE;
   const GAMES = {
     ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [40000, 150000, 350000] },
     skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [40000, 130000, 280000] },

@@ -36,7 +36,7 @@ Without the AWS part, scores are kept in the browser only.
 
 A place to walk around, fish, play table games and enter the games. It comes in two kinds, made from the same page:
 
-- **Solo** needs no server and is what the public site has. You are there alone, the computer plays you at the tables, and everything runs in the browser (`js/solo.js`). A table game you leave halfway is kept.
+- **Solo** needs no server, and is what everyone gets while the live one is away. You are there alone, the computer plays you at the tables, and everything runs in the browser (`js/solo.js`). A table game you leave halfway is kept.
 - **Live** adds the other players, shared fishing records and live runs on the big screens. It needs its own small server, which can run on your own computer or online (see "Putting the live town online"). When the server cannot be reached, the town turns into a solo one by itself and moves back later.
 
 To start the live one:
