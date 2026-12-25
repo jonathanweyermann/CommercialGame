@@ -1,10 +1,12 @@
 // The town server: who is where, who is riding, and passing live runs on to the people watching.
 //   node server/town.js [--port 5200] [--crowd 12]     then open http://localhost:5200/town.html
 // When the site itself is somewhere else, name it: --host 0.0.0.0 --site https://example.com, and give this server's address in js/arcade.js (SERVER).
+// --data names the folder to keep things in, --max how many connections it takes. TOWN_KEEPER in the environment is the password for washing the wall.
 // It also serves the site, so this one command is enough to try everything on your own computer. --crowd adds walking extras for testing.
-const http = require("node:http"), fs = require("node:fs"), zlib = require("node:zlib"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js"), Rules = require("../js/rules.js"), { createHash } = require("node:crypto");
+const http = require("node:http"), fs = require("node:fs"), zlib = require("node:zlib"), path = require("node:path"), attach = require("./socket.js"), { encode } = attach, { cleanName } = require("../api/names.js"), Rules = require("../js/rules.js"), { createHash, timingSafeEqual } = require("node:crypto"), hash = s => createHash("sha256").update(s).digest(), tag = who => who ? hash(who).toString("hex").slice(0, 12) : "";
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
-const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), ROOT = path.join(__dirname, ".."), SAVED = path.join(__dirname, "data", "replays-2.json"), CATCHES = path.join(__dirname, "data", "catches.json"), MURAL = path.join(__dirname, "data", "mural.json");
+const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), ROOT = path.join(__dirname, ".."), DATA = arg("data", path.join(__dirname, "data")), SAVED = path.join(DATA, "replays-2.json"), CATCHES = path.join(DATA, "catches.json"), MURAL = path.join(DATA, "mural.json");
+const MOST = +arg("max", 250), EACH = 40, KEEPER = process.env.TOWN_KEEPER || ""; // connections in all and from one address: someone in town also has one for each screen they watch
 const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, PAINTING = 7, TOP_LEVEL = 81, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
@@ -47,7 +49,7 @@ let catches = []; try { catches = JSON.parse(fs.readFileSync(CATCHES, "utf8")); 
 const board = () => catches.map(({ name, k, kg }) => ({ name, k, kg }));
 function caught(p, k, kg) {
   const f = Rules.FISH[k], now = Date.now(); if (!f || p.a !== FISHING || !(kg >= f.lo && kg <= f.hi) || now - (p.fished || 0) < 4000 || Rules.edge(p.x, p.z) > 6) return; p.fished = now; kg = Math.round(kg * 10) / 10; toRoom(p.room, { t: "fish", id: p.id, k, kg });
-  if (k === Rules.BOOT || (catches.length > 4 && kg <= catches[4].kg)) return; const by = p.who ? createHash("sha256").update(p.who).digest("hex").slice(0, 12) : "", mine = catches.find(q => q.by === by); if (mine && mine.kg >= kg) return;
+  if (k === Rules.BOOT || (catches.length > 4 && kg <= catches[4].kg)) return; const by = tag(p.who), mine = catches.find(q => q.by === by); if (mine && mine.kg >= kg) return;
   catches = [...catches.filter(q => q !== mine), { name: p.name, k, kg, by }].sort((a, b) => b.kg - a.kg).slice(0, 5); for (const room of rooms) toRoom(room, { t: "catches", list: board() }); fs.mkdir(path.dirname(CATCHES), { recursive: true }, () => fs.writeFile(CATCHES, JSON.stringify(catches), () => {}));
 }
 
@@ -55,10 +57,23 @@ function caught(p, k, kg) {
 // One wall for the whole town. `by` says who sprayed what, the same way as with the fish, so that someone's paint can be taken off again. It stays here.
 let oldPaint = []; try { oldPaint = JSON.parse(fs.readFileSync(MURAL, "utf8")); } catch { /* a clean wall */ }
 const wall = Rules.MURAL.wall(120000, oldPaint); let painted = 0, drying = 0; oldPaint = null;
+const banned = new Map(); // painters who were washed off, and until when
 function saveWall() { drying = 0; fs.mkdir(path.dirname(MURAL), { recursive: true }, () => fs.writeFile(MURAL + ".new", JSON.stringify(wall.list), e => { if (!e) fs.rename(MURAL + ".new", MURAL, () => {}); })); }
 function spray(p, raw) {
-  const k = Rules.MURAL.tidy(raw), now = Date.now(); if (!k || p.a !== PAINTING || !Rules.MURAL.near(p.x, p.z, 8)) return; const n = k.p.length / 2, had = Math.min(160, (p.paint ?? 160) + (now - (p.painted || now)) / 1000 * Rules.MURAL.RATE * 1.6); p.painted = now; p.paint = had; if (n > had) return; p.paint = had - n;
-  wall.add({ ...k, by: p.who ? createHash("sha256").update(p.who).digest("hex").slice(0, 12) : "" }); const b = encode({ t: "paint", i: ++painted, k }); for (const o of people.values()) if (o !== p && o.c) o.c.sendRaw(b); if (!drying) drying = setTimeout(saveWall, 2000);
+  const k = Rules.MURAL.tidy(raw), now = Date.now(); if (!k || p.a !== PAINTING || !Rules.MURAL.near(p.x, p.z, 8) || !p.who || banned.get(tag(p.who)) > now) return; const n = k.p.length / 2, had = Math.min(160, (p.paint ?? 160) + (now - (p.painted || now)) / 1000 * Rules.MURAL.RATE * 1.6); p.painted = now; p.paint = had; if (n > had) return; p.paint = had - n;
+  wall.add({ ...k, by: tag(p.who) }); const b = encode({ t: "paint", i: ++painted, k }); for (const o of people.values()) if (o !== p && o.c) o.c.sendRaw(b); if (!drying) drying = setTimeout(saveWall, 2000);
+}
+
+// The keeper of the town knows the password. They can clear the wall, or take off everything by whoever painted at a spot, who then cannot paint for a day.
+let guesses = 0; setInterval(() => { guesses = 0; }, 3600e3);
+function keeper(p, key) { const ok = !!KEEPER && guesses < 20 && typeof key === "string" && timingSafeEqual(hash(key), hash(KEEPER)); if (!ok) guesses++; p.keeper = ok; p.c.send({ t: "keeper", ok }); }
+function wash(p, at) {
+  if (!p.keeper) return; let keep = [];
+  if (at !== "all") { // the newest paint there
+    if (!Array.isArray(at) || !at.every(Number.isFinite)) return; const [x, y] = at, hit = wall.list.findLast(k => { for (let i = 0; i < k.p.length; i += 2) if (Math.hypot(k.p[i] - x, k.p[i + 1] - y) < Rules.MURAL.SIZES[k.s] * 1.6 + 6) return true; return false; }); if (!hit) return;
+    keep = wall.list.filter(k => hit.by ? k.by !== hit.by : k !== hit); if (hit.by && hit.by !== tag(p.who)) banned.set(hit.by, Date.now() + 864e5);
+  }
+  wall.clear(); keep.forEach(wall.add); saveWall(); for (const room of rooms) toRoom(room, { t: "washed" });
 }
 
 // ---------- runs ----------
@@ -104,7 +119,7 @@ function tidy(v, deep = 0) {
   const o = {}; for (const k of Object.keys(v).slice(0, 90)) if (/^[A-Za-z_]\w{0,15}$/.test(k) && k !== "__proto__") o[k] = tidy(v[k], deep + 1); return o;
 }
 
-attach(server, "/live", req => { const from = req.headers.origin; if (!from || from === SITE) return true; try { return new URL(from).host === req.headers.host; } catch { return false; } }, c => {
+const live = attach(server, "/live", (req, all) => { if (all.size >= MOST) return false; const ip = (req.headers["x-forwarded-for"] || "").split(",").pop().trim(); if (ip) { let n = 0; for (const c of all) if (c.ip === ip) n++; if (n >= EACH) return false; } const from = req.headers.origin; if (!from || from === SITE) return true; try { return new URL(from).host === req.headers.host; } catch { return false; } }, c => {
   const p = { id: ++ids, c, name: "", look: "", x: 0, z: 0, r: 0, a: 0, b: 0, budget: 60 }, w = { c, game: "", run: null };
   const refill = setInterval(() => { p.budget = Math.min(90, p.budget + 15); }, 500);
   const rename = n => { p.name = cleanName(n) || "Visitor"; };
@@ -125,6 +140,8 @@ attach(server, "/live", req => { const from = req.headers.origin; if (!from || f
       case "look": if (p.room) tables.look(p, m.n); break;
       case "fish": if (p.room) caught(p, m.k, m.kg); break;
       case "paint": if (p.room) spray(p, m.k); break;
+      case "keeper": if (p.room) keeper(p, m.key); break;
+      case "wash": if (p.room) wash(p, m.at); break;
       case "start": endRun(p, false); if (!GAMES.includes(m.game) || !Number.isInteger(m.seed)) return; rename(m.name); p.riding = { id: "run-" + (++ids), owner: p, game: m.game, name: p.name, look: /^[0-9]{5}$/.test(m.look) ? m.look : "", seed: m.seed, state: {}, ts: 0, rec: [] }; runs.set(p.riding.id, p.riding); break;
       case "s": { const r = p.riding; if (!r || !m.s || typeof m.s !== "object" || !(m.ts > r.ts)) return; const s = tidy(m.s); if (r.rec.length < MAX_FRAMES) r.rec.push([m.ts, s]); const first = !r.ts; apply(r, m.ts, s); if (first) for (const q of watchers) if (q.game === r.game && (!q.run || !q.run.owner)) show(q, r); break; }
       case "end": endRun(p, true); break;
@@ -154,4 +171,6 @@ for (let i = 0; i < CROWD; i++) {
     p.x = num(p.x + vx * 0.42, -EDGE, EDGE); p.z = num(p.z + vz * 0.42, -EDGE, EDGE); p.r = num(Math.atan2(-vx, -vz), -10, 10); p.dirty = true;
   }, 100);
 }
+// Asked to stop, for an update or a restart: keep the wall and let everyone know, so their pages come back by themselves
+for (const s of ["SIGTERM", "SIGINT"]) process.once(s, () => { if (drying) try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(MURAL, JSON.stringify(wall.list)); } catch (e) { console.error("wall", e); } for (const c of [...live]) c.close(1012); setTimeout(() => process.exit(0), 300); });
 server.listen(PORT, HOST, () => console.log(`The town is open: http://localhost:${PORT}/town.html`));

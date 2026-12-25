@@ -1,6 +1,7 @@
 # Publishes the games and the scoreboard to AWS. Run it again after any change.
 #   Creates or updates the stack in site.yaml, uploads api/index.js and the site files, then clears the CDN cache.
-param([string]$StackName = 'fall-line', [string]$Region = 'us-west-2', [string]$AccountId = '509869771638')
+#   -TownHost names the machine made by town.yaml. It is remembered, so it is only needed the first time.
+param([string]$StackName = 'fall-line', [string]$Region = 'us-west-2', [string]$AccountId = '509869771638', [string]$TownHost = '')
 $ErrorActionPreference = 'Stop'
 $env:AWS_PAGER = ''
 $root = Split-Path $PSScriptRoot -Parent
@@ -9,7 +10,8 @@ function Invoke-Aws { $out = & aws @args; if ($LASTEXITCODE) { throw "aws $($arg
 $account = Invoke-Aws sts get-caller-identity --query Account --output text
 if ($account -ne $AccountId) { throw "Signed in to AWS account $account, expected $AccountId." }
 
-Invoke-Aws cloudformation deploy --stack-name $StackName --region $Region --template-file (Join-Path $PSScriptRoot 'site.yaml') --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset | Out-Host
+$town = @(); if ($TownHost) { $town = '--parameter-overrides', "TownHost=$TownHost" }
+Invoke-Aws cloudformation deploy --stack-name $StackName --region $Region --template-file (Join-Path $PSScriptRoot 'site.yaml') --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset @town | Out-Host
 $site = @{}
 (Invoke-Aws cloudformation describe-stacks --stack-name $StackName --region $Region --query 'Stacks[0].Outputs' --output json | Out-String | ConvertFrom-Json) |
   ForEach-Object { $site[$_.OutputKey] = $_.OutputValue }
@@ -31,6 +33,11 @@ Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --excl
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.svg' --content-type 'image/svg+xml' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache | Out-Host
 foreach ($f in 'style.css', 'hub.css', 'town.css') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/css; charset=utf-8' --cache-control $cache | Out-Host }
+# The town server's code. Its machine looks for a new one every two minutes and restarts itself. The time stamps are fixed, so the file only changes when the code does.
+$tgz = Join-Path ([IO.Path]::GetTempPath()) "$StackName-town.tgz"
+& node (Join-Path $PSScriptRoot 'pack-town.js') $tgz; if ($LASTEXITCODE) { throw 'Packing the town server failed' }
+Invoke-Aws s3 cp $tgz "$bucket/server/town.tgz" --region $Region --content-type 'application/gzip' --cache-control $cache | Out-Host
+Remove-Item $tgz
 # Pages go last, so they never point at files that are not there yet.
 foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'climb.html', 'drive.html', 'kayak.html', 'wing.html', 'choir.html', 'town.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
 # Then drop scripts that are no longer part of the site.

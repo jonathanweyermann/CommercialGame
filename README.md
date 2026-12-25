@@ -37,7 +37,7 @@ Without the AWS part, scores are kept in the browser only.
 A place to walk around, fish, play table games and enter the games. It comes in two kinds, made from the same page:
 
 - **Solo** needs no server and is what the public site has. You are there alone, the computer plays you at the tables, and everything runs in the browser (`js/solo.js`). A table game you leave halfway is kept.
-- **Live** adds the other players, shared fishing records and live runs on the big screens. It needs its own small server, which so far only runs on your own computer. When the server cannot be reached, the town turns into a solo one by itself and moves back later.
+- **Live** adds the other players, shared fishing records and live runs on the big screens. It needs its own small server, which can run on your own computer or online (see "Putting the live town online"). When the server cannot be reached, the town turns into a solo one by itself and moves back later.
 
 To start the live one:
 
@@ -74,7 +74,23 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 node tools/models.mjs town
 ```
 
-To make the public town a live one, run `node server/town.js --host 0.0.0.0 --site https://<the site>` on an always-on machine behind https, put its address in `LIVE` at the top of `js/arcade.js` (like `wss://town.example.com/live`) and deploy. Nothing else has to change. Until then no part of the public site contacts a town server.
+### Putting the live town online
+
+`tools/town.yaml` describes one small machine (t4g.nano, about $8 a month with its address and disk) that only the CDN can reach, so the live town is part of the same site at `/live`. Set it up once:
+
+1. In the AWS website, as someone who may create machines, open CloudFormation in **us-west-2**, choose Create stack, upload `tools/town.yaml`, name it `send-it-town`, make up a password for looking after the wall, and create it. It starts by itself in about five minutes.
+2. Copy `TownHost` from the stack's Outputs and run `.\tools\deploy.ps1 -TownHost <that>`. It is remembered after the first time.
+3. When `https://<the site>/live/status` answers, set `LIVE` at the top of `js/arcade.js` to `'live'` and deploy again.
+
+After that, `deploy.ps1` is all it takes: the machine looks for new code every two minutes and restarts itself. Everyone in town is alone for up to 20 seconds and then back together. It takes up to 150 connections, set by `--max` in `town.yaml`; more people than that get the solo town. The paint wall, fish and best runs are copied to a private bucket every 15 minutes, and a new machine starts from that copy.
+
+**Washing the wall:** open `/town.html?keeper` once in your own browser and give the password. At the paint wall you then have two extra buttons. "Wash off a painter" and a tap on some paint removes everything by whoever painted there, and they cannot paint for a day. "Clean wall" clears all of it. To try this on your own computer, set `TOWN_KEEPER` before starting the server.
+
+To turn the live town off, set `LIVE` back to `''` and deploy; to stop paying, also take the machine out of the site and then delete the `send-it-town` stack in CloudFormation:
+
+```powershell
+aws cloudformation deploy --stack-name fall-line --region us-west-2 --template-file tools/site.yaml --capabilities CAPABILITY_IAM --parameter-overrides TownHost=""
+```
 
 A run you leave halfway is kept in the browser, one for each game, until it ends or you start a new one. The game's title screen, the front page and its door in town then offer to keep going. `Trek.stash` saves it; `carry` in each game lists the numbers worth keeping. The scoreboard accepts its score for 30 days.
 
@@ -133,7 +149,7 @@ Take a name off the scoreboard (it asks before each deletion):
 - `js/solo.js`: the town without a server
 - `js/live.js`: sending a run and watching one, used by every game
 - `server/town.js`, `server/socket.js`: the town server; no packages to install
-- `tools/site.yaml`: all AWS resources
+- `tools/site.yaml`: the site and scoreboard on AWS; `tools/town.yaml`: the live town's machine; `tools/pack-town.js`: packs its code
 
 ## Scoreboard
 

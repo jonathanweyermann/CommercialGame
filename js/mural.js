@@ -76,9 +76,11 @@ const Mural = (() => {
     const rattle = () => { for (let i = 0; i < 5; i++) { S.hiss({ t: i * 0.075, len: 0.03, vol: 0.12, f: 3800, type: 'bandpass', q: 3 }); S.tone(98 + i % 2 * 5, { t: i * 0.075, len: 0.03, vol: 0.03 }); } };
     function pick(i) { flush(); c = (i + CANS.length) % CANS.length; if (me) { me.shake = 0.4; rattle(); } show(); } function size(i) { flush(); s = i; show(); }
     function start(o) { if (!ready || me) return false; me = { o, x: W / 2, y: H * 0.45, down: false, id: null, trail: [], t: 0, k: null, pan: 0, to: 0, reach: 0, shake: 0.4 }; const u = (o.x - MURAL.x) * X[0] + (o.z - MURAL.z) * X[1]; me.to = me.pan = clamp(u, -wide / 2, wide / 2); me.x = clamp((u / wide + 0.5) * W, 150, W - 150); hand.visible = true; box_.hidden = false; document.body.classList.add('painting'); rattle(); show(); quiet(); return true; }
-    function stop() { if (!me) return; lift(); me = null; hand.visible = false; box_.hidden = true; document.body.classList.remove('painting'); keys.clear(); S.set('spray', 0); }
+    function stop() { if (!me) return; lift(); me = null; wash(false); hand.visible = false; box_.hidden = true; document.body.classList.remove('painting'); keys.clear(); S.set('spray', 0); }
     function quiet() { sure = 0; $('pclean').textContent = 'Clean wall'; }
-    $('pclean').onclick = () => { if (!sure) { sure = 1; $('pclean').textContent = 'Clean it all?'; setTimeout(quiet, 4000); return; } quiet(); flush(); send({ t: 'clean' }); };
+    $('pclean').onclick = () => { if (!sure) { sure = 1; $('pclean').textContent = 'Clean it all?'; setTimeout(quiet, 4000); return; } quiet(); flush(); send(document.body.classList.contains('solo') ? { t: 'clean' } : { t: 'wash', at: 'all' }); };
+    // For the keeper of a shared town: the next tap on the wall takes off everything by whoever painted there
+    let washing = false; const wash = on => { washing = on; $('pwash').setAttribute('aria-pressed', on); }; $('pwash').onclick = () => { wash(!washing); $('pwash').blur(); };
     for (const [id, d] of [['pleft', -1], ['pright', 1]]) $(id).onclick = () => { if (me) me.to = clamp(me.to + d * Math.max(1.6, me.half * 1.2), -me.reach, me.reach); };
     // A long stroke goes out in parts, each starting where the last one ended
     function flush() { const k = me && me.k; if (k && k.p.length > (k.j ? 2 : 0)) send({ t: 'paint', k }); if (me) { me.last = k ? k.p.slice(-2) : null; me.k = null; } }
@@ -90,7 +92,7 @@ const Mural = (() => {
     }
     function aim(e, cam) { ray.setFromCamera(pt.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); plane.setFromNormalAndCoplanarPoint(hit.set(F[0], 0, F[1]), G.position); if (!ray.ray.intersectPlane(plane, hit)) return null; const u = (hit.x - MURAL.x) * X[0] + (hit.z - MURAL.z) * X[1]; return [(u / wide + 0.5) * W, (1 - (hit.y - floor - base) / tall) * H]; }
     function point(e, cam) { if (!me || (me.id !== null && e.pointerId !== me.id)) return; for (const f of me.down && e.getCoalescedEvents ? [...e.getCoalescedEvents(), e] : [e]) { const a = aim(f, cam); if (!a) continue; [me.x, me.y] = a; if (me.down) me.trail.push(a); } }
-    function down(e, cam) { if (!me || me.id !== null || e.button > 0) return; point(e, cam); me.id = e.pointerId; me.down = true; me.trail = []; me.t = 1 / RATE; }
+    function down(e, cam) { if (!me || me.id !== null || e.button > 0) return; point(e, cam); if (washing) { wash(false); send({ t: 'wash', at: [Math.round(me.x), Math.round(me.y)] }); return; } me.id = e.pointerId; me.down = true; me.trail = []; me.t = 1 / RATE; }
     function up(e) { if (me && e.pointerId === me.id) lift(); }
     const MOVES = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] };
     function key(code, on, again) { // true when the key was for the wall

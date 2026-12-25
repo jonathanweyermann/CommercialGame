@@ -1,0 +1,218 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Send It - the live town. One small machine that only the site's CDN can reach, its own address, and a private bucket with copies of the paint wall, fish and best runs.
+
+Parameters:
+  KeeperPassword:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    MaxLength: 64
+    AllowedPattern: "[A-Za-z0-9_-]+"
+    ConstraintDescription: 12 to 64 letters, numbers, - or _
+    Description: Make one up and keep it. It lets you wash paint off the wall (12 or more letters and numbers).
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional. An email address to warn when this AWS account's bill for the month goes over the amount below.
+  AlertDollars:
+    Type: Number
+    Default: 25
+    MinValue: 1
+    Description: The monthly amount, for the whole account, that sends the warning.
+  Site:
+    Type: String
+    Default: https://d2fo8dv6l2rbnz.cloudfront.net
+    Description: Leave this as it is.
+  Image:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Description: Leave this as it is.
+  CdnAddresses:
+    Type: String
+    Default: pl-82a045eb
+    Description: Leave this as it is. (The CDN's addresses in us-west-2, a list that AWS keeps up to date.)
+
+Conditions:
+  Alert: !Not [!Equals [!Ref AlertEmail, ""]]
+
+Resources:
+  Kept:   # copies of what the town remembers, so a new machine can carry on
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules: [{ Id: old-copies, Status: Enabled, NoncurrentVersionExpiration: { NoncurrentDays: 14 } }]
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]   # opens a terminal from the AWS website; no SSH and no keys
+      Policies:
+        - PolicyName: kept
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: [s3:GetObject, s3:PutObject], Resource: !Sub "${Kept.Arn}/*" }
+              - { Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt Kept.Arn }
+
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref Role] }
+
+  Door:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: The live town, only from CloudFront
+      SecurityGroupIngress: [{ IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourcePrefixListId: !Ref CdnAddresses }]
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties: { Domain: vpc }
+
+  AddressOnTown:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, InstanceId: !Ref Town }
+
+  Town:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t4g.nano
+      ImageId: !Ref Image
+      IamInstanceProfile: !Ref Profile
+      SecurityGroupIds: [!Ref Door]
+      CreditSpecification: { CPUCredits: standard }   # a busy day slows down instead of costing more
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings: [{ DeviceName: /dev/xvda, Ebs: { VolumeType: gp3, VolumeSize: 8, Encrypted: true } }]
+      Tags: [{ Key: Name, Value: send-it-town }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          # 512 MB of memory is enough for the town, and swap covers the rest
+          dd if=/dev/zero of=/swap bs=1M count=1024 status=none && chmod 600 /swap && mkswap /swap && swapon /swap && echo '/swap none swap defaults 0 0' >> /etc/fstab
+          useradd --system --home-dir /var/lib/town --create-home town
+          mkdir -p /opt/town /opt/node
+
+          V=v24.24.0
+          # (the machine gets its lasting address around now, which can cut a download off)
+          curl -fsSL --retry 20 --retry-delay 5 --retry-all-errors --connect-timeout 10 --speed-limit 1000 --speed-time 20 -o /tmp/node.tar.gz https://nodejs.org/dist/$V/node-$V-linux-arm64.tar.gz
+          echo "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8  /tmp/node.tar.gz" | sha256sum -c
+          tar -xzf /tmp/node.tar.gz -C /opt/node --strip-components=1 && rm /tmp/node.tar.gz
+
+          install -m 600 /dev/null /etc/town.env
+          echo 'TOWN_KEEPER=${KeeperPassword}' > /etc/town.env
+
+          # Fetches the town's code from the site when tools/deploy.ps1 has put up a new version
+          cat > /opt/town/update.sh <<'X'
+          #!/bin/bash
+          set -euo pipefail
+          cd /opt/town
+          rm -rf new.tgz new.tag next
+          touch now.tag
+          curl -fsS --retry 3 --max-time 60 --etag-compare now.tag --etag-save new.tag -o new.tgz ${Site}/server/town.tgz
+          [ -s new.tgz ] || exit 0
+          mkdir next
+          tar -xzf new.tgz -C next --no-same-owner
+          /opt/node/bin/node --check next/server/town.js
+          rm -rf before
+          if [ -d app ]; then mv app before; fi
+          mv next app
+          mv new.tag now.tag
+          systemctl restart town
+          X
+
+          cat > /opt/town/keep.sh <<'X'
+          #!/bin/bash
+          exec aws s3 sync /var/lib/town/data s3://${Kept} --exclude '*' --include '*.json' --only-show-errors --region ${AWS::Region}
+          X
+          chmod 755 /opt/town/*.sh
+
+          cat > /etc/systemd/system/town.service <<'X'
+          [Unit]
+          Description=The live town
+          After=network-online.target
+          Wants=network-online.target
+          StartLimitIntervalSec=0
+          [Service]
+          User=town
+          EnvironmentFile=/etc/town.env
+          ExecStart=/opt/node/bin/node --max-old-space-size=300 /opt/town/app/server/town.js --host 0.0.0.0 --port 8080 --site ${Site} --data /var/lib/town/data --max 150
+          Restart=always
+          RestartSec=3
+          LimitNOFILE=4096
+          NoNewPrivileges=yes
+          ProtectSystem=strict
+          ReadWritePaths=/var/lib/town
+          ProtectHome=yes
+          PrivateTmp=yes
+          PrivateDevices=yes
+          CapabilityBoundingSet=
+          [Install]
+          WantedBy=multi-user.target
+          X
+          cat > /etc/systemd/system/town-update.service <<'X'
+          [Unit]
+          Description=Look for new town code
+          After=network-online.target
+          [Service]
+          Type=oneshot
+          ExecStart=/opt/town/update.sh
+          X
+          cat > /etc/systemd/system/town-update.timer <<'X'
+          [Timer]
+          OnBootSec=1min
+          OnUnitInactiveSec=2min
+          [Install]
+          WantedBy=timers.target
+          X
+          cat > /etc/systemd/system/town-keep.service <<'X'
+          [Unit]
+          Description=Copy what the town remembers
+          [Service]
+          Type=oneshot
+          ExecStart=/opt/town/keep.sh
+          X
+          cat > /etc/systemd/system/town-keep.timer <<'X'
+          [Timer]
+          OnBootSec=10min
+          OnUnitInactiveSec=15min
+          [Install]
+          WantedBy=timers.target
+          X
+
+          # Carry on from the last copy, if there is one
+          mkdir -p /var/lib/town/data
+          until timeout 60 aws s3 sync s3://${Kept} /var/lib/town/data --only-show-errors --region ${AWS::Region}; do sleep 5; done
+          chown -R town:town /var/lib/town
+          systemctl daemon-reload
+          systemctl enable town
+          systemctl enable --now town-update.timer town-keep.timer
+          systemctl start town-update.service
+
+  Bill:
+    Type: AWS::Budgets::Budget
+    Condition: Alert
+    Properties:
+      Budget:
+        BudgetName: !Sub "${AWS::StackName}-monthly"
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref AlertDollars, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  TownHost:
+    Description: Send this to Claude, or give it to tools/deploy.ps1 -TownHost
+    Value: !Sub
+      - ec2-${Dashed}.${AWS::Region}.compute.amazonaws.com
+      - Dashed: !Join ["-", !Split [".", !Ref Address]]
+  KeptBucket:
+    Value: !Ref Kept

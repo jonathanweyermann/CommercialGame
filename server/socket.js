@@ -7,16 +7,17 @@ function frame(op, data) {
   return Buffer.concat([head, data]);
 }
 
-// accept(req) decides whether a connection is wanted; connect(client) sets client.onmessage and client.onclose.
+// accept(req, all) decides whether a connection is wanted; connect(client) sets client.onmessage and client.onclose.
 module.exports = function attach(server, path, accept, connect) {
   const all = new Set();
   server.on("upgrade", (req, socket) => {
     socket.on("error", () => socket.destroy());
     const key = req.headers["sec-websocket-key"];
-    if (req.url.split("?")[0] !== path || !key || (req.headers.upgrade || "").toLowerCase() !== "websocket" || !accept(req)) { socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); return; }
+    if (req.url.split("?")[0] !== path || !key || (req.headers.upgrade || "").toLowerCase() !== "websocket" || !accept(req, all)) { socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); return; }
     socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + crypto.createHash("sha1").update(key + GUID).digest("base64") + "\r\n\r\n"); socket.setNoDelay(true);
     let buf = Buffer.alloc(0), open = true;
     const c = {
+      ip: (req.headers["x-forwarded-for"] || "").split(",").pop().trim() || socket.remoteAddress, // the last address is the one the CDN saw
       alive: true, onmessage() {}, onclose() {},
       // Text is encoded once by the caller when it goes to many people.
       sendRaw(b) { if (!open) return; if (socket.writableLength > MAX_QUEUE) return c.close(1013); socket.write(b); },
@@ -24,7 +25,7 @@ module.exports = function attach(server, path, accept, connect) {
       close(code = 1000) { if (!open) return; const b = Buffer.alloc(2); b.writeUInt16BE(code); try { socket.end(frame(8, b)); } catch { /* gone */ } done(); setTimeout(() => socket.destroy(), 1000).unref(); }
     };
     function done() { if (!open) return; open = false; all.delete(c); c.onclose(); }
-    all.add(c); socket.on("close", done);
+    all.add(c); socket.on("close", done); socket.on("end", () => { socket.end(); done(); }); // the other side hung up: node:http would leave our half open
     socket.on("data", chunk => {
       buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
       while (open && buf.length >= 2) {
@@ -36,7 +37,7 @@ module.exports = function attach(server, path, accept, connect) {
         if (op === 8) return c.close(); if (op === 9) { socket.write(frame(10, data)); continue; } if (op === 10) continue;
         if (op !== 1 || !fin) return c.close(1003);
         let m; try { m = JSON.parse(data.toString("utf8")); } catch { return c.close(1007); }
-        if (m && typeof m === "object") c.onmessage(m);
+        if (m && typeof m === "object") try { c.onmessage(m); } catch (e) { console.error("message", m.t, e); c.close(1008); return; } // one odd message must not take everybody down
       }
     });
     connect(c, req);

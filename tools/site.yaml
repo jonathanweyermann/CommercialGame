@@ -1,6 +1,14 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: Send It - four browser games with a shared scoreboard. Private S3 bucket and a small API behind CloudFront.
 
+Parameters:
+  TownHost:   # where tools/town.yaml put the live town; empty while there is none
+    Type: String
+    Default: ""
+
+Conditions:
+  HasTown: !Not [!Equals [!Ref TownHost, ""]]
+
 Resources:
   SiteBucket:
     Type: AWS::S3::Bucket
@@ -37,6 +45,12 @@ Resources:
           - Id: api
             DomainName: !Sub "${Api}.execute-api.${AWS::Region}.amazonaws.com"
             CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2] }
+          - !If
+            - HasTown
+            - Id: town
+              DomainName: !Ref TownHost
+              CustomOriginConfig: { OriginProtocolPolicy: http-only, HTTPPort: 8080, OriginReadTimeout: 60 }
+            - !Ref AWS::NoValue
         CacheBehaviors:
           - PathPattern: /api/*
             TargetOriginId: api
@@ -46,6 +60,16 @@ Resources:
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad           # managed CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac   # managed AllViewerExceptHostHeader
             ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          - !If
+            - HasTown
+            - PathPattern: /live*
+              TargetOriginId: town
+              ViewerProtocolPolicy: https-only
+              AllowedMethods: [GET, HEAD]
+              Compress: false
+              CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+              OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            - !Ref AWS::NoValue
         DefaultCacheBehavior:
           TargetOriginId: site
           ViewerProtocolPolicy: redirect-to-https

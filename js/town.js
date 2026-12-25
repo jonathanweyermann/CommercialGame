@@ -331,13 +331,16 @@ const Town = (() => {
     send({ t: 'town', who, name: me.name, look: looks(), lv: level, at: place() });
     s.onmessage = e => {
       const m = JSON.parse(e.data), put = p => { if (p[0] !== mineId) people.deck(people.add(p[0], p[1], p[2], p[3], p[4], p[5], p[6], false, p[8]), p[7]); };
-      if (m.t === 'moved') { keepSpot(); elsewhere = true; } else if (m.t === 'all') { mineId = m.you; people.clear(MINE); m.p.forEach(put); runs = m.list; old = m.old; listRuns(); status(); tables.all(mineId, m.tables); pond.records(m.catches, ws.solo); if (!ws.solo) wholeWall(s); }
+      if (m.t === 'moved') { keepSpot(); elsewhere = true; } else if (m.t === 'all') { mineId = m.you; people.clear(MINE); m.p.forEach(put); runs = m.list; old = m.old; listRuns(); status(); tables.all(mineId, m.tables); pond.records(m.catches, ws.solo); if (!ws.solo) { wholeWall(s); keeper(); } }
+      else if (m.t === 'washed') wholeWall(s); else if (m.t === 'keeper') { document.body.classList.toggle('keeper', m.ok); if (!m.ok) { store.set('keeper', ''); alert('That is not the password'); } }
       else if (m.t === 'mural') mural.load(m.list); else if (m.t === 'paint') mural.add(m.k, m.i); else if (m.t === 'table') tables.got(m.b); else if (m.t === 'catches') pond.records(m.list, ws.solo); else if (m.t === 'fish') { if (m.id !== mineId) pond.landed(m.id, m.k, m.kg); }
       else if (m.t === 'mv') for (const [id, x, z, r, a, b] of m.p) { const o = people.all.get(id); if (o) { o.tx = x; o.tz = z; o.tr = r; people.pose(o, a); people.deck(o, b); } }
       else if (m.t === 'join') { put(m.p); status(); } else if (m.t === 'bye') { people.remove(m.id); status(); } else if (m.t === 'say') people.say(m.id, SAY[m.i] || '');
       else if (m.t === 'me') { const o = people.all.get(m.id); if (o) { people.rename(o, m.name, m.lv); o.look = People.parse(m.look); } } else if (m.t === 'runs') { runs = m.list; old = m.old; listRuns(); }
     };
   }
+  // town.html?keeper asks for the password that lets you wash the shared wall. This browser remembers it.
+  function keeper() { if (!store.get('keeper', '') && new URLSearchParams(location.search).has('keeper')) store.set('keeper', (prompt('Password for looking after the town') || '').trim()); const key = store.get('keeper', ''); if (key) send({ t: 'keeper', key }); }
   // All the paint on the shared wall is too much for a message, so it comes as a file
   function wholeWall(s, tries = 3) { mural.wait(); fetch(Live.url().replace(/^ws/, 'http') + '/mural').then(r => r.json()).then(d => { if (ws === s) mural.load(d.list, d.i); }).catch(() => { if (ws === s && tries) setTimeout(() => { if (ws === s) wholeWall(s, tries - 1); }, 3000); }); }
   function listRuns() {
