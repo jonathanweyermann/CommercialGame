@@ -341,7 +341,7 @@ const Kit = (() => {
   // ---------- sound (all synthesised) ----------
   function sound(cfg) {
     let ctx, master, music, noise, muted = false, next = 0, step = 0; const layers = {};
-    const NOTE = n => 440 * Math.pow(2, (n - 69) / 12), M = cfg.music;
+    const NOTE = n => 440 * Math.pow(2, (n - 69) / 12), M = cfg.music, AIR = 0.12;   // wind, water and dirt stay far below the music: at full strength they are just static
     function start() {
       if (ctx) { ctx.resume(); return; }
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -349,17 +349,17 @@ const Kit = (() => {
       const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
       noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const b = noise.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
       for (const k in cfg.layers) {
-        const [type, f, q] = cfg.layers[k], fl = ctx.createBiquadFilter(), g = ctx.createGain(); g.gain.value = 0; let src;
+        const [type, f, q, level = type === 'engine' ? 1 : AIR] = cfg.layers[k], fl = ctx.createBiquadFilter(), g = ctx.createGain(); g.gain.value = 0; let src;
         if (type === 'engine') {   // two detuned saws through a low-pass
           fl.type = 'lowpass'; fl.frequency.value = 900; fl.Q.value = 2; src = [1, 1.007, 0.5].map(m => { const s = ctx.createOscillator(); s.type = m === 0.5 ? 'square' : 'sawtooth'; s.frequency.value = f * m; s.connect(fl); s.start(); return [s, m]; });
-        } else { fl.type = type; fl.frequency.value = f; fl.Q.value = q; const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.connect(fl); s.start(0, Math.random() * 2); }
-        fl.connect(g); g.connect(master); layers[k] = { g, fl, src };
+        } else { fl.type = type; fl.frequency.value = f; fl.Q.value = q; const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = Math.max(900, f * 1.2); s.connect(soft); soft.connect(fl); s.start(0, Math.random() * 2); }
+        fl.connect(g); g.connect(master); layers[k] = { g, fl, src, level };
       }
       music = ctx.createGain(); music.gain.value = 0; music.connect(master); next = ctx.currentTime + 0.1;
     }
     const time = () => ctx ? ctx.currentTime : 0;
     function set(k, gain, freq) {
-      const l = layers[k]; if (!l) return; const t = ctx.currentTime; l.g.gain.setTargetAtTime(gain, t, 0.07);
+      const l = layers[k]; if (!l) return; const t = ctx.currentTime; l.g.gain.setTargetAtTime(gain * l.level, t, 0.07);
       if (freq) { if (l.src) { l.src.forEach(([s, m]) => s.frequency.setTargetAtTime(freq * m, t, 0.05)); l.fl.frequency.setTargetAtTime(500 + freq * 7, t, 0.05); } else l.fl.frequency.setTargetAtTime(freq, t, 0.07); }
     }
     function tone(n, { t = 0, len = 0.3, vol = 0.2, type = 'triangle', to = 0, out = master, hz = 0, abs = 0 } = {}) {

@@ -376,7 +376,7 @@ const Game = (() => {
   }
 
   const S = Kit.sound({
-    layers: { wind: ['bandpass', 500, 0.7], roll: ['bandpass', 260, 0.9], grind: ['bandpass', 2300, 3] },
+    layers: { wind: ['bandpass', 500, 0.7], roll: ['bandpass', 260, 0.9], grind: ['bandpass', 1900, 3, 0.4] },
     music: { bpm: 104, swing: 0.32, chords: [[45, 52, 55, 60, 64], [50, 57, 60, 65, 69], [43, 50, 53, 59, 62], [48, 55, 59, 64, 67]], bass: 'x..x..o...x.x.o.', bassType: 'sawtooth', arp: '.2..3...4..3.2..', lead: 'square', arpVol: 0.045, ring: 0.18, up: 12, kick: 'x.....x.x.x.....', snare: '....x.......x..x', hat: 'x.x.x.x.x.x.xxx.', melody: { on: 'x...x.x.', notes: [76, 79, 81, 79, 84, 81, 79, 76] } }
   });
   const letters = {

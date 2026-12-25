@@ -14,9 +14,10 @@ const Sound = (() => {
     const layer = (type, f, q) => {
       const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
       s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0;
-      s.connect(fl); fl.connect(g); g.connect(master); s.start(0, Math.random() * 2); return [g, fl];
+      const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = Math.max(900, f * 1.2);
+      s.connect(soft); soft.connect(fl); fl.connect(g); g.connect(master); s.start(0, Math.random() * 2); return [g, fl];
     };
-    [wind, windF] = layer('bandpass', 500, 0.7); [carve] = layer('highpass', 2600, 0.4); [rumble] = layer('lowpass', 95, 1.2);
+    [wind, windF] = layer('bandpass', 500, 0.7); [carve] = layer('bandpass', 1300, 0.6); [rumble] = layer('lowpass', 95, 1.2);
     music = ctx.createGain(); music.gain.value = 0; music.connect(master);
     next = ctx.currentTime + 0.1;
   }
@@ -33,9 +34,10 @@ const Sound = (() => {
     if (!ctx) return;
     const t = ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.09);
     const v = Math.min(1, s.speed / 34);
-    set(wind.gain, s.active ? 0.03 + v * v * 0.26 : 0.03); set(windF.frequency, 300 + v * 1000);
-    set(carve.gain, s.active && s.grounded ? 0.012 + s.edge * v * 0.17 : 0);
-    set(rumble.gain, s.active ? 1.5 * Math.pow(Math.max(0, 1 - s.gap / 95), 1.5) : 0.05);
+    // Wind, snow and the avalanche stay far below the music: at full strength they are just static.
+    set(wind.gain, s.active ? 0.004 + v * v * 0.031 : 0.004); set(windF.frequency, 300 + v * 1000);
+    set(carve.gain, s.active && s.grounded ? 0.002 + s.edge * v * 0.02 : 0);
+    set(rumble.gain, s.active ? 0.3 * Math.pow(Math.max(0, 1 - s.gap / 95), 1.5) : 0.01);
     set(music.gain, s.active ? 0.5 : 0.18);
     // Schedule a little ahead so the tune stays steady when frames drop.
     if (next < t) next = t + 0.05;

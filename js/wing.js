@@ -150,7 +150,7 @@ const Game = (() => {
   }
 
   const S = Kit.sound({
-    layers: { wind: ['bandpass', 700, 0.5], flap: ['bandpass', 190, 1.4], rush: ['highpass', 3200, 0.5] },
+    layers: { wind: ['bandpass', 700, 0.5], flap: ['bandpass', 190, 1.4], rush: ['bandpass', 1100, 0.6] },
     music: { bpm: 138, chords: [[40, 47, 52, 55, 59], [36, 43, 48, 52, 55], [43, 50, 55, 59, 62], [38, 45, 50, 54, 57]], bass: 'x.x.xx.xx.x.xx.o', bassType: 'sawtooth', arp: '0.4.2.3.4.2.3.1.', lead: 'sawtooth', arpVol: 0.032, ring: 0.26, up: 24, kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', melody: { on: 'x...x...x.x.x...', notes: [76, 79, 83, 81, 79, 74, 76, 71] } }
   });
   const letters = {

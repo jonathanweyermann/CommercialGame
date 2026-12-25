@@ -329,7 +329,7 @@ const Game = (() => {
   }
 
   const S = Kit.sound({
-    layers: { roar: ['lowpass', 220, 0.8], wash: ['bandpass', 900, 0.5], carve: ['highpass', 2400, 0.4] },
+    layers: { roar: ['lowpass', 220, 0.8, 0.05], wash: ['bandpass', 900, 0.5], carve: ['bandpass', 1300, 0.6] },
     music: { bpm: 112, swing: 0.12, chords: [[45, 52, 57, 61, 64], [50, 57, 62, 66, 69], [52, 59, 64, 68, 71], [50, 57, 62, 66, 69]], bass: 'x..x..x...x.x...', arp: '0.2.4.3.5.4.2.3.', lead: 'triangle', arpVol: 0.1, ring: 0.3, up: 12, kick: 'x.......x.x.....', snare: '....x.......x.x.', hat: 'x.xxx.xxx.xxx.xx', melody: { on: 'x..x..x.', notes: [73, 76, 81, 80, 76, 78, 81, 85] } }
   });
   // Shows the curl once it is close enough to matter
