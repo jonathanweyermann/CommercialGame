@@ -125,7 +125,7 @@ const Trek = (() => {
 
   // ---------- rules shared by every game ----------
   // Call begin() when a run is reset, and step() every step. Returns 'won' once the roll-out after the finish is over.
-  function begin(k, G, d = 0) { G.lives = k.o.lives || LIVES; G.won = 0; G.stage = k.stage(d + 30); G.from = Math.max(0, G.stage - k.skip); shown = ''; }
+  function begin(k, G, d = 0) { G.lives = k.o.lives || LIVES; G.won = 0; G.stage = k.stage(d + 30); G.from = Math.max(0, G.stage - k.skip); if (d > 0) G.safe = 3; shown = ''; }   // only the very start of a course is kept clear, so anywhere else you get three seconds to look around
   function step(k, G, dt, say, tone) {
     if (G.won > 0) { G.won += dt; return G.won > 6.5 ? 'won' : ''; }
     if (G.d >= k.len) { G.won = 0.001; G.score += 25000; k.beaten = true; say('Finish! +25,000', 'big'); if (k.id === 'skate' && Arcade.store.get('mission', '') === 'skate' && !Arcade.looks.deck()) say('Dez has a board for you in town', 'time'); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(64 + n, { t: i * 0.11, len: 0.6, vol: 0.18 })); return ''; }
