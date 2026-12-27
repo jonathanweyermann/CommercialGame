@@ -180,11 +180,11 @@ const Town = (() => {
   let host = dez;
   function talk(p = DEZ) {
     if (!mine || leaving) return; host = p === GIL ? gil : dez; if (skating()) setDeck(deckNow()); held.clear(); menu(); mine.vx = mine.vz = mine.v = 0; mine.r = Math.atan2(mine.x - host.x, mine.z - host.z); yaw = mine.r - 0.75; pitch = 0.12; if (p === GIL) { rodTalk(); return; } const n = deckNow(), on = store.get('mission', '') === 'skate', kept = Arcade.runs.get('skate');
-    const done = ['See you', hush], ride = [kept ? `Keep going, stage ${kept.stage + 1}` : 'Go to Hill Bomb', () => { hush(); play(PLACES.find(p => p.id === 'skate')); }];
+    const done = ['See you', hush], ride = [kept ? `Keep going, stage ${Arcade.runs.stage(kept)}` : 'Go to Hill Bomb', () => { hush(); play(PLACES.find(p => p.id === 'skate')); }];
     if (n) speak('Good to see that board on your back. Fancy another colour? Swap it any time.', [done], pick);
     else if (beaten()) speak('You made it all the way down Hill Bomb! You earned this. Pick your board.', [['Let me think', hush]], pick);
-    else if (on) speak(kept ? `You are on stage ${kept.stage + 1} of 10. Get to the bottom of Hill Bomb and a board is yours.` : 'Still waiting on you! Get to the bottom of Hill Bomb, all ten stages, and a board is yours.', [ride, ['Later', hush]]);
-    else speak("I'm Dez. I don't sell boards for money, I give them to people who can ride. Finish Hill Bomb, all ten stages, and any board here is yours.", [["I'll do it", () => { store.set('mission', 'skate'); [67, 72, 76].forEach((q, i) => S.tone(q, { t: i * 0.08, len: 0.3 })); speak('That is what I like to hear. The door is just down the street, on the square. If you fall, you can go on from the stage you reached.', [ride, ['Later', hush]]); }], ['Not now', hush]]);
+    else if (on) speak(kept ? `You are on stage ${Arcade.runs.stage(kept)} of ${10 - Arcade.SKIP}. Get to the bottom of Hill Bomb and a board is yours.` : `Still waiting on you! Get to the bottom of Hill Bomb, all ${10 - Arcade.SKIP} stages, and a board is yours.`, [ride, ['Later', hush]]);
+    else speak(`I'm Dez. I don't sell boards for money, I give them to people who can ride. Finish Hill Bomb, all ${10 - Arcade.SKIP} stages, and any board here is yours.`, [["I'll do it", () => { store.set('mission', 'skate'); [67, 72, 76].forEach((q, i) => S.tone(q, { t: i * 0.08, len: 0.3 })); speak('That is what I like to hear. The door is just down the street, on the square. If you fall, you can go on from the stage you reached.', [ride, ['Later', hush]]); }], ['Not now', hush]]);
   }
   // ---------- Gil and the fishing rod ----------
   // Anyone can fish for the small ones with an old rod. The big and rare fish take a proper one, and Gil gives you that at level 5. A game you finished counts too.

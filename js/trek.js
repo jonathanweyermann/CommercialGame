@@ -11,6 +11,8 @@ const Trek = (() => {
     let from = 0; const stages = o.stages.map(([len, name, sky = i, wx = '', p = {}], i) => { const [k, n] = wx.split(' '), s = { i, name, len, sky, p, wx: { snow: 0, rain: 0, dust: 0, fog: 0, [k || 'fog']: +n || 0 }, from, to: from + len }; from += len; return s; }), len = from;
     const stage = d => { let i = 0; while (i < stages.length - 1 && d >= stages[i].to) i++; return i; };
     const t = d => clamp(d / len, 0, 1);
+    // The stages cut off the front (Arcade.SKIP). The course itself stays whole, so distances, difficulty and saved runs keep their meaning: only the start, the numbers and the map move.
+    const skip = clamp(Arcade.SKIP, 0, stages.length - 1), start = stages[skip].from;
     // The sky and weather at d: two numbered skies and how far between them, changing over the last part of each stage
     const mix = { a: 0, b: 0, t: 0, snow: 0, rain: 0, dust: 0, fog: 0, wind: 0 };
     function sky(d) { const s = stages[stage(d)], n = stages[Math.min(s.i + 1, stages.length - 1)], q = clamp((d - s.from) / s.len, 0, 1), e = clamp((q - 0.78) / 0.22, 0, 1), k = e * e * (3 - 2 * e); mix.a = s.sky; mix.b = n.sky; mix.t = k; for (const w of ['snow', 'rain', 'dust', 'fog']) mix[w] = lerp(s.wx[w], n.wx[w], k) * (s.i ? 1 : clamp(d / 300, 0, 1)); mix.wind = 3 * Math.sin(d * 0.004) + 2 * Math.sin(d * 0.013); mix.fog = Math.max(mix.fog, mix.snow * 0.6, mix.rain * 0.45, mix.dust * 0.55); return mix; }
@@ -25,10 +27,12 @@ const Trek = (() => {
       return d => { if (d <= 0) return 0; if (d >= N - 1) return X[N]; const i = Math.floor(d), f = d - i; return X[i] + (X[i + 1] - X[i]) * f; };
     }
     return {
-      id, o, stages, len, stage, t, sky, prop, track, path,
+      id, o, stages, len, stage, t, sky, prop, track, path, skip, start, shown: stages.slice(skip),
+      no: i => Math.max(1, i + 1 - skip),   // the number a stage goes by
+      done: d => clamp((d - start) / (len - start), 0, 1), far: d => Math.round(d < start ? d : d - start),   // how much of what is left you have done, and the metres
       // Three values: at the start, just before halfway, and at the finish
       ramp(d, a, b, c) { const q = t(d); return q < 0.45 ? lerp(a, b, q / 0.45) : lerp(b, c, (q - 0.45) / 0.55); },
-      get reached() { return clamp(store.get('reach.' + id, 0), 0, stages.length - 1); }, set reached(i) { if (i > this.reached) store.set('reach.' + id, i); },
+      get reached() { return clamp(store.get('reach.' + id, 0), skip, stages.length - 1); }, set reached(i) { if (i > this.reached) store.set('reach.' + id, i); },
       get beaten() { return store.get('beat.' + id, false); }, set beaten(v) { if (!Live.watching && !Live.embedded) store.set('beat.' + id, v); }
     };
   }
@@ -51,13 +55,13 @@ const Trek = (() => {
     return p;
   }
   function outline(k, W, H) { // the course as points on the page, 26 for each stage
-    const { o, stages } = k, A = anchors(o.map || 'down', stages.length, o.land), g = i => A[clamp(i, 0, A.length - 1)], N = 26, out = [];
+    const { o, skip, shown: stages } = k, A = anchors(o.map || 'down', stages.length, o.land), g = i => A[clamp(i, 0, A.length - 1)], N = 26, out = [];
     const at = (i, t, c) => { const a = g(i - 1)[c], b = g(i)[c], d = g(i + 1)[c], e = g(i + 2)[c]; return b + 0.5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a))); };
     for (const s of stages) {
       const v = []; for (let j = 0; j <= N; j++) v.push(o.side ? o.side(lerp(s.from, s.to, j / N)) : 0); let big = 1; const off = v.map((q, j) => { const e = q - lerp(v[0], v[N], j / N); big = Math.max(big, Math.abs(e)); return e; });
-      for (let j = 0; j < N; j++) { const t = j / N, x = at(s.i, t, 0) * W, y = at(s.i, t, 1) * H, dx = at(s.i, t + 0.02, 0) * W - x, dy = at(s.i, t + 0.02, 1) * H - y, l = Math.hypot(dx, dy) || 1, m = off[j] / big * Math.min(W, H) * (o.map === 'wall' ? 0.02 : 0.036); out.push([x - dy / l * m, y + dx / l * m]); }
+      for (let j = 0; j < N; j++) { const t = j / N, n = s.i - skip, x = at(n, t, 0) * W, y = at(n, t, 1) * H, dx = at(n, t + 0.02, 0) * W - x, dy = at(n, t + 0.02, 1) * H - y, l = Math.hypot(dx, dy) || 1, m = off[j] / big * Math.min(W, H) * (o.map === 'wall' ? 0.02 : 0.036); out.push([x - dy / l * m, y + dx / l * m]); }
     }
-    out.push([g(stages.length)[0] * W, g(stages.length)[1] * H]); return { pts: out, N, spot(d) { const f = clamp(d, 0, k.len), s = stages[k.stage(f)], q = Math.min(out.length - 1.001, (s.i + clamp((f - s.from) / s.len, 0, 1)) * N), i = Math.floor(q), t = q - i; return [lerp(out[i][0], out[i + 1][0], t), lerp(out[i][1], out[i + 1][1], t)]; } };
+    out.push([g(stages.length)[0] * W, g(stages.length)[1] * H]); return { pts: out, N, spot(d) { const f = clamp(d, k.start, k.len), s = k.stages[k.stage(f)], q = Math.min(out.length - 1.001, (s.i - skip + clamp((f - s.from) / s.len, 0, 1)) * N), i = Math.floor(q), t = q - i; return [lerp(out[i][0], out[i + 1][0], t), lerp(out[i][1], out[i + 1][1], t)]; } };
   }
   const papers = {};
   function paper(k, W, H, line) { // land, contour lines and water, worked out once
@@ -78,17 +82,17 @@ const Trek = (() => {
     const P = small ? 0 : Math.round(H * 0.19), hh = H - P, line = outline(k, W, hh); g.imageSmoothingQuality = 'high'; g.drawImage(paper(k, W, hh, line), 0, 0, W, hh);
     const run = (a, b) => { g.beginPath(); for (let i = a; i <= b; i++) g[i > a ? 'lineTo' : 'moveTo'](line.pts[i][0], line.pts[i][1]); }, n = line.pts.length - 1; g.lineJoin = g.lineCap = 'round';
     const big = clamp(W / 760, 0.62, 1.1); if (k.id === 'kayak') { run(0, n); g.strokeStyle = '#8c3f2c'; g.lineWidth = 19 * big; g.stroke(); run(0, n); g.strokeStyle = LOOK.kayak.sea; g.lineWidth = 16 * big; g.stroke(); } run(0, n); g.strokeStyle = 'rgba(29,20,56,.9)'; g.lineWidth = 9 * big; g.stroke(); run(0, n); g.strokeStyle = '#fff'; g.lineWidth = 6.4 * big; g.stroke();
-    for (const s of k.stages) { run(s.i * line.N, (s.i + 1) * line.N); g.strokeStyle = heat(s.i / k.stages.length); g.lineWidth = 4.2 * big; g.stroke(); }
+    for (const s of k.shown) { run((s.i - k.skip) * line.N, (s.i - k.skip + 1) * line.N); g.strokeStyle = heat(s.i / k.stages.length); g.lineWidth = 4.2 * big; g.stroke(); }
     g.textBaseline = 'middle'; const font = (px, w = 700) => { g.font = `${w} ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`; }, wall = k.o.map === 'wall';
-    for (const s of k.stages) { // numbered flags, with the name beside each
-      const [x, y] = line.pts[s.i * line.N], R = 10.5 * big; g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = s.i <= k.reached ? '#1d1438' : '#8d88a6'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; font(14 * big, 800); g.fillText(s.i + 1, x, y + 1);
+    for (const s of k.shown) { // numbered flags, with the name beside each
+      const [x, y] = line.pts[(s.i - k.skip) * line.N], R = 10.5 * big; g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = s.i <= k.reached ? '#1d1438' : '#8d88a6'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; font(14 * big, 800); g.fillText(k.no(s.i), x, y + 1);
       if (small && W < 420) continue; font(15 * big); const [a] = s.name.split(','), w = g.measureText(a).width, left = wall ? s.i % 2 : x + R + w + 8 > W - 6, tx = left ? x - R - 5 - w : x + R + 5, ty = y + (wall ? 0 : (s.i % 2 ? 17 : -17) * big); g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,.88)'; g.strokeText(a, clamp(tx, 5, W - w - 5), ty); g.fillStyle = '#1d1438'; g.fillText(a, clamp(tx, 5, W - w - 5), ty);
     }
     { const [x, y] = line.pts[n], q = 5 * big; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { g.fillStyle = (i + j) % 2 ? '#fff' : '#1d1438'; g.fillRect(x + i * q, y - 22 * big + j * q, q, q); } g.fillStyle = '#1d1438'; g.fillRect(x - 2, y - 22 * big, 2.5, 23 * big); }
     if (P) { // the ups and downs, from start to finish
-      g.fillStyle = '#1d1438'; g.fillRect(0, hh, W, P); const alt = k.o.alt || (q => -q), v = [], M = 220; let lo = 1e9, hi = -1e9; for (let i = 0; i <= M; i++) { const q = alt(i / M * k.len); v.push(q); lo = Math.min(lo, q); hi = Math.max(hi, q); } const Y = q => hh + P - 16 - (q - lo) / (hi - lo || 1) * (P - 26);
-      for (const s of k.stages) { const a = Math.round(s.from / k.len * M), b = Math.round(s.to / k.len * M); g.beginPath(); g.moveTo(a / M * W, hh + P - 13); for (let i = a; i <= b; i++) g.lineTo(i / M * W, Y(v[i])); g.lineTo(b / M * W, hh + P - 13); g.fillStyle = heat(s.i / k.stages.length); g.fill(); font(11, 600); g.fillStyle = '#fff'; g.textAlign = 'center'; if (W > 420 || s.i % 2 === 0) g.fillText(`${(s.to / 1000).toFixed(1)} km`, Math.min(W - 18, s.to / k.len * W), hh + P - 6); }
-      if (d >= 0) { const x = clamp(d / k.len, 0, 1) * W; g.fillStyle = '#ffd61f'; g.fillRect(x - 1.5, hh, 3, P - 13); }
+      g.fillStyle = '#1d1438'; g.fillRect(0, hh, W, P); const alt = k.o.alt || (q => -q), v = [], M = 220; let lo = 1e9, hi = -1e9; for (let i = 0; i <= M; i++) { const q = alt(lerp(k.start, k.len, i / M)); v.push(q); lo = Math.min(lo, q); hi = Math.max(hi, q); } const Y = q => hh + P - 16 - (q - lo) / (hi - lo || 1) * (P - 26);
+      for (const s of k.shown) { const a = Math.round(k.done(s.from) * M), b = Math.round(k.done(s.to) * M); g.beginPath(); g.moveTo(a / M * W, hh + P - 13); for (let i = a; i <= b; i++) g.lineTo(i / M * W, Y(v[i])); g.lineTo(b / M * W, hh + P - 13); g.fillStyle = heat(s.i / k.stages.length); g.fill(); font(11, 600); g.fillStyle = '#fff'; g.textAlign = 'center'; if (W > 420 || s.i % 2 === 0) g.fillText(`${(k.far(s.to) / 1000).toFixed(1)} km`, Math.min(W - 18, k.done(s.to) * W), hh + P - 6); }
+      if (d >= 0) { const x = k.done(d) * W; g.fillStyle = '#ffd61f'; g.fillRect(x - 1.5, hh, 3, P - 13); }
     }
     if (d >= 0) { const [x, y] = line.spot(d), R = 9 * big; g.beginPath(); g.arc(x, y, R * 1.9, 0, 7); g.fillStyle = 'rgba(255,214,31,.45)'; g.fill(); g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = '#ffd61f'; g.fill(); g.lineWidth = 3; g.strokeStyle = '#1d1438'; g.stroke(); }
   }
@@ -99,34 +103,34 @@ const Trek = (() => {
   // Adds the map to the title, pause and end screens, and the progress line and lives to the ones shown while playing. start(d) begins a run there.
   function mount(k, start) {
     now = k; go = start; const u = k.o.unit || 'run';
-    document.body.insertAdjacentHTML('beforeend', `<div id="way" aria-hidden="true"><p><b id="wayname"></b><span id="wayleft"></span></p><div class="line">${k.stages.map(s => `<i style="left:${s.from / k.len * 100}%;width:${s.len / k.len * 100}%;background:${heat(s.i / k.stages.length)}"></i>`).join('')}<u id="wayme"></u></div></div>
-<section id="map" class="screen panel wide" hidden><div><h2>The ${u}</h2><canvas id="mapview" aria-label="Map of the ${u}, with ${k.stages.length} stages"></canvas></div><ol id="maplist"></ol><p class="links"><button id="mapclose" class="plain" type="button">Close map</button></p></section>`);
+    document.body.insertAdjacentHTML('beforeend', `<div id="way" aria-hidden="true"><p><b id="wayname"></b><span id="wayleft"></span></p><div class="line">${k.shown.map(s => `<i style="left:${k.done(s.from) * 100}%;width:${(k.done(s.to) - k.done(s.from)) * 100}%;background:${heat(s.i / k.stages.length)}"></i>`).join('')}<u id="wayme"></u></div></div>
+<section id="map" class="screen panel wide" hidden><div><h2>The ${u}</h2><canvas id="mapview" aria-label="Map of the ${u}, with ${k.shown.length} stages"></canvas></div><ol id="maplist"></ol><p class="links"><button id="mapclose" class="plain" type="button">Close map</button></p></section>`);
     $('mult').insertAdjacentHTML('afterend', '<span id="lives"></span>');
-    const open = el('button', 'plain mapopen', `Map of the ${u}`); open.type = 'button'; open.onclick = show; $('play').after(open); $('title').querySelector('.mapopen').insertAdjacentHTML('afterend', `<p class="long">${k.stages.length} stages, ${km(k.len)}. Reach the end and you beat the game.</p>`);
+    const open = el('button', 'plain mapopen', `Map of the ${u}`); open.type = 'button'; open.onclick = show; $('play').after(open); $('title').querySelector('.mapopen').insertAdjacentHTML('afterend', `<p class="long">${k.shown.length} stages, ${km(k.len - k.start)}. Reach the end and you beat the game.</p>`);
     const p = el('canvas'); p.id = 'pausemap'; $('pause').querySelector('h2').after(p); $('pause').classList.add('mapped'); const e = el('canvas'); e.id = 'overmap'; $('fstats').before(e); const c = el('button', 'plain'); c.id = 'goon'; c.type = 'button'; $('again').after(c); $('mapclose').onclick = hide;
     addEventListener('keydown', q => { if (q.code === 'Escape' && !$('map').hidden) { hide(); q.stopImmediatePropagation(); } }, true); addEventListener('resize', () => { if (!$('map').hidden) draw($('mapview'), k); });
   }
   function show() {
-    const list = $('maplist'); list.textContent = ''; $('map').hidden = false; for (const s of now.stages) { const li = el('li', s.i <= now.reached ? '' : 'locked'), b = el('b', '', s.name); b.style.borderColor = heat(s.i / now.stages.length); li.append(b, el('span', '', km(s.len))); if (s.i && s.i <= now.reached) { const q = el('button', 'plain', 'Start here'); q.type = 'button'; q.onclick = () => { hide(); go(s.from); }; li.append(q); } list.append(li); }
+    const list = $('maplist'); list.textContent = ''; $('map').hidden = false; for (const s of now.shown) { const li = el('li', s.i <= now.reached ? '' : 'locked'), b = el('b', '', s.name); b.style.borderColor = heat(s.i / now.stages.length); li.append(b, el('span', '', km(s.len))); if (s.i > now.skip && s.i <= now.reached) { const q = el('button', 'plain', 'Start here'); q.type = 'button'; q.onclick = () => { hide(); go(s.from); }; li.append(q); } list.append(li); }
     draw($('mapview'), now); (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { if (!$('map').hidden) draw($('mapview'), now); }); $('mapclose').focus();
   }
   function hide() { $('map').hidden = true; if (document.activeElement) document.activeElement.blur(); }
   const paused = d => draw($('pausemap'), now, d);
-  function ended(d, win) { requestAnimationFrame(() => draw($('overmap'), now, d, true)); const i = now.stage(d), b = $('goon'); b.hidden = win || i < 1; b.textContent = `Go on from stage ${i + 1}`; b.onclick = () => go(now.stages[i].from); }
+  function ended(d, win) { requestAnimationFrame(() => draw($('overmap'), now, d, true)); const i = now.stage(d), b = $('goon'); b.hidden = win || i <= now.skip; b.textContent = `Go on from stage ${now.no(i)}`; b.onclick = () => go(now.stages[i].from); }
   let shown = '';
   function hud(G) {
-    if (!now) return; const s = now.stages[now.stage(G.d)], a = `${s.i}|${G.lives}|${Math.round(now.t(G.d) * 1000)}|${G.won > 0}`; if (a === shown) return; shown = a; $('wayme').style.left = now.t(G.d) * 100 + '%'; $('wayname').textContent = G.won > 0 ? 'Finished' : `${s.i + 1}. ${s.name}`; const left = s.to - G.d; $('wayleft').textContent = G.won > 0 ? '' : `${s.i === now.stages.length - 1 ? 'finish' : 'next stage'} in ${left > 1000 ? (left / 1000).toFixed(1) + ' km' : Math.ceil(left / 50) * 50 + ' m'}`;
+    if (!now) return; const s = now.stages[now.stage(G.d)], a = `${s.i}|${G.lives}|${Math.round(now.t(G.d) * 1000)}|${G.won > 0}`; if (a === shown) return; shown = a; $('wayme').style.left = now.done(G.d) * 100 + '%'; $('wayname').textContent = G.won > 0 ? 'Finished' : `${now.no(s.i)}. ${s.name}`; const left = s.to - G.d; $('wayleft').textContent = G.won > 0 ? '' : `${s.i === now.stages.length - 1 ? 'finish' : 'next stage'} in ${left > 1000 ? (left / 1000).toFixed(1) + ' km' : Math.ceil(left / 50) * 50 + ' m'}`;
     const n = Math.max(0, G.lives || 0); if ($('lives').childElementCount !== n) { $('lives').textContent = ''; for (let i = 0; i < n; i++) $('lives').append(el('i')); $('lives').classList.toggle('last', n === 1); }
   }
 
   // ---------- rules shared by every game ----------
   // Call begin() when a run is reset, and step() every step. Returns 'won' once the roll-out after the finish is over.
-  function begin(k, G, d = 0) { G.lives = k.o.lives || LIVES; G.won = 0; G.stage = k.stage(d + 30); G.from = G.stage; shown = ''; }
+  function begin(k, G, d = 0) { G.lives = k.o.lives || LIVES; G.won = 0; G.stage = k.stage(d + 30); G.from = Math.max(0, G.stage - k.skip); shown = ''; }
   function step(k, G, dt, say, tone) {
     if (G.won > 0) { G.won += dt; return G.won > 6.5 ? 'won' : ''; }
     if (G.d >= k.len) { G.won = 0.001; G.score += 25000; k.beaten = true; say('Finish! +25,000', 'big'); if (k.id === 'skate' && Arcade.store.get('mission', '') === 'skate' && !Arcade.looks.deck()) say('Dez has a board for you in town', 'time'); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(64 + n, { t: i * 0.11, len: 0.6, vol: 0.18 })); return ''; }
     const i = k.stage(G.d); if (i > G.stage) {
-      G.stage = i; k.reached = i; const more = G.lives < Math.max(MOST, k.o.lives || 0); if (more) G.lives++; const n = 1000 * i; G.score += n; say(k.stages[i].name, 'stage'); say(more ? `Stage ${i + 1} +${n.toLocaleString()} and a life` : `Stage ${i + 1} +${n.toLocaleString()}`, 'time'); [0, 5, 9, 12].forEach((q, j) => tone(67 + q, { t: j * 0.09, len: 0.4, vol: 0.17 }));
+      G.stage = i; k.reached = i; const more = G.lives < Math.max(MOST, k.o.lives || 0); if (more) G.lives++; const n = 1000 * i; G.score += n; say(k.stages[i].name, 'stage'); say(`Stage ${k.no(i)} +${n.toLocaleString()}${more ? ' and a life' : ''}`, 'time'); [0, 5, 9, 12].forEach((q, j) => tone(67 + q, { t: j * 0.09, len: 0.4, vol: 0.17 }));
     }
     return '';
   }
@@ -138,7 +142,7 @@ const Trek = (() => {
     Arcade.runs.set(k.id, { d: Math.round(G.d * 10) / 10, len: k.len, seed: Live.used, stage: k.stage(G.d), name: k.stages[k.stage(G.d)].name, g, ...more });
   }
   // Only known names of the right kind come back, since the saved run sits in the browser where anything could have changed it
-  function unstash(G, r, keys) { for (const q of [...KEYS, ...keys]) if (plain(r.g[q]) && (G[q] === undefined || typeof G[q] === typeof r.g[q])) G[q] = r.g[q]; G.stage = clamp(Math.floor(G.stage), 0, now.stages.length - 1); G.lives = clamp(Math.floor(G.lives), 1, Math.max(MOST, now.o.lives || 0)); G.safe = 2.5; shown = ''; }
+  function unstash(G, r, keys) { for (const q of [...KEYS, ...keys]) if (plain(r.g[q]) && (G[q] === undefined || typeof G[q] === typeof r.g[q])) G[q] = r.g[q]; G.stage = clamp(Math.floor(G.stage), now.skip, now.stages.length - 1); G.lives = clamp(Math.floor(G.lives), 1, Math.max(MOST, now.o.lives || 0)); G.safe = 2.5; shown = ''; }
 
   // Takes a life. True when it was the last one.
   function hurt(G, say) { if (G.won > 0) return false; G.lives = Math.max(0, G.lives - 1); if (G.lives === 1) say('Last life', 'bad'); return G.lives <= 0; }
@@ -147,7 +151,7 @@ const Trek = (() => {
   function gates(scene, k) {
     const T = THREE, c = document.createElement('canvas'); c.width = 1024; c.height = 128; const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
     const g = new T.Group(), ink = new T.MeshLambertMaterial({ color: '#1d1438' }), face = new T.MeshBasicMaterial({ map: tex }), cloth = new T.Mesh(new T.BoxGeometry(1, 2.3, 0.35), [ink, ink, ink, ink, face, face]), legs = [-1, 1].map(s => { const m = new T.Mesh(new T.CylinderGeometry(0.28, 0.34, 1, 10), new T.MeshLambertMaterial({ color: '#ffd61f' })); m.userData.s = s; m.castShadow = true; g.add(m); return m; }); cloth.castShadow = true; g.add(cloth); g.visible = false; scene.add(g); let at = -1;
-    function paint(i) { const q = c.getContext('2d'), end = i >= k.stages.length; q.fillStyle = end ? '#ffffff' : '#ffd61f'; q.fillRect(0, 0, 1024, 128); for (const x of [0, 1024 - 128]) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { q.fillStyle = (a + b) % 2 ? '#1d1438' : '#ffffff'; q.fillRect(x + a * 32, b * 32, 32, 32); } q.fillStyle = '#1d1438'; q.font = 'italic 900 92px "Barlow Condensed", "Arial Narrow", sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(end ? 'FINISH' : `${i + 1}  ${k.stages[i].name.split(',')[0].toUpperCase()}`, 512, 70, 740); tex.needsUpdate = true; }
+    function paint(i) { const q = c.getContext('2d'), end = i >= k.stages.length; q.fillStyle = end ? '#ffffff' : '#ffd61f'; q.fillRect(0, 0, 1024, 128); for (const x of [0, 1024 - 128]) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { q.fillStyle = (a + b) % 2 ? '#1d1438' : '#ffffff'; q.fillRect(x + a * 32, b * 32, 32, 32); } q.fillStyle = '#1d1438'; q.font = 'italic 900 92px "Barlow Condensed", "Arial Narrow", sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(end ? 'FINISH' : `${k.no(i)}  ${k.stages[i].name.split(',')[0].toUpperCase()}`, 512, 70, 740); tex.needsUpdate = true; }
     return d => { let i = k.stage(Math.max(0, d - 25)) + 1; const line = i >= k.stages.length ? k.len : k.stages[i].from; g.visible = line - d < 900 && line - d > -60; if (!g.visible) return; if (at !== i) { at = i; paint(i); } const p = k.o.place(line), w = p.w || 14, h = p.h || 8; g.position.set(p.x, p.y, p.z); g.rotation.y = p.ry || 0; g.scale.setScalar(p.s || 1); cloth.scale.x = w; cloth.position.y = h; for (const m of legs) { m.visible = !p.bare; m.scale.y = h + 6; m.position.set(m.userData.s * w / 2, h / 2 - 2, 0); } };
   }
   const COLORS = ['#ff5a7a', '#ffd61f', '#4cc3ff', '#8ee08a', '#ffffff', '#b79bff'];

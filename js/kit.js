@@ -429,9 +429,9 @@ const Kit = (() => {
     function setState(s) { G.state = s; document.body.dataset.state = s; $('pause').hidden = s !== 'pause'; $('over').hidden = true; }
     const carry = trek && game.carry, keep = carry ? carry.keys.split(' ') : [];
     function stash() { if (carry) Trek.stash(trek, G, keep, { got: letters ? letters.got.map(Number) : 0, x: carry.pack ? carry.pack(G) : 0 }); }
-    // d: where to start, in metres. had: a saved run to carry on from
+    // d: where to start, in metres. had: a saved run to carry on from. One left in a part that has been cut keeps its score and lives, and goes on from the start.
     function begin(d, had) {
-      if (Live.watching) return; if (!(had && had.g)) { had = null; Arcade.runs.drop(id); } else Live.reuse(had.seed); d = had ? Math.max(0, had.d - carry.lead) : typeof d === 'number' ? d : 0; game.reset(G, false, d); if (trek) Trek.begin(trek, G, d); if (had) { Trek.unstash(G, had, keep); if (carry.unpack && had.x) carry.unpack(G, had.x); } Live.start(id); if (letters) { letters.reset(G.d); if (had && Array.isArray(had.got)) letters.unpack([had.got, null]); } G.overT = 0; G.shake = 0; I.buffer = 0; I.taps.length = 0; $('pops').textContent = $('hints').textContent = ''; combo(''); FX.clear(); cut = true;
+      if (Live.watching) return; if (!(had && had.g)) { had = null; Arcade.runs.drop(id); } else Live.reuse(had.seed); const first = trek ? trek.start : 0, cut0 = had && had.d < first; d = had ? Math.max(first, had.d - carry.lead) : typeof d === 'number' ? d : first; game.reset(G, false, d); if (trek) Trek.begin(trek, G, d); if (had) { Trek.unstash(G, had, cut0 ? [] : keep); if (carry.unpack && had.x && !cut0) carry.unpack(G, had.x); } Live.start(id); if (letters) { letters.reset(G.d); if (had && Array.isArray(had.got)) letters.unpack([had.got, null]); } G.overT = 0; G.shake = 0; I.buffer = 0; I.taps.length = 0; $('pops').textContent = $('hints').textContent = ''; combo(''); FX.clear(); cut = true;
       S.start(); Arcade.startRun(id, had); setState('play'); if (document.activeElement) document.activeElement.blur(); if (game.intro) say(coarse ? game.intro[1] : game.intro[0], 'hint');
     }
     function pause(on) {
@@ -441,7 +441,7 @@ const Kit = (() => {
     const pack = () => ({ ...(game.live ? game.live.pack(G) : {}), ...(letters ? { _L: letters.pack() } : {}) });
     function finish(title, stats, note, win = false) { if (G.state !== 'play' || G.won > 0 && !win) return; Arcade.runs.drop(id); Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note, win }); if (trek) Trek.ended(G.d, win); }
     // A crash that costs a life; the last one ends the run
-    function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; [62, 58, 55, 50].forEach((n, i) => S.tone(n, { t: i * 0.17, len: 0.7, vol: 0.2 })); finish(title || 'Out of lives', game.stats(G), `Reached stage ${G.stage + 1}`); return true; }
+    function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; [62, 58, 55, 50].forEach((n, i) => S.tone(n, { t: i * 0.17, len: 0.7, vol: 0.2 })); finish(title || 'Out of lives', game.stats(G), `Reached stage ${trek.no(G.stage)}`); return true; }
 
     const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !coarse || typeof Look === 'undefined', powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;

@@ -15,6 +15,8 @@ Eight browser games that share one scoreboard, and a door to a ninth, Choirbreak
 
 Every game is one long course in ten stages, 20 minutes or more from start to finish, and no part of it repeats. Reach the end and you have beaten the game.
 
+**Right now the games are cut in half** (since 27 December 2026, as a trial): a run starts at the sixth stage, which is called stage 1, so there are five stages, about half the distance in the table, and it is harder from the first second. `SKIP` at the top of `js/arcade.js` says how many stages are left out. Set it to 0 and deploy to get the full games back; nothing else has to change. The courses, scores, medals, levels and saved progress keep their full-length meaning underneath, so nothing is lost either way. A run saved in a part that is cut now goes on from the new start with its score and lives.
+
 - **Difficulty** rises all the way: less time, tighter gates, more obstacles, worse weather and less grip. You have a few lives. Every crash costs one, and each new stage gives one back.
 - **Map:** the title screen has a map of the whole course, and the pause and end screens show where you are on it. You can start again from any stage you have reached.
 - **The same course every time**, so the map is true. Only the obstacles change from run to run.

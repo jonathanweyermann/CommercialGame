@@ -161,12 +161,12 @@ const Game = (() => {
       if (r < 0.85 && G.mode < 3 && G.safe <= 0 && !o.hit) { o.hit = true; o.v = 4; fx.burst(o.x, o.y, 1.6, 18, 3, 0.3, ['#c4f1ff', '#ffffff'], 9); api.say('Falling ice', 'bad'); api.buzz(60); S.hiss({ len: 0.3, vol: 0.35, f: 2400 }); G.shake = 0.7; G.chain = 0; G.safe = 1.2; drop(G, 0.4, Math.sign(G.x - o.x || 1) * 2.5, 1.5); } else if (r < 1.7) o.near = true; else if (o.near && !o.hit && o.y < G.d - 2) { o.near = false; G.score += 120; api.say('Close call +120'); }
     }
     rocks = rocks.filter(o => o.y > G.d - 14);
-    if (G.d > G.top) { G.score += (G.d - G.top) * TUNE.scale * multi(G); if (Math.floor(G.d / 100) > Math.floor(G.top / 100)) { api.say(`${Math.floor(G.d / 100) * 100} metres`, 'time'); S.tone(76, { vol: 0.18 }); S.tone(83, { t: 0.08, len: 0.4, vol: 0.18 }); } G.top = G.d; parts.delete(Math.floor(G.d / LEN) - 4); }
+    if (G.d > G.top) { G.score += (G.d - G.top) * TUNE.scale * multi(G); if (Math.floor((G.d - trek.start) / 100) > Math.floor((G.top - trek.start) / 100)) { api.say(`${Math.floor((G.d - trek.start) / 100) * 100} metres`, 'time'); S.tone(76, { vol: 0.18 }); S.tone(83, { t: 0.08, len: 0.4, vol: 0.18 }); } G.top = G.d; parts.delete(Math.floor(G.d / LEN) - 4); }
     G.v = damp(G.v, Math.abs(G.d - before) / dt, 4, dt);
     const close = gap < 7; if (close && !G.near) api.say('The storm is right below you', 'hint'); G.near = close;
     if (G.d - 1.1 < G.storm) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); S.hiss({ len: 1.2, vol: 0.4, f: 500, type: 'lowpass' }); fx.burst(G.x, G.d - 0.6, 1.8, 40, 4, 0.9, A.now.storm, 1); api.finish('The storm got you', stats(G), `${Math.round(G.top)} m up`); }
   }
-  const stats = G => [['Height', Math.round(G.top).toLocaleString() + ' m'], ['Leaps', G.leaps], ['Longest leap', G.longest ? G.longest.toFixed(1) + ' m' : 'None yet'], ['Best chain', G.bestChain]];
+  const stats = G => [['Height', trek.far(G.top).toLocaleString() + ' m'], ['Leaps', G.leaps], ['Longest leap', G.longest ? G.longest.toFixed(1) + ' m' : 'None yet'], ['Best chain', G.bestChain]];
   function leap(G, ix, iy) { const down = iy < -0.5; drop(G, 0, ix * TUNE.side, down ? 2 : TUNE.leap * (1 - 0.1 * Math.abs(ix))); if (G.mode === 2) { fx.burst(G.x, G.d - 1.5, 1.2, 6, 1.6, 0.2, '#ffffff', 5); S.tone(0, { hz: 260, to: 620, len: 0.16, vol: 0.16, type: 'sine' }); S.hiss({ len: 0.1, vol: 0.14, f: 3200 }); } }
 
   // ---------- drawing ----------
@@ -203,7 +203,7 @@ const Game = (() => {
     blurb: 'A storm is climbing the wall behind you. Move from hold to hold, and leap when the next one is too far. Every fall costs a life.',
     keys: [['← ↑ →', 'Reach for the next hold'], ['Space', 'Leap, in the direction you hold'], ['Hold it', 'Fly past holds to go further'], ['Colours', 'Blue holds slip, orange ones break']], touch: 'Push the stick towards the next hold to reach it. Tap Leap to jump, or hold it to fly further. Blue holds slip and orange ones break.',
     intro: ['Hold ↑ to climb. Space leaps over gaps', 'Push the stick up to climb. Leap over the gaps'],
-    hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.max(0, Math.round(G.d)).toLocaleString() + ' m', meter: Math.max(0, Math.round(G.d - 1.1 - G.storm)) + ' m', fill: (G.d - G.storm) / 40, near: G.d - G.storm < 8 }),
+    hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.max(0, trek.far(G.d)).toLocaleString() + ' m', meter: Math.max(0, Math.round(G.d - 1.1 - G.storm)) + ' m', fill: (G.d - G.storm) / 40, near: G.d - G.storm < 8 }),
     hear: (s, G) => { const on = G.state === 'play', c = 1 - clamp((G.d - G.storm) / 26, 0, 1); s.set('wind', on ? 0.05 + (G.mode === 2 ? 0.08 : 0) : 0.03, 500 + (G.mode === 2 ? Math.abs(G.vy) * 60 : 0) + 200 * Math.sin(G.time * 0.8)); s.set('storm', on ? 0.05 + c * c * 0.5 : 0.03, 200 + c * 260); s.update(on, G.chain / 6); }
   });
   return Kit.expose(run, { TUNE, KIND, near, hx, route, relief, get rocks() { return rocks; }, get mine() { return mine; }, multi });

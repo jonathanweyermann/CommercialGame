@@ -257,7 +257,7 @@ const Game = (() => {
       if (late) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); api.say('Last through the gate', 'bad'); G.shake = 0.6; if (api.hurt(`Out in ${G.field === 2 ? '2nd' : G.field === 3 ? '3rd' : G.field + 'th'}`)) return; G.v = Math.max(G.v, 20); G.heat = 0; }
       const q = late ? G.rivals.filter(q => !q.out).sort((a, b) => a.d - b.d)[0] : behind[0]; if (q) { q.out = true; q.m.root.visible = false; fx.burst(q.x, q.y, -q.d, 20, 4, 0.8, A.now.dust, 3); api.say(`${q.name} is out`); }
       G.gate++; G.outs++; if (!late) pts(api, 250 + (G.field - G.place) * 70, G.place === 1 ? 'Gate, in the lead' : 'Gate'); S.tone(76, { vol: 0.18 }); S.tone(83, { t: 0.08, len: 0.4, vol: 0.18 });
-      if (alive(G) === 1) { if (late) api.say(`Heat ${G.round} lost`, 'bad'); else pts(api, 3000, `Heat ${G.round} won`, 'big'); G.round++; if (G.round > 10) return; [0, 4, 7, 12, 16].forEach((n, i) => S.tone(69 + n, { t: i * 0.09, len: 0.4, vol: 0.18 })); lineUp(G, G.d); G.gate = (G.round - 1) * 7 + 1; }
+      if (alive(G) === 1) { if (late) api.say(`Heat ${trek.no(G.round - 1)} lost`, 'bad'); else pts(api, 3000, `Heat ${trek.no(G.round - 1)} won`, 'big'); G.round++; if (G.round > 10) return; [0, 4, 7, 12, 16].forEach((n, i) => S.tone(69 + n, { t: i * 0.09, len: 0.4, vol: 0.18 })); lineUp(G, G.d); G.gate = (G.round - 1) * 7 + 1; }
     }
     const last = G.place === G.field, left = line - G.d; if (last && left < 230 && left > 0 && !G.warn) { G.warn = true; api.say('You are last. Pass someone before the gate!', 'hint'); } if (!last) G.warn = false; G.last = last;
     G.score += (G.d - pd) * TUNE.scale;
@@ -268,7 +268,7 @@ const Game = (() => {
     if (G.turbo && Math.random() < dt * 60) fx.puff(G.x + 0.2, G.y + 0.75, -G.d + 1, rnd(0.4), 0.4, 3, 0.14, 0.14, Math.random() < 0.5 ? '#ffb05a' : '#ff6a1f', 0); if (G.stall > 0 && Math.random() < dt * 30) fx.puff(G.x, G.y + 0.8, -G.d, rnd(0.5), 2, 1, 0.5, 0.9, '#55524e', -1, 2);
     for (const q of G.rivals) if (!q.out && q.grounded && q.v > 8 && Math.abs(q.d - G.d) < 60 && Math.random() < dt * 26) fx.puff(q.x + rnd(0.2), q.y + 0.15, -q.d + 0.8, rnd(1), 1 + Math.random() * 2, 2, 0.5, 0.7, A.now.dust, 1.5, 2);
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Riders outlasted', G.outs], ['Overtakes', G.passes], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Riders outlasted', G.outs], ['Overtakes', G.passes], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
 
   // ---------- drawing ----------
   const p1 = V(), p2 = V();
@@ -309,7 +309,7 @@ const Game = (() => {
     blurb: 'Eight riders, one track. Whoever is last through each gate is out, so do not let it be you. Crashes and lost gates both cost a life.',
     keys: [['← →', 'Steer, or whip in the air'], ['Space', 'Hold for turbo, but watch the heat'], ['↑ ↓', 'Lean in the air to match the landing'], ['↓', 'Brake on the ground']], touch: 'Steer with your left thumb. Hold Turbo to go faster, but watch the heat. In the air, push the stick up or down to match the landing.',
     intro: ['Hold Space for turbo', 'Hold Turbo to go faster'],
-    hud: G => ({ mult: `P${G.place}/${G.field}`, hot: G.place === 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: G.d < G.gate * GATE ? Math.round(G.gate * GATE - G.d) + ' m' : 'You are safe', fill: (G.gate * GATE - G.d) / GATE, near: G.last }),
+    hud: G => ({ mult: `P${G.place}/${G.field}`, hot: G.place === 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: G.d < G.gate * GATE ? Math.round(G.gate * GATE - G.d) + ' m' : 'You are safe', fill: (G.gate * GATE - G.d) / GATE, near: G.last }),
     hear: (s, G) => { const on = G.state === 'play', gear = G.v < 9 ? G.v / 9 : G.v < 18 ? 0.45 + (G.v - 9) / 18 : 0.5 + (G.v - 18) / 30, rev = 62 + gear * 95 + (G.turbo ? 26 : 0) + (G.grounded ? 0 : 30); s.set('engine', on && G.down <= 0 ? (G.stall > 0 ? 0.03 : 0.075 + (G.turbo ? 0.035 : 0)) : 0, G.stall > 0 ? 45 : rev); s.set('wind', on ? 0.02 + (G.v / 34) ** 2 * 0.14 : 0.01, 300 + G.v * 26); s.set('dirt', on && G.grounded ? G.v / 34 * 0.25 : 0); s.update(on, G.turbo ? 0.8 : G.place === 1 ? 0.6 : 0.2); }
   });
   return Kit.expose(run, { TUNE, gripAt, centre, slot, slotAt, height, bend, way, WALL, HALF, GATE });

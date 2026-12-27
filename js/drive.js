@@ -200,7 +200,7 @@ const Game = (() => {
     if (dry && live && (G.dry += dt) > 0.4 && G.v < 4) { if (G.pot > 0) bank(api); S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); api.finish('Out of fuel', stats(G), `${Math.round(G.d)} m`); } else if (!dry) G.dry = 0;
     smoke(G, dt);
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Longest slide', G.longest ? G.longest.toFixed(1) + ' s' : 'None yet'], ['Best chain', G.best ? G.best.toLocaleString() : 'None yet'], ['Fuel cans', G.cans]];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Longest slide', G.longest ? G.longest.toFixed(1) + ' s' : 'None yet'], ['Best chain', G.best ? G.best.toLocaleString() : 'None yet'], ['Fuel cans', G.cans]];
   function smoke(G, dt) {
     const p = spot(G.u, G.d, e2), th = at(G.d).th + G.a, bx = p.x - Math.sin(th) * 1.5, bz = p.z + Math.cos(th) * 1.5;
     if (G.drift || G.down > 0) for (const s of [-1, 1]) if (Math.random() < dt * 48) fx.puff(bx + Math.cos(th) * s * 0.9, p.y + 0.2, bz + Math.sin(th) * s * 0.9, rnd(1.4), 0.8 + Math.random() * 1.4, rnd(1.4), 0.6 + Math.random() * 0.5, 0.7 + Math.random() * 0.4, G.held > 2.3 ? '#cfc4c0' : G.held > 1.25 ? '#d6d2cc' : '#dedede', -0.6, 2.6);
@@ -246,7 +246,7 @@ const Game = (() => {
     blurb: 'Slide through every bend of the coast road. Link the slides together for points, and grab fuel to keep going. Every crash costs a life.',
     keys: [['← →', 'Steer'], ['Space', 'Hold in a bend to slide'], ['Let go', 'Speed boost; longer slides give more'], ['↓', 'Brake']], touch: 'Steer with your left thumb. Hold Slide in a bend, then let go for a speed boost. Drive through the red cans for fuel.',
     intro: ['Steer into the bend and hold Space to slide', 'Steer into the bend and hold Slide'],
-    hud: G => ({ mult: 'x' + Math.max(1, Math.min(6, G.links)), hot: G.links > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil(G.fuel * 100) + '%', fill: G.fuel, near: G.fuel < 0.2 }),
+    hud: G => ({ mult: 'x' + Math.max(1, Math.min(6, G.links)), hot: G.links > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.ceil(G.fuel * 100) + '%', fill: G.fuel, near: G.fuel < 0.2 }),
     hear: (s, G) => { const on = G.state === 'play', gear = G.v < 12 ? G.v / 12 : G.v < 24 ? 0.4 + (G.v - 12) / 20 : G.v < 36 ? 0.45 + (G.v - 24) / 22 : 0.5 + (G.v - 36) / 34; s.set('engine', on && G.down <= 0 && G.fuel > 0 ? 0.065 + (G.boost > 0 ? 0.03 : 0) : 0, 48 + gear * 82 + (G.drift ? 24 : 0)); s.set('wind', on ? 0.02 + (G.v / 50) ** 2 * 0.16 : 0.02, 300 + G.v * 18); s.set('tyres', on && (G.drift || G.down > 0) ? 0.09 + Math.abs(G.slip) * 0.12 : 0, 1500 + Math.abs(G.slip) * 900); s.update(on, G.links / 5 + (G.boost > 0 ? 0.3 : 0)); }
   });
   return Kit.expose(run, { TUNE, at, spot, cell, bendAt, get traffic() { return traffic; } });

@@ -3,6 +3,8 @@ const Arcade = (() => {
   // The live town: other people, and watching runs as they happen. server/town.js runs on a small machine (tools/town.yaml) that the site's CDN reaches at /live.
   // While it is away the town is a solo one (solo.js) and keeps trying to get back. Empty turns the live town off.
   const LIVE = 'live', SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'live' : LIVE;
+  // How many stages are cut off the front of every game. Each has ten, and a run starts at the first one that is left. 0 brings the full games back; nothing else has to change.
+  const SKIP = 5;
   const GAMES = {
     ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [40000, 150000, 350000] },
     skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [40000, 130000, 280000] },
@@ -92,7 +94,9 @@ const Arcade = (() => {
     set(game, r) { store.set('run.' + game, { v: 1, at: run && run.at || Date.now(), token: run && run.game === game ? run.key : null, ...r }); },
     drop(game) { store.set('run.' + game, null); },
     // Such as "Stage 4, Thunder Canyon. 12,300 points, 3 lives left"
-    line(r) { return `Stage ${r.stage + 1}, ${r.name}. ${Math.round(r.g.score).toLocaleString()} points, ${r.g.lives} ${r.g.lives === 1 ? 'life' : 'lives'} left`; }
+    // The stage a run was left in, counted from where the games start now. One left in a part that has been cut goes on from the start.
+    stage: r => Math.max(1, r.stage + 1 - SKIP),
+    line(r) { return `Stage ${runs.stage(r)}${r.stage < SKIP ? '' : ', ' + r.name}. ${Math.round(r.g.score).toLocaleString()} points, ${r.g.lives} ${r.g.lives === 1 ? 'life' : 'lives'} left`; }
   };
   async function submit(game, score, note) {
     keepLocal(game, score);
@@ -128,7 +132,7 @@ const Arcade = (() => {
       if (full) r.append(el('td', 'w', ago(s.at)));
     });
   }
-  return { SERVER, looks, levels, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
+  return { SERVER, SKIP, looks, levels, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
 })();
 
 /* Title, pause and end-of-run screens plus the in-run display. The game supplies the words. */

@@ -183,7 +183,7 @@ const Game = (() => {
     spray(G, dt);
     if (G.swamp >= 1 && !(G.won > 0)) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); splash(G.x, G.y, -G.d, 50, 6); api.finish('The boat sank', stats(G), `${Math.round(G.d)} m`); }
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Gates', G.gates], ['Biggest drop', G.biggest > 2 ? G.biggest.toFixed(1) + ' m' : 'None yet'], ['Best move', G.best ? `${G.bestName.split(',')[0]}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Gates', G.gates], ['Biggest drop', G.biggest > 2 ? G.biggest.toFixed(1) + ' m' : 'None yet'], ['Best move', G.best ? `${G.bestName.split(',')[0]}, ${G.best.toLocaleString()}` : 'None yet']];
   function spray(G, dt) {
     if (G.grounded && G.v > 4 && Math.random() < dt * (20 + G.v * 3)) { const k = Math.random() < 0.5 ? -1 : 1; fx.puff(G.x + k * 0.35, G.y + 0.12, -G.d - 0.5, k * (1 + Math.random() * 1.6), 1 + Math.random() * 1.8, 1, 0.05 + Math.random() * 0.09, 0.45, A.now.foam, 9, 0.6); }
     mist += dt * 46; while (mist > 1) { mist--; for (const j of [0, 1]) { const q = slot(Math.floor(G.d / LEN) + j); if (!q.h) continue; const d = q.i * LEN + q.a + 2.2 + Math.random() * 2; if (d < G.d - 10 || d > G.d + 95) continue; const x = centre(d) + rnd(half(d)); fx.puff(x, level(d) + 0.3, -d, rnd(1.2), 1.5 + Math.random() * 3 + q.h * 0.15, 1.2, 1 + Math.random() * 1.4, 1 + Math.random() * 0.6, A.now.foam, 2.2, 1.2); } }
@@ -219,7 +219,7 @@ const Game = (() => {
     blurb: 'Your boat leaks, and the river keeps dropping. Gates and clean landings empty it; rocks fill it up, and every capsize costs a life.',
     keys: [['← →', 'Steer, or spin over a big fall'], ['Space', 'Hop. At the edge of a fall, boof'], ['↑ ↓', 'Paddle hard, or hold back'], ['↓', 'In the air, lift the nose']], touch: 'Steer with your left thumb. Tap Boof to hop, best right at the edge of a fall. In the air, push the stick sideways to spin.',
     intro: ['Paddle between the green poles', 'Paddle between the green poles'],
-    hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil((1 - G.swamp) * 100) + '%', fill: 1 - G.swamp, near: G.swamp > 0.72 }),
+    hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.ceil((1 - G.swamp) * 100) + '%', fill: 1 - G.swamp, near: G.swamp > 0.72 }),
     hear: (s, G) => { const on = G.state === 'play', e = lip(G.d), n = e ? 1 - clamp((e.d - G.d) / 60, 0, 1) : 0; s.set('river', on ? 0.12 + (slotAt(G.d).kind === 'rapid' ? 0.12 : 0) : 0.08, 600 + G.v * 25); s.set('falls', on ? n * n * 0.3 : 0.12); s.set('wind', on && !G.grounded ? 0.14 : 0.01, 800 + Math.abs(G.vy) * 50); s.update(on, G.chain / 8); }
   });
   return Kit.expose(run, { TUNE, slot, level, water, height, centre, half, lip, multi });

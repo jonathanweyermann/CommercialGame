@@ -230,7 +230,7 @@ const Game = (() => {
     S.hiss({ len: 1.2, vol: 0.5, f: 600, type: 'lowpass' }); S.tone(0, { hz: 120, to: 32, len: 0.5, vol: 0.5, type: 'sine' });
     if (!api.hurt('Out of boards') && G.lives > 1) api.say(`${G.lives} boards left`);
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Longest barrel', G.longTube ? G.longTube.toFixed(1) + ' s' : 'None yet'], ['Moves', G.moves], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Longest barrel', G.longTube ? G.longTube.toFixed(1) + ' s' : 'None yet'], ['Moves', G.moves], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
   function land(api) {
     const G = api.G, s = Math.round(Math.abs(G.spin) / TAU), f = Math.round(Math.abs(G.flip) / TAU), off = Math.max(Math.abs(Math.abs(G.spin) - s * TAU), Math.abs(Math.abs(G.flip) - f * TAU)); G.grounded = true; G.hgt = 0; const back = G.flip > 0; G.spin = G.flip = 0; G.phi = -0.55; G.squash = 1; G.peak = -0.55;
     face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 26, 5, 0.5, A.now.foam, 11); S.hiss({ len: 0.35, vol: 0.35, f: 1200, type: 'bandpass' }); if (off > 1.05) { wipe(api, 'Bad landing'); return; }
@@ -353,7 +353,7 @@ const Game = (() => {
     blurb: 'The wave is breaking right behind you. Outrun the curl, launch off the lip, or slip inside the barrel for the big points. Every wipeout costs a board.',
     keys: [['← →', 'Carve up or down the face, or spin'], ['↑', 'Crouch for speed'], ['↓', 'Stall, to let the barrel catch you'], ['Space', 'Hop']], touch: 'Carve up or down the face with your left thumb. The buttons are for speed, stalling and a hop. In the air, push the stick to spin or flip.',
     intro: ['Carve left up the wave and launch off the top', 'Push the stick left to carve up and launch off the top'],
-    hud: G => ({ mult: 'x' + G.mult * (G.set > 0 ? 2 : 1), hot: G.mult > 1 || G.set > 0, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: G.inTube ? `${G.tubeT.toFixed(1)} s inside` : Math.max(0, Math.round(G.gap || 0)) + ' m', fill: (G.gap + 10) / 70, near: G.gap < 7 && !G.inTube }),
+    hud: G => ({ mult: 'x' + G.mult * (G.set > 0 ? 2 : 1), hot: G.mult > 1 || G.set > 0, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: G.inTube ? `${G.tubeT.toFixed(1)} s inside` : Math.max(0, Math.round(G.gap || 0)) + ' m', fill: (G.gap + 10) / 70, near: G.gap < 7 && !G.inTube }),
     hear: (s, G) => { const on = G.state === 'play', q = clamp(1 - (G.gap || 40) / 60, 0, 1); s.set('roar', on ? 0.12 + q * q * 0.9 : 0.12, G.inTube ? 420 : 160 + q * 120); s.set('wash', on ? 0.03 + G.v / 34 * 0.07 : 0.03); s.set('carve', on && G.grounded && G.down <= 0 ? 0.015 + Math.abs(G.lean) * 0.16 : 0); s.update(on, G.inTube ? 1 : (G.mult - 1) / 5); }
   });
   return Kit.expose(run, { TUNE, SPOTS, spot, spotAt, face, tall, shore, hills, get F() { return F; }, set F(v) { F = v; }, get tube() { return tube; }, get things() { return things; }, liftS });

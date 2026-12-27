@@ -262,7 +262,7 @@ const Game = (() => {
     Object.assign(G, { down: TUNE.down, tumble: 1, combo: null, trick: null, grind: null, grab: 0, manual: 0, shake: 1 }); G.v *= 0.3; G.falls++;
     api.say(why, 'bad'); api.buzz(80); fx.burst(WX(G), G.y, -G.d, 26, 4, 0.4, ['#e9dfe6', '#ffd61f']); S.tone(0, { hz: 150, to: 38, len: 0.35, vol: 0.5, type: 'sine' }); S.hiss({ len: 0.3, vol: 0.3, f: 900, type: 'bandpass' }); api.combo(''); api.hurt('Slammed out');
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Blocks', G.blocks], ['Tricks landed', G.tricks], ['Best combo', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Blocks', G.blocks], ['Tricks landed', G.tricks], ['Best combo', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
   function touchDown(api) {
     const G = api.G, tr = G.trick; G.grounded = true; G.squash = clamp(-G.vy / 13, 0.15, 1); S.tone(0, { hz: 120, to: 60, len: 0.1, vol: 0.4, type: 'sine' }); S.hiss({ len: 0.06, vol: 0.22, f: 2200 }); fx.burst(WX(G), G.y, -G.d, 6, 2, 0.25, '#e9dfe6');
     if (tr) { if (tr.t / tr.len < 0.8) { G.trick = null; bail(api, 'Missed the catch'); return; } done(api); }
@@ -401,7 +401,7 @@ const Game = (() => {
     blurb: 'Bomb the hill before the clock runs out. Every block buys you seconds, and so does every trick you land. Each slam costs a life.',
     keys: [['← →', 'Steer'], ['↑ ↓', 'Tuck, or slide to slow down'], ['Space', 'Ollie, or hop off a rail'], ['In the air', 'Tap an arrow to flip, hold Space to grab'], ['Landing', 'Hold Space for a manual, to link tricks']], touch: 'Steer with your left thumb and tap Ollie to jump. Flick the screen in the air to flip the board, and land on rails to grind.',
     intro: ['Space to ollie, then tap an arrow to flip', 'Tap Ollie, then flick to flip'],
-    hud: G => ({ mult: 'x' + (G.combo ? G.combo.n : 1), hot: !!G.combo && G.combo.n > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.max(0, G.clock).toFixed(G.clock < 10 ? 1 : 0) + ' s', fill: G.clock / 45, near: G.clock < 8 }),
+    hud: G => ({ mult: 'x' + (G.combo ? G.combo.n : 1), hot: !!G.combo && G.combo.n > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.max(0, G.clock).toFixed(G.clock < 10 ? 1 : 0) + ' s', fill: G.clock / 45, near: G.clock < 8 }),
     hear: (s, G) => { const on = G.state === 'play', v = clamp(G.v / 28, 0, 1); s.set('wind', on ? 0.02 + v * v * 0.2 : 0.02, 300 + v * 900); s.set('roll', on && G.grounded && !G.grind ? 0.08 + v * 0.28 : 0, 160 + v * 260); s.set('grind', on && G.grind ? 0.35 : G.slide && on ? Math.abs(G.slide) * 0.12 : 0); s.update(on, G.combo ? G.combo.n / 5 : 0); }
   });
   return Kit.expose(run, { TUNE, block, ground, street, way, mid, AREA, LAP, secs, get traffic() { return traffic; }, crossX, LEN });

@@ -125,7 +125,7 @@ const Game = (() => {
     if (!G.tip && G.time > 5) { G.tip = true; api.say(Kit.coarse ? 'Push the stick up to dive, down to climb' : 'Press ↑ to dive and ↓ to pull up', 'hint'); }
     if (G.rush <= 0 && G.down <= 0) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); S.hiss({ len: 0.7, vol: 0.4, f: 700, type: 'lowpass' }); G.y = Math.max(G.y, h + 9); api.finish('The parachute opened', stats(G), `${Math.round(G.d)} m`); }
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Hoops', G.hoops], ['Longest low flight', G.bestLow.toFixed(1) + ' s'], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Hoops', G.hoops], ['Longest low flight', G.bestLow.toFixed(1) + ' s'], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
   const clear = (x, d) => [0, 1].every(j => cell(Math.max(0, Math.floor(d / LEN) + j)).posts.every(o => Math.abs(o.d - d) > 45 || Math.abs(o.x - x) > o.r + 4));
   function trail(G, near, dt) {
     if (Math.random() < dt * 55) fx.puff(G.x + rnd(0.2), G.y - 0.1, -G.d + 1.4, rnd(0.4), rnd(0.4), G.v ? -G.v * 0.3 : 9, 0.5, 0.9, '#e4e6e8', 0, 2.8);
@@ -163,7 +163,7 @@ const Game = (() => {
     blurb: 'Fly as low as you dare. Skimming the mountain keeps the rush up, and when it runs out, the parachute opens. Every crash costs a life.',
     keys: [['← →', 'Bank left and right'], ['↑', 'Dive and gain speed'], ['↓', 'Pull up, while you have the speed'], ['Space', 'Barrel roll']], touch: 'Push the stick sideways to bank, up to dive and down to pull up. Tap Roll for a barrel roll.',
     intro: ['Stay close to the ground and fly through the hoops', 'Stay close to the ground and fly through the hoops'],
-    hud: G => ({ mult: 'x' + multi(G), hot: multi(G) > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil(G.rush * 100) + '%', fill: G.rush, near: G.rush < 0.25 }),
+    hud: G => ({ mult: 'x' + multi(G), hot: multi(G) > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.ceil(G.rush * 100) + '%', fill: G.rush, near: G.rush < 0.25 }),
     hear: (s, G) => { const on = G.state === 'play', v = clamp(G.v / 75, 0, 1), n = clamp(1 - G.up / 16, 0, 1); s.set('wind', on ? 0.06 + v * v * 0.34 : 0.05, 320 + v * 1100); s.set('flap', on ? 0.05 + v * 0.16 + G.flare * 0.1 : 0.02, 150 + v * 130); s.set('rush', on ? n * v * 0.12 : 0); s.update(on, multi(G) / 5); }
   });
   return Kit.expose(run, { TUNE, height, cell, centre, line, multi });
