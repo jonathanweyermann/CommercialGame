@@ -80,6 +80,32 @@ const Game = (() => {
   const W = '#ffffff', lump = (sx, sy, sz) => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.2 * Math.abs(Math.sin(x * 5 + y * 4 + z * 7)); p.setXYZ(i, x * k * sx, y * k * sy, z * k * sz); } return g; };
   const HOLD = [['grip', 90], ['shelf', 40], ['flake', 60], ['frozen', 60], ['buoy', 30]].map(([g, n]) => { const p = Forge.props(g, null, n); scene.add(p.mesh); return p; });
   const chunk = Kit.props(merge([[lump(0.42, 0.6, 0.42), '#cfe4ea', null], [new T.ConeGeometry(0.3, 0.9, 6), '#b4d8e4', at(0, -0.6, 0, Math.PI, 0, 0)]]), solid, 6); scene.add(chunk.mesh);
+  // Where ice is about to come down. It falls straight, so a red lane on the wall, as wide as what it hits, shows its whole way, and a sign near the top of the screen hangs over the spot it falls from.
+  const HIT = 0.85, WAY = 40, laneT = { value: 0 }, lanes = [0, 1, 2].map(() => {
+    const u = { time: laneT, me: { value: 0 }, ice: { value: 0 }, on: { value: 0 } }, m = new T.Mesh(new T.PlaneGeometry(2 * HIT, WAY, 4, WAY), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u,
+      vertexShader: 'varying vec2 u; void main(){ vec4 w=modelMatrix*vec4(position,1.); u=vec2(uv.x*2.-1.,w.y); gl_Position=projectionMatrix*viewMatrix*w; }',
+      fragmentShader: `varying vec2 u; uniform float time,me,ice,on; void main(){ float x=abs(u.x), edge=smoothstep(.8,.9,x), v=smoothstep(.5,.56,fract((u.y-x*.8)*.5+time))*(1.-edge);
+        float a=(.13+.8*edge+.27*v)*on*smoothstep(me-5.,me-2.,u.y)*smoothstep(ice+1.,ice-.5,u.y); gl_FragColor=vec4(mix(vec3(1.,.03,.09),vec3(1.,.5,.45),v*.6),a);
+        #include <colorspace_fragment>
+      }` })); m.frustumCulled = false; m.renderOrder = 1; m.position.y = -500; scene.add(m);
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), tri = (r, col) => { g.beginPath(); for (let i = 0; i < 3; i++) g.lineTo(64 + Math.sin(i * TAU / 3) * r, 50 + Math.cos(i * TAU / 3) * r); g.closePath(); g.fillStyle = g.strokeStyle = col; g.lineJoin = 'round'; g.lineWidth = 14; g.stroke(); g.fill(); };
+    tri(58, '#ffffff'); tri(44, '#ff1f3d'); g.fillStyle = '#ffffff'; g.fillRect(57, 24, 14, 34); g.fillRect(57, 64, 14, 13); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+    const sign = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); sign.frustumCulled = false; sign.renderOrder = 9; sign.position.y = -500; scene.add(sign);
+    return { m, u, sign, x: null, t: 0 };
+  }), eye = V();
+  function warn(G, dt, clock, cam) {
+    if (!calm) laneT.value = clock * 1.5 % 1; for (const l of lanes) if (!rocks.some(o => o.x === l.x)) l.x = null;
+    for (const o of rocks) if (!lanes.some(l => l.x === o.x)) { // lay a free lane over the bumps of the wall
+      const l = lanes.find(q => q.x === null); if (!l) continue; const P = l.m.geometry.attributes.position, y0 = o.y + 8 - WAY / 2; l.x = o.x; l.t = 0; l.m.position.set(o.x, y0, 0); for (let i = 0; i < P.count; i++) P.setZ(i, relief(o.x + P.getX(i), y0 + P.getY(i)) + 0.35); P.needsUpdate = true;
+    }
+    for (const l of lanes) {
+      const o = l.x === null ? null : rocks.find(q => q.x === l.x), show = !!o && G.state !== 'title' && o.y > G.d - 3; if (!show) { l.m.position.y = l.sign.position.y = -500; l.x = o ? l.x : null; continue; }
+      l.t += dt; l.u.me.value = G.d; l.u.ice.value = o.warn > 0 ? 1e4 : o.y; l.u.on.value = smooth(0, 0.12, l.t);
+      // The sign sits under the score, and lower at the sides where the buttons and letters are. It goes when the ice itself comes into view.
+      eye.set(o.x, G.d, 2.4).project(cam); const side = smooth(0.5, 0.7, Math.abs(eye.x)); eye.set(0, 0.56 - 0.24 * side, 0.5).unproject(cam).sub(cam.position); const y = cam.position.y + eye.y / eye.z * (2.4 - cam.position.z), k = (cam.position.z - 2.4) / 12.1 * 1.75 * (calm ? 1 : 1 + 0.14 * Math.sin(l.t * 22)) * smooth(0, 0.1, l.t);
+      if (o.y > y) { l.sign.position.set(o.x, y, 2.4); l.sign.scale.setScalar(Math.max(0.01, k)); } else l.sign.position.y = -500;
+    }
+  }
   const flag = new T.Mesh(merge([[cyl(0.03, 0.03, 26, 5), '#1d1438', at(0, 0, 0, 0, 0, Math.PI / 2)], ...[...Array(24)].map((_, i) => [new T.ConeGeometry(0.2, 0.42, 3), ['#ff5a7a', '#ffd61f', '#00c2b5', '#1f6bff'][i % 4], at(-11.5 + i, -0.24, 0, Math.PI, 0, 0)])]), solid); scene.add(flag);   // a line of flags every 100 m
 
   // The storm: a few sheets of boiling cloud, one behind the other
@@ -109,7 +135,7 @@ const Game = (() => {
   }
 
   // ---------- rules ----------
-  let rocks = [], nextRock = 0, mine = null, from = null;
+  let rocks = [], nextRock = 0, mine = null, from = null, told = false;
   function reset(G, title, start = 0) {
     seed = title ? 5 : Live.seed(); parts.clear(); rocks = []; nextRock = 9; from = null; const y = title ? 122 : start + 2.4; mine = near(y).filter(h => h.kind === KIND.rock || h.kind === KIND.ledge).sort((a, b) => Math.hypot(a.x - route(a.y), a.y - y) - Math.hypot(b.x - route(b.y), b.y - y))[0];
     Object.assign(G, { x: mine.x, d: mine.y, vx: 0, vy: 0, v: 0, mode: 0, s: 0, fx: 0, fd: 0, tx: 0, td: 0, lead: true, airT: 0, deaf: 0, slip: 0, squash: 0, down: 0, safe: 0, lx: mine.x, ld: mine.y, storm: title ? 104 : start - 10, top: mine.y, chain: 0, chainT: 0, score: 0, time: 0, leaps: 0, longest: 0, falls: 0, bestChain: 0, len: 0, near: false });
@@ -155,10 +181,10 @@ const Game = (() => {
     }
     if (G.state !== 'play') return; if (Math.abs(gust) > 0.5 && Math.random() < dt * 60) fx.puff(G.x - Math.sign(gust) * 9, G.d + rnd(6), 2 + Math.random() * 3, gust * 7, -0.4, 0, 0.1, 1.6, '#ffffff', 0.3, 0.2); if (Math.abs(gust) > 1 && !G.gusty) { G.gusty = true; api.say(`Gust from the ${gust > 0 ? 'left' : 'right'}`, 'hint'); S.hiss({ len: 1.4, vol: 0.2, f: 700, type: 'bandpass' }); } if (Math.abs(gust) < 0.1) G.gusty = false;
     // Ice breaking off above: a little snow falls first
-    if (G.d > 70 && G.time > nextRock) { nextRock = G.time + 6.2 / here.fall * (0.7 + Math.random() * 0.6); rocks.push({ x: clamp(G.x + rnd(1.6), -HALF, HALF), y: G.d + 15, v: 0, warn: 0.9, near: false }); S.tone(0, { hz: 1500, to: 700, len: 0.35, vol: 0.06, type: 'sine' }); }
+    if (G.d > 70 && G.time > nextRock) { nextRock = G.time + 6.2 / here.fall * (0.7 + Math.random() * 0.6); rocks.push({ x: clamp(G.x + rnd(1.6), -HALF, HALF), y: G.d + 15, v: 0, warn: 0.9, near: false }); S.tone(0, { hz: 1500, to: 700, len: 0.35, vol: 0.06, type: 'sine' }); if (!told) { told = true; api.say('Ice falls down the red lane. Get out of it', 'hint'); } }
     for (const o of rocks) {
       if (o.warn > 0) { o.warn -= dt; if (o.warn > 0) o.y = Math.max(o.y, G.d + 9); if (Math.random() < dt * 50) fx.puff(o.x + rnd(0.4), o.y - 1 - Math.random() * 3, 1.8, 0, -5, 0.3, 0.14, 0.8, '#ffffff', 5); continue; } o.v = Math.min(15, o.v + 14 * dt); o.y -= o.v * dt; const r = Math.hypot(o.x - G.x, o.y - (G.d - 0.6));
-      if (r < 0.85 && G.mode < 3 && G.safe <= 0 && !o.hit) { o.hit = true; o.v = 4; fx.burst(o.x, o.y, 1.6, 18, 3, 0.3, ['#c4f1ff', '#ffffff'], 9); api.say('Falling ice', 'bad'); api.buzz(60); S.hiss({ len: 0.3, vol: 0.35, f: 2400 }); G.shake = 0.7; G.chain = 0; G.safe = 1.2; drop(G, 0.4, Math.sign(G.x - o.x || 1) * 2.5, 1.5); } else if (r < 1.7) o.near = true; else if (o.near && !o.hit && o.y < G.d - 2) { o.near = false; G.score += 120; api.say('Close call +120'); }
+      if (r < HIT && G.mode < 3 && G.safe <= 0 && !o.hit) { o.hit = true; o.v = 4; fx.burst(o.x, o.y, 1.6, 18, 3, 0.3, ['#c4f1ff', '#ffffff'], 9); api.say('Falling ice', 'bad'); api.buzz(60); S.hiss({ len: 0.3, vol: 0.35, f: 2400 }); G.shake = 0.7; G.chain = 0; G.safe = 1.2; drop(G, 0.4, Math.sign(G.x - o.x || 1) * 2.5, 1.5); } else if (r < 1.7) o.near = true; else if (o.near && !o.hit && o.y < G.d - 2) { o.near = false; G.score += 120; api.say('Close call +120'); }
     }
     rocks = rocks.filter(o => o.y > G.d - 14);
     if (G.d > G.top) { G.score += (G.d - G.top) * TUNE.scale * multi(G); if (Math.floor((G.d - trek.start) / 100) > Math.floor((G.top - trek.start) / 100)) { api.say(`${Math.floor((G.d - trek.start) / 100) * 100} metres`, 'time'); S.tone(76, { vol: 0.18 }); S.tone(83, { t: 0.08, len: 0.4, vol: 0.18 }); } G.top = G.d; parts.delete(Math.floor(G.d / LEN) - 4); }
@@ -182,7 +208,7 @@ const Game = (() => {
     if (title) { const s = calm ? 0 : Math.sin(clock * 0.3) * 0.3; C.aim(p1.set(G.x - (tall ? 2 : 4.6) + s, G.d + 0.4, tall ? 7 : 4.6), p2.set(G.x - (tall ? 0 : 1.75), G.d + (tall ? 1.05 : -0.3), tall ? 0.4 : 1.4), tall ? 66 : 56, dt, [99, 99, 99]); }
     else if (G.state === 'over') { const q = Math.min(1, G.overT / 2.5); C.aim(p1.set(G.x * 0.5, G.d + 2 + q * 7, 11 + q * 5), p2.set(G.x * 0.7, G.d - 1 + q * 2, 0), 60, dt, [3, 3, 3], 0, clock); }
     else { const back = tall ? 14.5 : 10.6, low = 1.2 * smooth(16, 6, G.d - G.storm); C.aim(p1.set(G.x * 0.62, G.d + 0.4 - low, back), p2.set(G.x * 0.8, G.d + 1.6 - low, 0), 60, dt, [5, G.mode === 2 ? 4.5 : 5.5, 40], calm ? 0 : -G.vx * 0.004, clock); }
-    far.position.set(C.cam.position.x, C.cam.position.y * 0.95, 0); town.position.set(C.cam.position.x, C.cam.position.y * 0.8, 0); A.follow(C.cam, G.x, G.d, 0, clock);
+    warn(G, dt, clock, C.cam); far.position.set(C.cam.position.x, C.cam.position.y * 0.95, 0); town.position.set(C.cam.position.x, C.cam.position.y * 0.8, 0); A.follow(C.cam, G.x, G.d, 0, clock);
   }
 
   const S = Kit.sound({
