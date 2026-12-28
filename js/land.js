@@ -295,5 +295,5 @@ const Land = (() => {
     const hides = (x, y, z) => { for (const [a, b, w, d, c, s, tall] of blocks) { const dx = x - a, dz = z - b; if (Math.abs(dx * c + dz * s) < w + 0.3 && Math.abs(dz * c - dx * s) < d + 0.3 && y < ground(a, b) + tall) return true; } return false; };
     return { leafy, chimneys, perches, perch, seats, loop, update, free, passable, hides, stops, blocks, many, lamps, take(i) { found |= 1 << i; }, get found() { return found; }, set found(v) { found = v; }, seaU, wind };
   }
-  return { make, ground, floor, onIce, paved, SKATE, DEZ, GIL, RECORDS, area, pathDist, STARS, PIER, WHEEL, LIFTS: [-20, -47], FIRE, EDGE, HILL, LAKE, MESA, CAMP };
+  return { make, ground, floor, onIce, onPier, paved, SKATE, DEZ, GIL, RECORDS, area, pathDist, STARS, PIER, WHEEL, LIFTS: [-20, -47], FIRE, EDGE, HILL, LAKE, MESA, CAMP };
 })();

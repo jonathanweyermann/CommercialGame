@@ -94,7 +94,7 @@ const Game = (() => {
   function pts(api, n, name, cls) { const G = api.G; n = Math.round(n * multi(G)); G.score += n; api.say(`${name} +${n.toLocaleString()}`, cls); if (n > G.best) { G.best = n; G.bestName = name; } }
   const dust = G => { return ['#ffffff', '#c8dc9a', '#f0a878', '#e4ecff', '#e8d08a', '#b8e0b0', '#eafaff', '#a08890'][stageOf(G.d).p.pal]; };
   function crash(api, why) {
-    const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: TUNE.down, low: 0, streak: 0, shake: 1, rolling: 0, roll: 0 }); G.falls++; G.rush = Math.max(0.25, G.rush - 0.15); G.v = Math.min(G.v, 40) * 0.5; api.say(why, 'bad'); api.combo(''); api.buzz(120); fx.burst(G.x, G.y, -G.d, 46, 8, 0.9, dust(G), 6); S.tone(0, { hz: 130, to: 32, len: 0.45, vol: 0.55, type: 'sine' }); S.hiss({ len: 0.5, vol: 0.35, f: 700, type: 'bandpass' }); if (G.lives === 1) { G.rush = 0; G.down = 0; G.y += 9; } api.hurt('The parachute opened');
+    const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: TUNE.down, low: 0, streak: 0, shake: 1, rolling: 0, roll: 0 }); G.falls++; G.rush = Math.max(0.25, G.rush - 0.15); G.v = Math.min(G.v, 40) * 0.5; api.say(why, 'bad'); api.combo(''); api.buzz(120); fx.burst(G.x, G.y, -G.d, 46, 8, 0.9, dust(G), 6); S.play('crash'); if (G.lives === 1) S.play('chute', { t: 0.35 }); if (G.lives === 1) { G.rush = 0; G.down = 0; G.y += 9; } api.hurt('The parachute opened');
   }
   function step(dt, api) {
     const { G, I } = api, ix = I.x, iy = I.y, pd = G.d; I.taps.length = 0; G.time += dt; G.safe = Math.max(0, G.safe - dt); const live = G.down <= 0;
@@ -102,18 +102,18 @@ const Game = (() => {
     else {
       G.steer = damp(G.steer, ix, 8, dt); G.dive = damp(G.dive, Math.max(0, iy), 7, dt); G.flare = damp(G.flare, Math.max(0, -iy), 7, dt); const lift = clamp((G.v - 25) / 15, 0, 1), goal = iy > 0 ? -0.47 - 0.45 * iy : -0.47 + lerp(-0.2, 0.62, lift) * -iy; G.g = damp(G.g, goal, 2.8, dt);
       G.v = clamp(G.v + (-TUNE.pull * Math.sin(G.g) - TUNE.drag * G.v * G.v) * dt, 16, 82); G.a = clamp(G.a + G.steer * TUNE.turn * dt, -1.1, 1.1); if (I.ease) G.a = damp(G.a, Math.atan(bend(G.d)), 0.8, dt); G.bank = damp(G.bank, G.steer * 0.95, 7, dt);
-      if (I.take() && !G.rolling) { G.rolling = Math.abs(ix) > 0.2 ? Math.sign(ix) : G.steer >= 0 ? 1 : -1; G.roll = 0; S.hiss({ len: 0.4, vol: 0.2, f: 2200, type: 'bandpass' }); }
+      if (I.take() && !G.rolling) { G.rolling = Math.abs(ix) > 0.2 ? Math.sign(ix) : G.steer >= 0 ? 1 : -1; G.roll = 0; S.play('tuck'); S.play('near', { vol: 0.7, pan: G.rolling * 0.4 }); }
       if (G.rolling) { G.roll += dt / 0.6; G.x += G.rolling * 13 * Math.sin(Math.min(1, G.roll) * Math.PI) * dt; if (G.roll >= 1) { if (G.up < 12) { G.rush = Math.min(1, G.rush + 0.05); pts(api, 160, 'Low roll'); } G.rolling = 0; G.roll = 0; } }
       const f = Math.cos(G.g) * G.v; G.x += Math.sin(G.a) * f * dt; G.d += Math.cos(G.a) * f * dt; G.y += Math.sin(G.g) * G.v * dt; const c = centre(G.d); if (Math.abs(G.x - c) > 150) G.x = c + Math.sign(G.x - c) * 150;
     }
     const h = height(G.x, G.d); G.up = Math.max(0, G.y - h); const side = Math.max(height(G.x - 4, G.d), height(G.x + 4, G.d)); let prox = Math.max(0, Math.min(G.up, G.y - side + 1.5));
     if (live) {
       // The ground: a shallow touch skims, anything else is a crash
-      if (G.y < h + 0.75) { const sl = Math.atan((height(G.x, G.d + 2) - height(G.x, G.d - 2)) / 4), cross = Math.abs(height(G.x + 1.5, G.d) - height(G.x - 1.5, G.d)) / 3, hit = (sl - G.g) * G.v; if (G.safe > 0 || (hit < TUNE.skim && cross < 1.1)) { G.y = h + 0.8; G.g = sl + 0.1; G.v *= 0.94; if (G.safe <= 0 && G.time - G.passT > 0.8) { G.passT = G.time; G.skims++; pts(api, 260, 'Skimmed it', 'big'); G.rush = Math.min(1, G.rush + 0.06); G.shake = 0.5; fx.burst(G.x, G.y, -G.d, 18, 5, 0.7, dust(G), 5); S.hiss({ len: 0.25, vol: 0.3, f: 900, type: 'bandpass' }); api.buzz(25); } } else crash(api, 'Hit the ground'); }
+      if (G.y < h + 0.75) { const sl = Math.atan((height(G.x, G.d + 2) - height(G.x, G.d - 2)) / 4), cross = Math.abs(height(G.x + 1.5, G.d) - height(G.x - 1.5, G.d)) / 3, hit = (sl - G.g) * G.v; if (G.safe > 0 || (hit < TUNE.skim && cross < 1.1)) { G.y = h + 0.8; G.g = sl + 0.1; G.v *= 0.94; if (G.safe <= 0 && G.time - G.passT > 0.8) { G.passT = G.time; G.skims++; pts(api, 260, 'Skimmed it', 'big'); G.rush = Math.min(1, G.rush + 0.06); G.shake = 0.5; fx.burst(G.x, G.y, -G.d, 18, 5, 0.7, dust(G), 5); S.play('skim'); api.buzz(25); } } else crash(api, 'Hit the ground'); }
       const i = Math.floor(G.d / LEN); for (const j of [i, i - 1]) { if (j < 0) continue; const q = cell(j);
-        for (const o of q.posts) if (o.d > pd - 6 && o.d < G.d + 6) { const e = Math.hypot(G.x - o.x, G.d - o.d), rel = G.y - height(o.x, o.d), taper = o.kind === PINE ? clamp(1.15 - rel / o.h, 0.15, 1) : 1; if (rel > o.h + 0.4) continue; if (e < o.r * taper + 0.55) { crash(api, o.kind === PINE ? 'Tree' : 'Rock tower'); break; } prox = Math.min(prox, e - o.r); if (pd <= o.d && G.d > o.d && e < o.r + 2.6 && G.safe <= 0) { G.rush = Math.min(1, G.rush + 0.05); pts(api, 130, 'Close'); S.tone(0, { hz: 900, to: 1600, len: 0.12, vol: 0.08, type: 'sine' }); } }
-        if (q.arch && pd <= q.arch.d && G.d > q.arch.d) { const o = q.arch, dx = Math.abs(G.x - o.x), rel = G.y - height(o.x, o.d), roof = 13.6 * Math.sqrt(Math.max(0, 1 - (dx / 9.4) ** 2)); if (dx < 9.4 && rel < roof) { o.done = true; G.rush = Math.min(1, G.rush + 0.15); pts(api, 400, 'Through the arch', 'big'); S.tone(76, { vol: 0.16 }); S.tone(83, { t: 0.07, vol: 0.16, len: 0.4 }); } else if (dx < 16.5 && rel < 20.5) crash(api, 'Hit the arch'); }
-        if (q.wire && pd <= q.wire.d && G.d > q.wire.d) { const e = Math.abs(G.y - q.wire.y); if (e < 1.5) crash(api, 'Hit the cable'); else if (G.y < q.wire.y && e < 14) { G.rush = Math.min(1, G.rush + 0.12); pts(api, 300, 'Under the cable', 'big'); S.tone(79, { vol: 0.15 }); } }
+        for (const o of q.posts) if (o.d > pd - 6 && o.d < G.d + 6) { const e = Math.hypot(G.x - o.x, G.d - o.d), rel = G.y - height(o.x, o.d), taper = o.kind === PINE ? clamp(1.15 - rel / o.h, 0.15, 1) : 1; if (rel > o.h + 0.4) continue; if (e < o.r * taper + 0.55) { crash(api, o.kind === PINE ? 'Tree' : 'Rock tower'); break; } prox = Math.min(prox, e - o.r); if (pd <= o.d && G.d > o.d && e < o.r + 2.6 && G.safe <= 0) { G.rush = Math.min(1, G.rush + 0.05); pts(api, 130, 'Close'); S.play('near', { pan: clamp((o.x - G.x) * 0.25, -0.8, 0.8) }); } }
+        if (q.arch && pd <= q.arch.d && G.d > q.arch.d) { const o = q.arch, dx = Math.abs(G.x - o.x), rel = G.y - height(o.x, o.d), roof = 13.6 * Math.sqrt(Math.max(0, 1 - (dx / 9.4) ** 2)); if (dx < 9.4 && rel < roof) { o.done = true; G.rush = Math.min(1, G.rush + 0.15); pts(api, 400, 'Through the arch', 'big'); S.play('arch'); S.tone(76, { vol: 0.16 }); S.tone(83, { t: 0.07, vol: 0.16, len: 0.4 }); } else if (dx < 16.5 && rel < 20.5) crash(api, 'Hit the arch'); }
+        if (q.wire && pd <= q.wire.d && G.d > q.wire.d) { const e = Math.abs(G.y - q.wire.y); if (e < 1.5) crash(api, 'Hit the cable'); else if (G.y < q.wire.y && e < 14) { G.rush = Math.min(1, G.rush + 0.12); pts(api, 300, 'Under the cable', 'big'); S.play('cable'); S.tone(79, { vol: 0.15 }); } }
         if (G.state !== 'play') return;
         for (const o of q.hoops) if (!o.done && G.d >= o.d) { if (Math.hypot(G.x - o.x, G.y - o.y) < o.r + 0.4 && G.down <= 0) { o.done = 1; G.hoops++; G.streak++; G.rush = Math.min(1, G.rush + 0.06); const n = 60 + 10 * Math.min(8, G.streak); pts(api, n, 'Hoop'); S.tone(72 + Math.min(12, G.streak) * 2, { len: 0.2, vol: 0.14 }); api.buzz(10); } else { o.done = 2; G.streak = 0; } } }
     }
@@ -123,9 +123,9 @@ const Game = (() => {
       if (G.rush < 0.25 && !G.warn) { G.warn = true; api.say('Get closer to the ground', 'hint'); } if (G.rush > 0.45) G.warn = false; trail(G, near, dt);
     }
     if (!G.tip && G.time > 5) { G.tip = true; api.say(Kit.coarse ? 'Push the stick up to dive, down to climb' : 'Press ↑ to dive and ↓ to pull up', 'hint'); }
-    if (G.rush <= 0 && G.down <= 0) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); S.hiss({ len: 0.7, vol: 0.4, f: 700, type: 'lowpass' }); G.y = Math.max(G.y, h + 9); api.finish('The parachute opened', stats(G), `${Math.round(G.d)} m`); }
+    if (G.rush <= 0 && G.down <= 0) { S.play('chute'); S.play('over', { t: 0.7 }); G.y = Math.max(G.y, h + 9); api.finish('The parachute opened', stats(G), `${Math.round(G.d)} m`); }
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Hoops', G.hoops], ['Longest low flight', G.bestLow.toFixed(1) + ' s'], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Hoops', G.hoops], ['Longest low flight', G.bestLow.toFixed(1) + ' s'], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
   const clear = (x, d) => [0, 1].every(j => cell(Math.max(0, Math.floor(d / LEN) + j)).posts.every(o => Math.abs(o.d - d) > 45 || Math.abs(o.x - x) > o.r + 4));
   function trail(G, near, dt) {
     if (Math.random() < dt * 55) fx.puff(G.x + rnd(0.2), G.y - 0.1, -G.d + 1.4, rnd(0.4), rnd(0.4), G.v ? -G.v * 0.3 : 9, 0.5, 0.9, '#e4e6e8', 0, 2.8);
@@ -149,10 +149,7 @@ const Game = (() => {
     for (const m of [far, nearer]) m.position.set(C.cam.position.x, line(G.d), C.cam.position.z); A.follow(C.cam, gx, gy - 6, -gd - 26, clock);
   }
 
-  const S = Kit.sound({
-    layers: { wind: ['bandpass', 700, 0.5], flap: ['bandpass', 190, 1.4], rush: ['bandpass', 1100, 0.6] },
-    music: { bpm: 138, chords: [[40, 47, 52, 55, 59], [36, 43, 48, 52, 55], [43, 50, 55, 59, 62], [38, 45, 50, 54, 57]], bass: 'x.x.xx.xx.x.xx.o', bassType: 'sawtooth', arp: '0.4.2.3.4.2.3.1.', lead: 'sawtooth', arpVol: 0.032, ring: 0.26, up: 24, kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.xx', melody: { on: 'x...x...x.x.x...', notes: [76, 79, 83, 81, 79, 74, 76, 71] } }
-  });
+  const S = Kit.sound({ id: 'wing' });
   const letters = {
     every: 2.2, size: 2.4, place(d) { let x = centre(d); for (let t = 0; t < 10; t++) { x = centre(d) + rnd(14); if (clear(x, d)) break; } return { x, y: height(x, d) + 5 }; }, pos: (o, out) => out.set(o.x, o.y, -o.d), me: G => ({ x: G.x, y: G.y - 0.9 }), perk(G) { G.rush = 1; G.low += 5; return 'Full rush'; }
   };
@@ -163,7 +160,7 @@ const Game = (() => {
     blurb: 'Fly as low as you dare. Skimming the mountain keeps the rush up, and when it runs out, the parachute opens. Every crash costs a life.',
     keys: [['← →', 'Bank left and right'], ['↑', 'Dive and gain speed'], ['↓', 'Pull up, while you have the speed'], ['Space', 'Barrel roll']], touch: 'Push the stick sideways to bank, up to dive and down to pull up. Tap Roll for a barrel roll.',
     intro: ['Stay close to the ground and fly through the hoops', 'Stay close to the ground and fly through the hoops'],
-    hud: G => ({ mult: 'x' + multi(G), hot: multi(G) > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil(G.rush * 100) + '%', fill: G.rush, near: G.rush < 0.25 }),
+    hud: G => ({ mult: 'x' + multi(G), hot: multi(G) > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.ceil(G.rush * 100) + '%', fill: G.rush, near: G.rush < 0.25 }),
     hear: (s, G) => { const on = G.state === 'play', v = clamp(G.v / 75, 0, 1), n = clamp(1 - G.up / 16, 0, 1); s.set('wind', on ? 0.06 + v * v * 0.34 : 0.05, 320 + v * 1100); s.set('flap', on ? 0.05 + v * 0.16 + G.flare * 0.1 : 0.02, 150 + v * 130); s.set('rush', on ? n * v * 0.12 : 0); s.update(on, multi(G) / 5); }
   });
   return Kit.expose(run, { TUNE, height, cell, centre, line, multi });

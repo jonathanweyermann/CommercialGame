@@ -31,7 +31,7 @@ const QuestGames = (() => {
       let tune, step, left, st, wait, lit, litT, pads = [];
       const discs = () => mesh('discs', () => { const g = new T.Group(); AT.forEach(([x, z], i) => { const d = new T.Mesh(cyl(0.6, 0.66, 0.14, 28), new T.MeshBasicMaterial({ color: C[i] })), c = new T.CylinderGeometry(0.52, 0.52, 3, 24, 1, true); c.translate(0, 1.5, 0); const b = new T.Mesh(c, glow(C[i], 0.55)); d.position.set(x, 0.28, z); b.position.set(x, 0.32, z); b.visible = false; b.renderOrder = 4; g.add(d, b); }); return g; });
       const tell = () => ui.pills([`Notes ${tune.length} of ${GOAL}`, hearts(left)]);
-      function light(k, len) { lit = k; litT = len; S.tone(NOTES[k], { len: len + 0.12, vol: 0.3 }); }
+      function light(k, len) { lit = k; litT = len; S.tone(NOTES[k], { len: len + 0.12, vol: 0.3, exact: true }); }
       function show() { st = 'show'; step = 0; wait = 0.75; ui.say('Watch and listen'); tell(); }
       function press(k) {
         if (st !== 'you') return; light(k, 0.24); if (k !== tune[step]) { left--; bad(); tell(); if (left <= 0) { st = 'over'; lose(`Not quite. You got to ${tune.length} notes.`); return; } st = 'wait'; wait = 0.9; ui.say('Not that one. Here it is again', true); return; }

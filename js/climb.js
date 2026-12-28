@@ -80,6 +80,32 @@ const Game = (() => {
   const W = '#ffffff', lump = (sx, sy, sz) => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.86 + 0.2 * Math.abs(Math.sin(x * 5 + y * 4 + z * 7)); p.setXYZ(i, x * k * sx, y * k * sy, z * k * sz); } return g; };
   const HOLD = [['grip', 90], ['shelf', 40], ['flake', 60], ['frozen', 60], ['buoy', 30]].map(([g, n]) => { const p = Forge.props(g, null, n); scene.add(p.mesh); return p; });
   const chunk = Kit.props(merge([[lump(0.42, 0.6, 0.42), '#cfe4ea', null], [new T.ConeGeometry(0.3, 0.9, 6), '#b4d8e4', at(0, -0.6, 0, Math.PI, 0, 0)]]), solid, 6); scene.add(chunk.mesh);
+  // Where ice is about to come down. It falls straight, so a red lane on the wall, as wide as what it hits, shows its whole way, and a sign near the top of the screen hangs over the spot it falls from.
+  const HIT = 0.85, WAY = 40, laneT = { value: 0 }, lanes = [0, 1, 2].map(() => {
+    const u = { time: laneT, me: { value: 0 }, ice: { value: 0 }, on: { value: 0 } }, m = new T.Mesh(new T.PlaneGeometry(2 * HIT, WAY, 4, WAY), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u,
+      vertexShader: 'varying vec2 u; void main(){ vec4 w=modelMatrix*vec4(position,1.); u=vec2(uv.x*2.-1.,w.y); gl_Position=projectionMatrix*viewMatrix*w; }',
+      fragmentShader: `varying vec2 u; uniform float time,me,ice,on; void main(){ float x=abs(u.x), edge=smoothstep(.8,.9,x), v=smoothstep(.5,.56,fract((u.y-x*.8)*.5+time))*(1.-edge);
+        float a=(.13+.8*edge+.27*v)*on*smoothstep(me-5.,me-2.,u.y)*smoothstep(ice+1.,ice-.5,u.y); gl_FragColor=vec4(mix(vec3(1.,.03,.09),vec3(1.,.5,.45),v*.6),a);
+        #include <colorspace_fragment>
+      }` })); m.frustumCulled = false; m.renderOrder = 1; m.position.y = -500; scene.add(m);
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), tri = (r, col) => { g.beginPath(); for (let i = 0; i < 3; i++) g.lineTo(64 + Math.sin(i * TAU / 3) * r, 50 + Math.cos(i * TAU / 3) * r); g.closePath(); g.fillStyle = g.strokeStyle = col; g.lineJoin = 'round'; g.lineWidth = 14; g.stroke(); g.fill(); };
+    tri(58, '#ffffff'); tri(44, '#ff1f3d'); g.fillStyle = '#ffffff'; g.fillRect(57, 24, 14, 34); g.fillRect(57, 64, 14, 13); const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace;
+    const sign = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); sign.frustumCulled = false; sign.renderOrder = 9; sign.position.y = -500; scene.add(sign);
+    return { m, u, sign, x: null, t: 0 };
+  }), eye = V();
+  function warn(G, dt, clock, cam) {
+    if (!calm) laneT.value = clock * 1.5 % 1; for (const l of lanes) if (!rocks.some(o => o.x === l.x)) l.x = null;
+    for (const o of rocks) if (!lanes.some(l => l.x === o.x)) { // lay a free lane over the bumps of the wall
+      const l = lanes.find(q => q.x === null); if (!l) continue; const P = l.m.geometry.attributes.position, y0 = o.y + 8 - WAY / 2; l.x = o.x; l.t = 0; l.m.position.set(o.x, y0, 0); for (let i = 0; i < P.count; i++) P.setZ(i, relief(o.x + P.getX(i), y0 + P.getY(i)) + 0.35); P.needsUpdate = true;
+    }
+    for (const l of lanes) {
+      const o = l.x === null ? null : rocks.find(q => q.x === l.x), show = !!o && G.state !== 'title' && o.y > G.d - 3; if (!show) { l.m.position.y = l.sign.position.y = -500; l.x = o ? l.x : null; continue; }
+      l.t += dt; l.u.me.value = G.d; l.u.ice.value = o.warn > 0 ? 1e4 : o.y; l.u.on.value = smooth(0, 0.12, l.t);
+      // The sign sits under the score, and lower at the sides where the buttons and letters are. It goes when the ice itself comes into view.
+      eye.set(o.x, G.d, 2.4).project(cam); const side = smooth(0.5, 0.7, Math.abs(eye.x)); eye.set(0, 0.56 - 0.24 * side, 0.5).unproject(cam).sub(cam.position); const y = cam.position.y + eye.y / eye.z * (2.4 - cam.position.z), k = (cam.position.z - 2.4) / 12.1 * 1.75 * (calm ? 1 : 1 + 0.14 * Math.sin(l.t * 22)) * smooth(0, 0.1, l.t);
+      if (o.y > y) { l.sign.position.set(o.x, y, 2.4); l.sign.scale.setScalar(Math.max(0.01, k)); } else l.sign.position.y = -500;
+    }
+  }
   const flag = new T.Mesh(merge([[cyl(0.03, 0.03, 26, 5), '#1d1438', at(0, 0, 0, 0, 0, Math.PI / 2)], ...[...Array(24)].map((_, i) => [new T.ConeGeometry(0.2, 0.42, 3), ['#ff5a7a', '#ffd61f', '#00c2b5', '#1f6bff'][i % 4], at(-11.5 + i, -0.24, 0, Math.PI, 0, 0)])]), solid); scene.add(flag);   // a line of flags every 100 m
 
   // The storm: a few sheets of boiling cloud, one behind the other
@@ -109,7 +135,7 @@ const Game = (() => {
   }
 
   // ---------- rules ----------
-  let rocks = [], nextRock = 0, mine = null, from = null;
+  let rocks = [], nextRock = 0, mine = null, from = null, told = false;
   function reset(G, title, start = 0) {
     seed = title ? 5 : Live.seed(); parts.clear(); rocks = []; nextRock = 9; from = null; const y = title ? 122 : start + 2.4; mine = near(y).filter(h => h.kind === KIND.rock || h.kind === KIND.ledge).sort((a, b) => Math.hypot(a.x - route(a.y), a.y - y) - Math.hypot(b.x - route(b.y), b.y - y))[0];
     Object.assign(G, { x: mine.x, d: mine.y, vx: 0, vy: 0, v: 0, mode: 0, s: 0, fx: 0, fd: 0, tx: 0, td: 0, lead: true, airT: 0, deaf: 0, slip: 0, squash: 0, down: 0, safe: 0, lx: mine.x, ld: mine.y, storm: title ? 104 : start - 10, top: mine.y, chain: 0, chainT: 0, score: 0, time: 0, leaps: 0, longest: 0, falls: 0, bestChain: 0, len: 0, near: false });
@@ -120,10 +146,10 @@ const Game = (() => {
   function drop(G, deaf, vx = 0, vy = 0) { from = mine; mine = null; Object.assign(G, { mode: 2, vx, vy, airT: 0, deaf, fx: G.x, fd: G.d }); }
   function fall(api) {
     const G = api.G; Object.assign(G, { mode: 3, down: TUNE.down, chain: 0, chainT: 0, shake: 0.8, vx: 0, vy: 0, fx: G.x, fd: G.d }); G.falls++; api.say('The rope caught you', 'bad'); api.buzz(90);
-    S.tone(0, { hz: 150, to: 44, len: 0.35, vol: 0.45, type: 'sine' }); S.hiss({ len: 0.25, vol: 0.25, f: 900, type: 'bandpass' }); api.hurt('The rope gave out');
+    S.play('fall'); api.hurt('The rope gave out');
   }
   function caught(api, h) {
-    const G = api.G, len = Math.hypot(hx(h, G.time) - G.fx, h.y - G.fd), rise = h.y - G.fd; hold(G, h); G.squash = 1; S.tone(0, { hz: 170, to: 80, len: 0.08, vol: 0.35, type: 'square' }); S.hiss({ len: 0.07, vol: 0.22, f: 1800 }); fx.burst(G.x, G.d - 0.1, relief(G.x, G.d) + 0.4, 9, 2, 0.16, h.kind === KIND.ice ? '#c4f7ff' : '#ffffff', 5);
+    const G = api.G, len = Math.hypot(hx(h, G.time) - G.fx, h.y - G.fd), rise = h.y - G.fd; hold(G, h); G.squash = 1; S.play(h.kind === KIND.ice ? 'ice' : 'hold', { pan: G.x * 0.08 }); if (len > 2.4) S.play('chalk', { t: 0.05 }); fx.burst(G.x, G.d - 0.1, relief(G.x, G.d) + 0.4, 9, 2, 0.16, h.kind === KIND.ice ? '#c4f7ff' : '#ffffff', 5);
     if (rise < 0.4) return; G.leaps++; G.chain++; G.chainT = TUNE.chain; G.bestChain = Math.max(G.bestChain, G.chain); G.longest = Math.max(G.longest, len); const m = multi(G), pts = Math.round((20 + len * 22 + (h.kind === KIND.swing ? 80 : 0)) * m); G.score += pts;
     S.tone(69 + Math.min(12, G.chain) * 2, { len: 0.16, vol: 0.12, type: 'triangle' }); if (len > 3 || h.kind === KIND.swing) api.say(`${h.kind === KIND.swing ? 'Swing catch' : len > 3.7 ? 'Huge leap' : 'Long leap'} +${pts.toLocaleString()}`, len > 3.7 ? 'big' : ''); api.buzz(12);
   }
@@ -134,7 +160,7 @@ const Game = (() => {
     if (G.mode === 0) {
       const h = mine; G.x = hx(h, G.time); G.d = h.y - G.slip; if (h.kind === KIND.ice) { G.slip += lerp(0.55, 1.15, ramp) * dt; if (Math.random() < dt * 20) fx.puff(G.x + rnd(0.2), G.d, 1.4, rnd(0.4), -1, 0.5, 0.1, 0.4, '#c4f7ff', 4); }
       if (h.kind === KIND.crumble) { h.t += dt; if (Math.random() < dt * 24) fx.puff(G.x + rnd(0.3), G.d - 0.1, 1.5, rnd(0.6), -1, 0.6, 0.13, 0.5, '#ff9a6a', 9); }
-      if (h.t > lerp(1.5, 0.8, ramp) || G.slip > 1.1) { if (h.t > 0) { h.gone = true; fx.burst(G.x, G.d, 1.4, 16, 2.5, 0.22, ['#ff6a3c', '#a8432a'], 12); S.hiss({ len: 0.3, vol: 0.3, f: 500, type: 'lowpass' }); } drop(G, 0.28); }
+      if (h.t > lerp(1.5, 0.8, ramp) || G.slip > 1.1) { if (h.t > 0) { h.gone = true; fx.burst(G.x, G.d, 1.4, 16, 2.5, 0.22, ['#ff6a3c', '#a8432a'], 12); S.play('crumble', { pan: G.x * 0.08 }); } drop(G, 0.28); }
       else if (I.take()) leap(G, ix, iy);
       else if (Math.hypot(ix, iy) > 0.4) {
         const l = Math.hypot(ix, iy), dx = ix / l, dy = iy / l; let best = null, bs = 0.42;
@@ -143,7 +169,7 @@ const Game = (() => {
       }
     } else if (G.mode === 1) {
       const q = mine; G.tx = hx(q, G.time); G.td = q.y; G.s = Math.min(1, G.s + dt / (TUNE.step * (0.55 + 0.27 * Math.hypot(G.tx - G.fx, G.td - G.fd)))); const e = smooth(0.12, 1, G.s); G.x = lerp(G.fx, G.tx, e); G.d = lerp(G.fd, G.td, e);
-      if (G.s > 0.55 && I.take()) leap(G, ix, iy); else if (G.s >= 1) { hold(G, q); S.hiss({ len: 0.04, vol: 0.1, f: 1500 }); }
+      if (G.s > 0.55 && I.take()) leap(G, ix, iy); else if (G.s >= 1) { hold(G, q); S.play('hold', { vol: 0.4, pan: G.x * 0.08 }); }
     } else if (G.mode === 2) {
       G.airT += dt; G.deaf = Math.max(0, G.deaf - dt); G.vy -= TUNE.gravity * dt; G.vx = damp(G.vx, ix * TUNE.side + gust * 1.5, 2.6, dt); G.x += G.vx * dt; G.d += G.vy * dt; if (Math.abs(G.x) > HALF + 0.4) { G.x = Math.sign(G.x) * (HALF + 0.4); G.vx *= -0.3; }
       // Holding the button flies past holds on the way up; letting go, or coming down, takes the next one
@@ -153,21 +179,21 @@ const Game = (() => {
       G.down -= dt; const e = smooth(TUNE.down * 0.55, 0, G.down); G.x = lerp(G.fx, G.lx, e); G.d = lerp(G.fd, G.ld, e) + Math.sin(G.down * 9) * 0.12 * G.down;
       if (G.down <= 0) { G.down = 0; const h = near(G.ld).filter(q => !q.gone).sort((a, b) => Math.hypot(a.x - G.lx, a.y - G.ld) - Math.hypot(b.x - G.lx, b.y - G.ld))[0]; hold(G, h); G.safe = 1; }
     }
-    if (G.state !== 'play') return; if (Math.abs(gust) > 0.5 && Math.random() < dt * 60) fx.puff(G.x - Math.sign(gust) * 9, G.d + rnd(6), 2 + Math.random() * 3, gust * 7, -0.4, 0, 0.1, 1.6, '#ffffff', 0.3, 0.2); if (Math.abs(gust) > 1 && !G.gusty) { G.gusty = true; api.say(`Gust from the ${gust > 0 ? 'left' : 'right'}`, 'hint'); S.hiss({ len: 1.4, vol: 0.2, f: 700, type: 'bandpass' }); } if (Math.abs(gust) < 0.1) G.gusty = false;
+    if (G.state !== 'play') return; if (Math.abs(gust) > 0.5 && Math.random() < dt * 60) fx.puff(G.x - Math.sign(gust) * 9, G.d + rnd(6), 2 + Math.random() * 3, gust * 7, -0.4, 0, 0.1, 1.6, '#ffffff', 0.3, 0.2); if (Math.abs(gust) > 1 && !G.gusty) { G.gusty = true; api.say(`Gust from the ${gust > 0 ? 'left' : 'right'}`, 'hint'); S.play('gust', { pan: -Math.sign(gust) * 0.6 }); } if (Math.abs(gust) < 0.1) G.gusty = false;
     // Ice breaking off above: a little snow falls first
-    if (G.d > 70 && G.time > nextRock) { nextRock = G.time + 6.2 / here.fall * (0.7 + Math.random() * 0.6); rocks.push({ x: clamp(G.x + rnd(1.6), -HALF, HALF), y: G.d + 15, v: 0, warn: 0.9, near: false }); S.tone(0, { hz: 1500, to: 700, len: 0.35, vol: 0.06, type: 'sine' }); }
+    if (G.d > 70 && G.time > nextRock) { nextRock = G.time + 6.2 / here.fall * (0.7 + Math.random() * 0.6); rocks.push({ x: clamp(G.x + rnd(1.6), -HALF, HALF), y: G.d + 15, v: 0, warn: 0.9, near: false }); S.play('warn', { pan: clamp((rocks[rocks.length - 1].x - G.x) * 0.35, -0.7, 0.7) }); if (!told) { told = true; api.say('Ice falls down the red lane. Get out of it', 'hint'); } }
     for (const o of rocks) {
       if (o.warn > 0) { o.warn -= dt; if (o.warn > 0) o.y = Math.max(o.y, G.d + 9); if (Math.random() < dt * 50) fx.puff(o.x + rnd(0.4), o.y - 1 - Math.random() * 3, 1.8, 0, -5, 0.3, 0.14, 0.8, '#ffffff', 5); continue; } o.v = Math.min(15, o.v + 14 * dt); o.y -= o.v * dt; const r = Math.hypot(o.x - G.x, o.y - (G.d - 0.6));
-      if (r < 0.85 && G.mode < 3 && G.safe <= 0 && !o.hit) { o.hit = true; o.v = 4; fx.burst(o.x, o.y, 1.6, 18, 3, 0.3, ['#c4f1ff', '#ffffff'], 9); api.say('Falling ice', 'bad'); api.buzz(60); S.hiss({ len: 0.3, vol: 0.35, f: 2400 }); G.shake = 0.7; G.chain = 0; G.safe = 1.2; drop(G, 0.4, Math.sign(G.x - o.x || 1) * 2.5, 1.5); } else if (r < 1.7) o.near = true; else if (o.near && !o.hit && o.y < G.d - 2) { o.near = false; G.score += 120; api.say('Close call +120'); }
+      if (r < HIT && G.mode < 3 && G.safe <= 0 && !o.hit) { o.hit = true; o.v = 4; fx.burst(o.x, o.y, 1.6, 18, 3, 0.3, ['#c4f1ff', '#ffffff'], 9); api.say('Falling ice', 'bad'); api.buzz(60); S.play('ice'); S.play('rock'); G.shake = 0.7; G.chain = 0; G.safe = 1.2; drop(G, 0.4, Math.sign(G.x - o.x || 1) * 2.5, 1.5); } else if (r < 1.7) o.near = true; else if (o.near && !o.hit && o.y < G.d - 2) { o.near = false; G.score += 120; api.say('Close call +120'); }
     }
     rocks = rocks.filter(o => o.y > G.d - 14);
-    if (G.d > G.top) { G.score += (G.d - G.top) * TUNE.scale * multi(G); if (Math.floor(G.d / 100) > Math.floor(G.top / 100)) { api.say(`${Math.floor(G.d / 100) * 100} metres`, 'time'); S.tone(76, { vol: 0.18 }); S.tone(83, { t: 0.08, len: 0.4, vol: 0.18 }); } G.top = G.d; parts.delete(Math.floor(G.d / LEN) - 4); }
+    if (G.d > G.top) { G.score += (G.d - G.top) * TUNE.scale * multi(G); if (Math.floor((G.d - trek.start) / 100) > Math.floor((G.top - trek.start) / 100)) { api.say(`${Math.floor((G.d - trek.start) / 100) * 100} metres`, 'time'); S.tone(76, { vol: 0.18 }); S.tone(83, { t: 0.08, len: 0.4, vol: 0.18 }); } G.top = G.d; parts.delete(Math.floor(G.d / LEN) - 4); }
     G.v = damp(G.v, Math.abs(G.d - before) / dt, 4, dt);
     const close = gap < 7; if (close && !G.near) api.say('The storm is right below you', 'hint'); G.near = close;
-    if (G.d - 1.1 < G.storm) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); S.hiss({ len: 1.2, vol: 0.4, f: 500, type: 'lowpass' }); fx.burst(G.x, G.d - 0.6, 1.8, 40, 4, 0.9, A.now.storm, 1); api.finish('The storm got you', stats(G), `${Math.round(G.top)} m up`); }
+    if (G.d - 1.1 < G.storm) { S.play('over'); S.play('thunder'); fx.burst(G.x, G.d - 0.6, 1.8, 40, 4, 0.9, A.now.storm, 1); api.finish('The storm got you', stats(G), `${Math.round(G.top)} m up`); }
   }
-  const stats = G => [['Height', Math.round(G.top).toLocaleString() + ' m'], ['Leaps', G.leaps], ['Longest leap', G.longest ? G.longest.toFixed(1) + ' m' : 'None yet'], ['Best chain', G.bestChain]];
-  function leap(G, ix, iy) { const down = iy < -0.5; drop(G, 0, ix * TUNE.side, down ? 2 : TUNE.leap * (1 - 0.1 * Math.abs(ix))); if (G.mode === 2) { fx.burst(G.x, G.d - 1.5, 1.2, 6, 1.6, 0.2, '#ffffff', 5); S.tone(0, { hz: 260, to: 620, len: 0.16, vol: 0.16, type: 'sine' }); S.hiss({ len: 0.1, vol: 0.14, f: 3200 }); } }
+  const stats = G => [['Height', trek.far(G.top).toLocaleString() + ' m'], ['Leaps', G.leaps], ['Longest leap', G.longest ? G.longest.toFixed(1) + ' m' : 'None yet'], ['Best chain', G.bestChain]];
+  function leap(G, ix, iy) { const down = iy < -0.5; drop(G, 0, ix * TUNE.side, down ? 2 : TUNE.leap * (1 - 0.1 * Math.abs(ix))); if (G.mode === 2) { fx.burst(G.x, G.d - 1.5, 1.2, 6, 1.6, 0.2, '#ffffff', 5); S.play('whoosh', { vol: 0.55 }); } }
 
   // ---------- drawing ----------
   const p1 = V(), p2 = V(); let flash = 0;
@@ -182,13 +208,10 @@ const Game = (() => {
     if (title) { const s = calm ? 0 : Math.sin(clock * 0.3) * 0.3; C.aim(p1.set(G.x - (tall ? 2 : 4.6) + s, G.d + 0.4, tall ? 7 : 4.6), p2.set(G.x - (tall ? 0 : 1.75), G.d + (tall ? 1.05 : -0.3), tall ? 0.4 : 1.4), tall ? 66 : 56, dt, [99, 99, 99]); }
     else if (G.state === 'over') { const q = Math.min(1, G.overT / 2.5); C.aim(p1.set(G.x * 0.5, G.d + 2 + q * 7, 11 + q * 5), p2.set(G.x * 0.7, G.d - 1 + q * 2, 0), 60, dt, [3, 3, 3], 0, clock); }
     else { const back = tall ? 14.5 : 10.6, low = 1.2 * smooth(16, 6, G.d - G.storm); C.aim(p1.set(G.x * 0.62, G.d + 0.4 - low, back), p2.set(G.x * 0.8, G.d + 1.6 - low, 0), 60, dt, [5, G.mode === 2 ? 4.5 : 5.5, 40], calm ? 0 : -G.vx * 0.004, clock); }
-    far.position.set(C.cam.position.x, C.cam.position.y * 0.95, 0); town.position.set(C.cam.position.x, C.cam.position.y * 0.8, 0); A.follow(C.cam, G.x, G.d, 0, clock);
+    warn(G, dt, clock, C.cam); far.position.set(C.cam.position.x, C.cam.position.y * 0.95, 0); town.position.set(C.cam.position.x, C.cam.position.y * 0.8, 0); A.follow(C.cam, G.x, G.d, 0, clock);
   }
 
-  const S = Kit.sound({
-    layers: { wind: ['bandpass', 600, 0.6], storm: ['lowpass', 260, 0.8] },
-    music: { bpm: 122, swing: 0.08, chords: [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [48, 55, 60, 64, 67], [43, 50, 55, 59, 62]], bass: 'x..x..x.x..x..x.', arp: '0.2.3.4.3.2.4.3.', lead: 'triangle', arpVol: 0.085, ring: 0.3, up: 12, kick: 'x...x...x...x...', snare: '....x.......x..x', hat: '..x...x...x...x.', melody: { on: 'x...x...x.x...x.', notes: [72, 76, 79, 81, 79, 76, 74, 71] } }
-  });
+  const S = Kit.sound({ id: 'climb' });
   const letters = {
     every: 0.36, place: d => ({ x: clamp(route(d) + rnd(1.8), -HALF, HALF) }), pos: (o, out) => out.set(o.x, o.d, 1.9), me: G => ({ x: G.x, y: G.d - 0.9 }), perk(G) { G.storm -= 18; return 'The storm falls back 18 m'; }
   };
@@ -203,8 +226,8 @@ const Game = (() => {
     blurb: 'A storm is climbing the wall behind you. Move from hold to hold, and leap when the next one is too far. Every fall costs a life.',
     keys: [['← ↑ →', 'Reach for the next hold'], ['Space', 'Leap, in the direction you hold'], ['Hold it', 'Fly past holds to go further'], ['Colours', 'Blue holds slip, orange ones break']], touch: 'Push the stick towards the next hold to reach it. Tap Leap to jump, or hold it to fly further. Blue holds slip and orange ones break.',
     intro: ['Hold ↑ to climb. Space leaps over gaps', 'Push the stick up to climb. Leap over the gaps'],
-    hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.max(0, Math.round(G.d)).toLocaleString() + ' m', meter: Math.max(0, Math.round(G.d - 1.1 - G.storm)) + ' m', fill: (G.d - G.storm) / 40, near: G.d - G.storm < 8 }),
-    hear: (s, G) => { const on = G.state === 'play', c = 1 - clamp((G.d - G.storm) / 26, 0, 1); s.set('wind', on ? 0.05 + (G.mode === 2 ? 0.08 : 0) : 0.03, 500 + (G.mode === 2 ? Math.abs(G.vy) * 60 : 0) + 200 * Math.sin(G.time * 0.8)); s.set('storm', on ? 0.05 + c * c * 0.5 : 0.03, 200 + c * 260); s.update(on, G.chain / 6); }
+    hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: Math.max(0, trek.far(G.d)).toLocaleString() + ' m', meter: Math.max(0, Math.round(G.d - 1.1 - G.storm)) + ' m', fill: (G.d - G.storm) / 40, near: G.d - G.storm < 8 }),
+    hear: (s, G) => { const on = G.state === 'play', c = 1 - clamp((G.d - G.storm) / 26, 0, 1); s.set('wind', on ? 0.05 + (G.mode === 2 ? 0.08 : 0) : 0.03, 500 + (G.mode === 2 ? Math.abs(G.vy) * 60 : 0) + 200 * Math.sin(G.time * 0.8)); s.set('storm', on ? 0.05 + c * c * 0.5 : 0.03, 200 + c * 260); s.update(on, G.chain / 6); if (on && c > 0.35 && Math.random() < 0.0025) s.play('thunder', { far: 1 - c, pan: rnd(0.6) }); }
   });
   return Kit.expose(run, { TUNE, KIND, near, hx, route, relief, get rocks() { return rocks; }, get mine() { return mine; }, multi });
 })();

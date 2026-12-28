@@ -1,0 +1,17 @@
+/* Amplifiers, consoles and rooms that the pieces share. A chain takes a stereo pair and returns one. */
+import { SR, dB, eq, comp, amp, spring, plate, echo, room, wet, mixInto, shape, CAB, convolve, buf, gain, filt } from './dsp.mjs';
+export const mono = ch => { const x = buf(ch[0].length); for (let i = 0; i < x.length; i++) x[i] = (ch[0][i] + (ch[1] || ch[0])[i]) / 2; return x; }, add = (a, b, g = 1) => { for (let c = 0; c < 2; c++) for (let i = 0; i < a[c].length; i++) a[c][i] += (b[c] || b[0])[i] * g; return a; }, both = x => [x, Float32Array.from(x)];
+/** Electric guitar: the direct recording through an amplifier and its speaker, with a microphone in the room. */
+export const guitar = (kind, { drive = 0.5, bright = 0, mid = 0, cab, tank = 0, tone = 4200, decay = 0.6, close = 0, trem = null, e = [] } = {}) => ch => {
+  let x = mono(ch); gain([x], dB(8)); if (tank) { const s = spring(x, { tone, decay }); for (let i = 0; i < x.length; i++) x[i] += (s[0][i] + s[1][i]) * 0.5 * dB(tank); }
+  if (trem) for (let i = 0; i < x.length; i++) x[i] *= 1 - trem[1] * (0.5 + 0.5 * Math.sin(i / SR * trem[0] * 6.283)); const y = both(amp(x, kind, { drive, bright, mid, cab })); eq(y, [['hp', 85], ...e]);
+  return add(y, wet(y, SMALL, -13 - close));
+};
+/** Bass: half the direct sound, half a driven amplifier, squeezed as an engineer would, with enough growl for small speakers. */
+export const bassRig = ({ drive = 0.35, grit = -7, e = [] } = {}) => ch => { const x = mono(ch); gain([x], dB(6)); comp([x], { thr: -20, ratio: 3.5, att: 0.012, rel: 0.12, make: 5 }); const d = Float32Array.from(x), g = Float32Array.from(x); filt(d, 'lp', 2500); filt(g, 'hp', 160); let y = shape(g, v => { v *= 1 + drive * 9; return v > 0 ? Math.tanh(v) : 0.85 * Math.tanh(v * 1.2); }); y = convolve(y, CAB.bass).slice(0, x.length); for (let i = 0; i < x.length; i++) d[i] += y[i] * dB(grit); return eq(both(d), [['hp', 36], ['pk', 95, 1, 1.5], ['pk', 260, 1, -2.5], ['pk', 850, 1, 3], ...e]); };
+/** Drum bus: a touch of tape, parallel squash, some of a live room. */
+export const drums = ({ smash = -9, live = -14, space, e = [], drive = 1.5 } = {}) => ch => { const p = ch.map(x => Float32Array.from(x)); comp(p, { thr: -34, ratio: 8, att: 0.004, rel: 0.09, make: 14 }); add(ch, p, dB(smash)); add(ch, wet(ch, space || LIVE, live, { lo: 180, hi: 8000 })); ch = ch.map(x => shape(x, v => Math.tanh(v * drive) / drive)); return eq(ch, [['hp', 34], ...e]); };
+/** An acoustic instrument in front of a good microphone. */
+export const mic = ({ e = [], thr = -24, ratio = 2, near = -12, space } = {}) => ch => { eq(ch, [['hp', 60], ...e]); comp(ch, { thr, ratio, att: 0.015, rel: 0.14 }); return add(ch, wet(ch, space || WOOD, near)); };
+export const SMALL = room({ size: [4.2, 3.4, 2.5], t60: 0.22, damp: 0.55, seed: 21 }), WOOD = room({ size: [6.5, 5, 2.9], t60: 0.42, damp: 0.5, seed: 22 }), LIVE = room({ size: [9, 7, 4], t60: 0.7, damp: 0.42, seed: 23 }), HALL = room({ size: [30, 19, 13], t60: 2.1, damp: 0.55, seed: 24, early: 0.5, pre: 0.018 }), CAVE = room({ size: [18, 14, 20], t60: 3, damp: 0.62, seed: 25, early: 0.7, pre: 0.03 });
+export const bus = { room: ch => wet(ch, WOOD, 0), live: ch => wet(ch, LIVE, 0), hall: ch => wet(ch, HALL, 0, { lo: 180, hi: 7000 }), cave: ch => wet(ch, CAVE, 0, { lo: 160, hi: 5200 }), plate: ch => plate(ch, { decay: 0.6 }), spring: ch => spring(mono(ch)), echo: (time, back = 0.35, tone = 2600) => ch => echo(ch, { time, back, tone }) };

@@ -155,13 +155,13 @@ const Game = (() => {
   }
   function crash(api, why) {
     const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: TUNE.down, spin: 1, drift: 0, slip: 0, pot: 0, links: 0, linkT: 0, boost: 0, held: 0, shake: 1 }); G.v *= 0.35; G.falls++; G.fuel = Math.max(0, G.fuel - 0.04); api.say(why, 'bad'); api.combo(''); api.buzz(110); const p = spot(G.u, G.d, e1); fx.burst(p.x, p.y + 0.5, p.z, 34, 6, 0.4, ['#ffd61f', '#ffffff', PINK], 9);
-    S.tone(0, { hz: 130, to: 34, len: 0.4, vol: 0.55, type: 'sine' }); S.hiss({ len: 0.5, vol: 0.4, f: 1400, type: 'bandpass' }); api.hurt('The car is wrecked');
+    S.play('crash'); api.hurt('The car is wrecked');
   }
   function bank(api) {
     const G = api.G, n = Math.min(6, G.links), p = Math.round(G.pot * n); G.pot = 0; G.links = 0; G.linkT = 0; api.combo(''); if (p < 60) return; G.score += p; if (p > G.best) G.best = p; api.say(`${n > 1 ? n + ' linked slides' : 'Slide'} +${p.toLocaleString()}`, p > 1500 ? 'big' : ''); [0, 4, 7].forEach((q, i) => S.tone(72 + q + n, { t: i * 0.06, vol: 0.14 }));
   }
-  function endSlide(api) { const G = api.G, level = G.held > 2.3 ? 3 : G.held > 1.25 ? 2 : G.held > 0.55 ? 1 : 0; G.drift = 0; G.longest = Math.max(G.longest, G.held); if (level) { G.boost = Math.max(G.boost, 0.35 + level * 0.45); G.linkT = TUNE.chain; S.tone(0, { hz: 260, to: 900 + level * 250, len: 0.3, vol: 0.12, type: 'sawtooth' }); S.hiss({ len: 0.35, vol: 0.18, f: 1800 }); } G.held = 0; }
-  const extra = (api, name, pts) => { api.G.score += pts; api.say(`${name} +${pts}`); S.tone(0, { hz: 900, to: 1500, len: 0.12, vol: 0.08, type: 'sine' }); };
+  function endSlide(api) { const G = api.G, level = G.held > 2.3 ? 3 : G.held > 1.25 ? 2 : G.held > 0.55 ? 1 : 0; G.drift = 0; G.longest = Math.max(G.longest, G.held); if (level) { G.boost = Math.max(G.boost, 0.35 + level * 0.45); G.linkT = TUNE.chain; S.play('boost', { vol: 0.55 + level * 0.15 }); } G.held = 0; }
+  const extra = (api, name, pts) => { api.G.score += pts; api.say(`${name} +${pts}`); S.play('near'); };
   function step(dt, api) {
     const { G, I } = api, ix = I.x, pd = G.d, r = at(G.d), hard = trek.t(G.d), grip = gripAt(G.d); I.taps.length = 0; I.buffer = 0; G.time += dt; G.safe = Math.max(0, G.safe - dt); G.boost = Math.max(0, G.boost - dt); G.bump = Math.max(0, G.bump - dt * 4);
     const live = G.down <= 0, dry = G.fuel <= 0; if (live) G.fuel = Math.max(0, G.fuel - dt / trek.ramp(G.d, ...TUNE.tank)); G.steer = damp(G.steer, live ? ix : 0, 11, dt);
@@ -173,34 +173,34 @@ const Game = (() => {
     } else {
       G.slip = damp(G.slip, 0, 7, dt); const max = Math.min(1.5, TUNE.grip * grip / Math.max(8, G.v)), turn = ix * max; G.move += (turn - r.k * G.v * Math.cos(G.move)) * dt; if (I.ease) G.move = damp(G.move, 0, 1.1, dt);
       const top = G.boost > 0 ? TUNE.boost : TUNE.top; G.v += (dry ? -7 : I.y < -0.2 ? TUNE.brake * I.y : G.v > top ? (top - G.v) * 0.9 : TUNE.accel * (G.boost > 0 ? 2.2 : 1) * (1 - (G.v / top) ** 2 * 0.98)) * dt; G.v = Math.max(0, G.v);
-      if (I.hold && G.v > 13 && Math.abs(ix) > 0.25) { G.drift = Math.sign(ix); G.held = 0; G.links++; G.kiss = false; S.hiss({ len: 0.2, vol: 0.2, f: 2600, type: 'bandpass' }); if (G.links > 1) S.tone(74 + G.links * 2, { len: 0.14, vol: 0.1, type: 'square' }); }
+      if (I.hold && G.v > 13 && Math.abs(ix) > 0.25) { G.drift = Math.sign(ix); G.held = 0; G.links++; G.kiss = false; S.play('skid', { pan: -Math.sign(ix) * 0.25 }); if (G.links > 1) S.tone(74 + G.links * 2, { len: 0.14, vol: 0.1, type: 'square' }); }
       if (G.linkT > 0 && !G.drift && (G.linkT -= dt) <= 0) bank(api); else if (!G.drift && G.links && G.linkT <= 0) bank(api);
     }
     G.move = clamp(G.move, -1.25, 1.25); G.a = damp(G.a, G.move + G.slip, 16, dt); G.u += Math.sin(G.move) * G.v * dt; G.d += Math.cos(G.move) * G.v * dt / Math.max(0.5, 1 - G.u * r.k); G.y = spot(G.u, G.d, e1).y;
     // Walls: a glancing touch costs speed, a straight hit ends the slide
-    if (Math.abs(G.u) > EDGE) { const s = Math.sign(G.u), hit = Math.sin(G.move) * s * G.v; G.u = s * EDGE; if (hit > lerp(18, 13, hard) && live) crash(api, s > 0 ? 'Into the rail' : 'Into the wall'); else if (hit > 0) { G.move = 0; if (hit > 2.5) { G.v *= 1 - hit * 0.018; if (G.bump <= 0) { G.fuel = Math.max(0, G.fuel - 0.025); S.hiss({ len: 0.18, vol: 0.25, f: 1100, type: 'bandpass' }); api.buzz(20); } G.bump = 1; G.shake = Math.max(G.shake, 0.3); } fx.puff(e1.x + s * Math.cos(r.th), e1.y + 0.5, e1.z, rnd(2), 2 + Math.random() * 2, rnd(2), 0.05, 0.4, '#ffc27a'); } }
+    if (Math.abs(G.u) > EDGE) { const s = Math.sign(G.u), hit = Math.sin(G.move) * s * G.v; G.u = s * EDGE; if (hit > lerp(18, 13, hard) && live) crash(api, s > 0 ? 'Into the rail' : 'Into the wall'); else if (hit > 0) { G.move = 0; if (hit > 2.5) { G.v *= 1 - hit * 0.018; if (G.bump <= 0) { G.fuel = Math.max(0, G.fuel - 0.025); S.play('scrape', { pan: s * 0.5 }); api.buzz(20); } G.bump = 1; G.shake = Math.max(G.shake, 0.3); } fx.puff(e1.x + s * Math.cos(r.th), e1.y + 0.5, e1.z, rnd(2), 2 + Math.random() * 2, rnd(2), 0.05, 0.4, '#ffc27a'); } }
 
     for (const i of [Math.floor(G.d / LEN), Math.floor(pd / LEN)]) { const c = cell(i);
-      for (const q of c.cans) if (!q.got && Math.abs(q.d - G.d) < 1.8 && Math.abs(q.u - G.u) < 1.75) { q.got = true; G.fuel = Math.min(1, G.fuel + TUNE.can); G.cans++; G.score += 100; api.say('Fuel', 'time'); S.tone(79, { len: 0.12, vol: 0.18 }); S.tone(84, { t: 0.07, len: 0.25, vol: 0.18 }); }
-      for (const w of c.works) if (!w.hit && Math.abs(w.d - G.d) < 1.7 && Math.abs(w.u - G.u) < (w.kind === 'cone' ? 1.1 : 1.9)) { w.hit = true; if (w.kind === 'cone') { G.v *= 0.95; S.tone(0, { hz: 300, to: 160, len: 0.1, vol: 0.2 }); fx.burst(e1.x, e1.y, e1.z, 8, 5, 0.3, '#ff6a1f'); } else crash(api, 'Roadworks'); } }
+      for (const q of c.cans) if (!q.got && Math.abs(q.d - G.d) < 1.8 && Math.abs(q.u - G.u) < 1.75) { q.got = true; G.fuel = Math.min(1, G.fuel + TUNE.can); G.cans++; G.score += 100; api.say('Fuel', 'time'); S.play('can'); S.tone(79, { len: 0.12, vol: 0.18 }); S.tone(84, { t: 0.07, len: 0.25, vol: 0.18 }); }
+      for (const w of c.works) if (!w.hit && Math.abs(w.d - G.d) < 1.7 && Math.abs(w.u - G.u) < (w.kind === 'cone' ? 1.1 : 1.9)) { w.hit = true; if (w.kind === 'cone') { G.v *= 0.95; S.play('cone', { pan: (w.u - G.u) * 0.3 }); fx.burst(e1.x, e1.y, e1.z, 8, 5, 0.3, '#ff6a1f'); } else crash(api, 'Roadworks'); } }
     if (G.state !== 'play') return; if (grip < 0.85 && !G.wet) { G.wet = true; api.say('Wet road. Turn in early', 'hint'); } if (grip > 0.98) G.wet = false;
     traffic.forEach((c, i) => {
       const was = c.d - G.d; c.d += c.v * dt; const now = c.d - G.d; if (c.hit > 0) c.hit -= dt;
       if (now < -50) { traffic[i] = newCar(Math.random() < 0.5 ? 1 : -1, G.d + 230 + Math.random() * lerp(260, 120, hard)); return; }
-      if (Math.abs(now) < (c.van === 4 ? 6 : c.van ? 4.1 : 3.7) && Math.abs(G.u - c.u) < 1.75 && live && G.safe <= 0 && c.hit <= 0 && G.v - c.v < 10) { c.hit = 1.2; G.v = Math.max(4, c.v * 0.85); c.v += 3; G.fuel = Math.max(0, G.fuel - 0.03); G.shake = 0.4; S.hiss({ len: 0.16, vol: 0.3, f: 900, type: 'bandpass' }); api.say('Bumped', 'bad'); }
+      if (Math.abs(now) < (c.van === 4 ? 6 : c.van ? 4.1 : 3.7) && Math.abs(G.u - c.u) < 1.75 && live && G.safe <= 0 && c.hit <= 0 && G.v - c.v < 10) { c.hit = 1.2; G.v = Math.max(4, c.v * 0.85); c.v += 3; G.fuel = Math.max(0, G.fuel - 0.03); G.shake = 0.4; S.play('bump', { pan: (c.u - G.u) * 0.3 }); api.say('Bumped', 'bad'); }
       else if (Math.abs(now) < (c.van === 4 ? 6 : c.van ? 4.1 : 3.7) && Math.abs(G.u - c.u) < 1.75 && live && G.safe <= 0 && c.hit <= 0) { c.hit = 3; c.v = Math.abs(c.v) * 0.5; crash(api, ['Traffic', 'Hit a van', 'Traffic', 'Hit a taxi', 'Hit a bus'][c.van]); }
       else if (was > 0 && now <= 0 && live && G.safe <= 0 && c.hit <= 0) { if (Math.abs(G.u - c.u) < 2.5) extra(api, G.drift ? 'Sideways pass' : 'Close pass', G.drift ? 400 : 80); }
-      else if (c.v < 0 && now > 0 && now < 40 && !c.honk && Math.abs(G.u - c.u) < 1.6 && live) { c.honk = true; S.tone(65, { len: 0.35, vol: 0.07, type: 'square' }); S.tone(69, { len: 0.35, vol: 0.06, type: 'square' }); }
+      else if (c.v < 0 && now > 0 && now < 40 && !c.honk && Math.abs(G.u - c.u) < 1.6 && live) { c.honk = true; S.play('horn', { far: now / 70, pan: (c.u - G.u) * 0.2 }); }
     });
     if (G.state !== 'play') return; if (traffic.length < here0(G.d).cars) traffic.push(newCar(Math.random() < 0.5 ? 1 : -1, G.d + 260 + Math.random() * 80));
-    const line = G.stop * STATION; if (G.d >= line) { G.stop++; G.fuel = Math.min(1, G.fuel + TUNE.station); G.score += 500; cells.delete(Math.floor(G.d / LEN) - 4); api.say('Filling station +500', 'time'); S.tone(76, { vol: 0.2 }); S.tone(83, { t: 0.08, vol: 0.2, len: 0.4 }); }
+    const line = G.stop * STATION; if (G.d >= line) { G.stop++; G.fuel = Math.min(1, G.fuel + TUNE.station); G.score += 500; cells.delete(Math.floor(G.d / LEN) - 4); api.say('Filling station +500', 'time'); S.play('bell'); S.tone(76, { vol: 0.2 }); S.tone(83, { t: 0.08, vol: 0.2, len: 0.4 }); }
     if (G.drift || G.linkT > 0) api.combo(`${Math.round(G.pot).toLocaleString()} x ${Math.min(6, G.links)}`);
     G.score += Math.max(0, G.d - pd) * TUNE.scale; if (G.fuel < 0.2 && !G.warn && live) { G.warn = true; api.say('Low on fuel. Grab the red cans', 'hint'); } if (G.fuel > 0.3) G.warn = false;
     if (!G.tip && G.time > 6 && !G.links && !G.best) { const b = bendAt(G.d); if (b && b.a - G.d < 30) { G.tip = true; api.say(Kit.coarse ? 'Hold Slide while you steer into the bend' : 'Hold Space while you steer into the bend', 'hint'); } }
-    if (dry && live && (G.dry += dt) > 0.4 && G.v < 4) { if (G.pot > 0) bank(api); S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); api.finish('Out of fuel', stats(G), `${Math.round(G.d)} m`); } else if (!dry) G.dry = 0;
+    if (dry && live && (G.dry += dt) > 0.4 && G.v < 4) { if (G.pot > 0) bank(api); S.play('stall'); S.play('over', { t: 0.5 }); api.finish('Out of fuel', stats(G), `${Math.round(G.d)} m`); } else if (!dry) G.dry = 0;
     smoke(G, dt);
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Longest slide', G.longest ? G.longest.toFixed(1) + ' s' : 'None yet'], ['Best chain', G.best ? G.best.toLocaleString() : 'None yet'], ['Fuel cans', G.cans]];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Longest slide', G.longest ? G.longest.toFixed(1) + ' s' : 'None yet'], ['Best chain', G.best ? G.best.toLocaleString() : 'None yet'], ['Fuel cans', G.cans]];
   function smoke(G, dt) {
     const p = spot(G.u, G.d, e2), th = at(G.d).th + G.a, bx = p.x - Math.sin(th) * 1.5, bz = p.z + Math.cos(th) * 1.5;
     if (G.drift || G.down > 0) for (const s of [-1, 1]) if (Math.random() < dt * 48) fx.puff(bx + Math.cos(th) * s * 0.9, p.y + 0.2, bz + Math.sin(th) * s * 0.9, rnd(1.4), 0.8 + Math.random() * 1.4, rnd(1.4), 0.6 + Math.random() * 0.5, 0.7 + Math.random() * 0.4, G.held > 2.3 ? '#cfc4c0' : G.held > 1.25 ? '#d6d2cc' : '#dedede', -0.6, 2.6);
@@ -227,10 +227,7 @@ const Game = (() => {
     sea.position.set(here.x, SEA, here.z); for (const m of [far, city]) m.position.set(C.cam.position.x, 0, C.cam.position.z); A.follow(C.cam, here.x + Math.sin(r.th) * 20, here.y, here.z - Math.cos(r.th) * 20, clock);
   }
 
-  const S = Kit.sound({
-    layers: { engine: ['engine', 60, 1], wind: ['bandpass', 520, 0.7], tyres: ['bandpass', 1900, 5, 0.5] },
-    music: { bpm: 116, chords: [[45, 52, 57, 60, 67], [41, 48, 53, 60, 64], [48, 55, 60, 64, 71], [43, 50, 55, 62, 65]], bass: 'x.x.x.x.x.x.x.xo', bassType: 'sawtooth', arp: '0.3.2.4.1.3.2.4.', lead: 'sawtooth', arpVol: 0.035, ring: 0.22, up: 12, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...xx', melody: { on: 'x..x..x...x.x...', notes: [76, 79, 84, 83, 79, 76, 74, 72] } }
-  });
+  const S = Kit.sound({ id: 'drive' });
   const letters = {
     place: d => ({ u: (at(d).k > 0 ? 1 : -1) * (1 + Math.random() * 3.5) }), pos(o, out) { spot(o.u, o.d, out); out.y += 1.35; return out; }, me: G => spot(G.u, G.d, V()), turn: o => -at(o.d).th, perk(G) { G.fuel = 1; G.boost = 2.5; return 'Full tank'; }
   };
@@ -246,7 +243,7 @@ const Game = (() => {
     blurb: 'Slide through every bend of the coast road. Link the slides together for points, and grab fuel to keep going. Every crash costs a life.',
     keys: [['← →', 'Steer'], ['Space', 'Hold in a bend to slide'], ['Let go', 'Speed boost; longer slides give more'], ['↓', 'Brake']], touch: 'Steer with your left thumb. Hold Slide in a bend, then let go for a speed boost. Drive through the red cans for fuel.',
     intro: ['Steer into the bend and hold Space to slide', 'Steer into the bend and hold Slide'],
-    hud: G => ({ mult: 'x' + Math.max(1, Math.min(6, G.links)), hot: G.links > 1, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: Math.ceil(G.fuel * 100) + '%', fill: G.fuel, near: G.fuel < 0.2 }),
+    hud: G => ({ mult: 'x' + Math.max(1, Math.min(6, G.links)), hot: G.links > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.ceil(G.fuel * 100) + '%', fill: G.fuel, near: G.fuel < 0.2 }),
     hear: (s, G) => { const on = G.state === 'play', gear = G.v < 12 ? G.v / 12 : G.v < 24 ? 0.4 + (G.v - 12) / 20 : G.v < 36 ? 0.45 + (G.v - 24) / 22 : 0.5 + (G.v - 36) / 34; s.set('engine', on && G.down <= 0 && G.fuel > 0 ? 0.065 + (G.boost > 0 ? 0.03 : 0) : 0, 48 + gear * 82 + (G.drift ? 24 : 0)); s.set('wind', on ? 0.02 + (G.v / 50) ** 2 * 0.16 : 0.02, 300 + G.v * 18); s.set('tyres', on && (G.drift || G.down > 0) ? 0.09 + Math.abs(G.slip) * 0.12 : 0, 1500 + Math.abs(G.slip) * 900); s.update(on, G.links / 5 + (G.boost > 0 ? 0.3 : 0)); }
   });
   return Kit.expose(run, { TUNE, at, spot, cell, bendAt, get traffic() { return traffic; } });

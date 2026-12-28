@@ -84,7 +84,7 @@ const Game = (() => {
   const KEPT = ['mult', 'streak', 'bestStreak', 'gates', 'trickPts', 'trickName'];
   const stash = () => Trek.stash(trek, G, KEPT, { got: letters.got.map(Number), gap: Math.round(G.gap) });
   function begin(d, had) {
-    if (Live.watching) return; if (!(had && had.g)) { had = null; Arcade.runs.drop('ski'); } else Live.reuse(had.seed); d = had ? had.d : typeof d === 'number' ? d : 0; World.reset(Live.seed(), d); Live.start('ski'); Effects.clear(); party.clear();
+    if (Live.watching) return; if (!(had && had.g)) { had = null; Arcade.runs.drop('ski'); } else Live.reuse(had.seed); d = had ? Math.max(trek.start, had.d) : typeof d === 'number' ? d : trek.start; World.reset(Live.seed(), d); Live.start('ski'); Effects.clear(); party.clear();
     Object.assign(G, fresh(d)); Trek.begin(trek, G, d); Object.assign(cat, { on: false, next: d + 300 }); letters.reset(G.d); if (had) { Trek.unstash(G, had, KEPT); G.gap = clamp(+had.gap || 0, 45, TUNE.gapMax); G.av = G.d - G.gap; if (Array.isArray(had.got)) letters.unpack([had.got, null]); } G.v = 9; wantJump = 0; pops.textContent = $('hints').textContent = '';
     camBlend = G.state === 'title' ? 0 : 1; camReady = false;
     Sound.start(); Arcade.startRun('ski', had); setState('play'); if (document.activeElement) document.activeElement.blur();
@@ -246,7 +246,7 @@ const Game = (() => {
   function finish(title, win = false) {
     if (G.state !== 'play') return; Arcade.runs.drop('ski'); Live.end(G, pack); G.overT = 0; G.win = win; G.why = title; if (!win) { G.v = 0; G.shake = 1; } if (title === 'Buried') G.gap = 0;
     const trick = G.trickName ? `${G.trickName}, ${G.trickPts.toLocaleString()}` : 'None yet';
-    Shell.over({ score: G.score, title, win, stats: [['Distance', `${Math.round(G.d).toLocaleString()} m`], ['Gates', G.gates], ['Longest streak', G.bestStreak], ['Best trick', trick]], note: win ? (G.from ? '' : 'Finished') : `Reached stage ${G.stage + 1}` });
+    Shell.over({ score: G.score, title, win, stats: [['Distance', `${trek.far(G.d).toLocaleString()} m`], ['Gates', G.gates], ['Longest streak', G.bestStreak], ['Best trick', trick]], note: win ? (G.from ? '' : 'Finished') : `Reached stage ${trek.no(G.stage)}` });
     if (!win) { Effects.powder(G.av + 4, 60); Sound.over(); } setState('over'); $('over').hidden = true; Trek.ended(G.d, win);
   }
 
@@ -303,7 +303,7 @@ const Game = (() => {
   const put = (e, t) => { if (e.textContent !== t) e.textContent = t; };
   function drawHud() {
     Shell.tick(G.score, say); Trek.hud(G); put(hud.score, Math.round(G.score).toLocaleString()); put(hud.mult, 'x' + G.mult); hud.mult.className = G.mult > 1 ? 'hot' : '';
-    put(hud.speed, String(Math.round(G.v * 3.6))); put(hud.dist, Math.round(G.d).toLocaleString() + ' m');
+    put(hud.speed, String(Math.round(G.v * 3.6))); put(hud.dist, trek.far(G.d).toLocaleString() + ' m');
     put(hud.gap, Math.max(0, Math.round(G.gap)) + ' m'); hud.fill.style.transform = `scaleX(${clamp(G.gap / TUNE.gapMax, 0, 1)})`;
     hud.danger.className = G.gap < 45 ? 'near' : '';
   }

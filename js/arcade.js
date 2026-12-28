@@ -3,6 +3,8 @@ const Arcade = (() => {
   // The live town: other people, and watching runs as they happen. server/town.js runs on a small machine (tools/town.yaml) that the site's CDN reaches at /live.
   // While it is away the town is a solo one (solo.js) and keeps trying to get back. Empty turns the live town off.
   const LIVE = 'live', SERVER = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'live' : LIVE;
+  // How many stages are cut off the front of every game. Each has ten, and a run starts at the first one that is left. 0 brings the full games back; nothing else has to change.
+  const SKIP = 2;
   const GAMES = {
     ski: { name: 'Fall Line', sport: 'Skiing', page: 'ski.html', color: '#1546d8', ink: '#ffffff', medals: [40000, 150000, 350000] },
     skate: { name: 'Hill Bomb', sport: 'Skateboarding', page: 'skate.html', color: '#ff5a7a', ink: '#1d1438', medals: [40000, 130000, 280000] },
@@ -25,8 +27,16 @@ const Arcade = (() => {
     get(k, d) { try { return JSON.parse(localStorage.getItem('sendit.' + k)) ?? d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem('sendit.' + k, JSON.stringify(v)); } catch { /* private mode */ } }
   };
-  // Carry over a best score from when Fall Line was the only game.
-  try { const old = +localStorage.getItem('fallline.best'); if (old && !store.get('best.ski', 0)) store.set('best.ski', old); } catch { /* private mode */ }
+  // Add one to start everybody's high scores over. The bests from before move to old.<game>: they are no longer shown or there to beat, but still count for your levels.
+  const SEASON = 1;
+  if (store.get('season', 0) < SEASON) {
+    let first = 0; try { first = +localStorage.getItem('fallline.best') || 0; } catch { /* private mode */ }   // from when Fall Line was the only game
+    for (const id in GAMES) {
+      const s = store.get('scores', []).find(q => q.game === id), was = Math.max(store.get('old.' + id, 0), store.get('best.' + id, 0), s ? s.score : 0, id === 'ski' ? first : 0);
+      if (was) { store.set('old.' + id, was); store.set('best.' + id, 0); }
+    }
+    store.set('scores', []); store.set('season', SEASON);
+  }
 
   // ---------- player ----------
   const random = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => (b % 36).toString(36)).join('');
@@ -54,7 +64,7 @@ const Arcade = (() => {
   const levels = {
     MAX: 10,
     steps(id) { const [b, s, g] = GAMES[id].medals; return [b * 0.2, b * 0.55, b, (b + s) / 2, s, s + (g - s) / 3, s + (g - s) * 2 / 3, g, g * 1.5, g * 2.25].map(v => Math.round(v / 500) * 500); },
-    best(id) { const s = store.get('scores', []).find(q => q.game === id); return Math.max(store.get('best.' + id, 0), s ? s.score : 0); },
+    best(id) { const s = store.get('scores', []).find(q => q.game === id); return Math.max(store.get('old.' + id, 0), store.get('best.' + id, 0), s ? s.score : 0); },
     of: (id, score = levels.best(id)) => levels.steps(id).filter(v => score >= v).length,
     QUESTS, quests() { const q = store.get('quests', null), done = q && q.done; return Object.keys(QUESTS).reduce((n, id) => n + (done && done[id] ? QUESTS[id] : 0), 0); },
     all() { const games = Object.keys(GAMES).map(id => { const best = levels.best(id), n = levels.of(id, best); return { id, best, n, next: levels.steps(id)[n] }; }), quests = levels.quests(); return { level: 1 + quests + games.reduce((a, g) => a + g.n, 0), games, quests }; }
@@ -95,7 +105,9 @@ const Arcade = (() => {
     set(game, r) { store.set('run.' + game, { v: 1, at: run && run.at || Date.now(), token: run && run.game === game ? run.key : null, ...r }); },
     drop(game) { store.set('run.' + game, null); },
     // Such as "Stage 4, Thunder Canyon. 12,300 points, 3 lives left"
-    line(r) { return `Stage ${r.stage + 1}, ${r.name}. ${Math.round(r.g.score).toLocaleString()} points, ${r.g.lives} ${r.g.lives === 1 ? 'life' : 'lives'} left`; }
+    // The stage a run was left in, counted from where the games start now. One left in a part that has been cut goes on from the start.
+    stage: r => Math.max(1, r.stage + 1 - SKIP),
+    line(r) { return `Stage ${runs.stage(r)}${r.stage < SKIP ? '' : ', ' + r.name}. ${Math.round(r.g.score).toLocaleString()} points, ${r.g.lives} ${r.g.lives === 1 ? 'life' : 'lives'} left`; }
   };
   async function submit(game, score, note) {
     keepLocal(game, score);
@@ -131,7 +143,7 @@ const Arcade = (() => {
       if (full) r.append(el('td', 'w', ago(s.at)));
     });
   }
-  return { SERVER, looks, levels, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
+  return { SERVER, SKIP, looks, levels, random, GAMES, GUESTS, NAME_MAX, medal, store, me, clean, setName, top, startRun, submit, runs, fill, el };
 })();
 
 /* Title, pause and end-of-run screens plus the in-run display. The game supplies the words. */

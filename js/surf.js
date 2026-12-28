@@ -227,13 +227,13 @@ const Game = (() => {
   function move(api, n, name, cls, flow = 1) { const G = api.G, p = Math.round(n * G.mult * (G.set > 0 ? 2 : 1)); G.score += p; G.moves++; api.say(`${name} +${p.toLocaleString()}`, cls); if (p > G.best) { G.best = p; G.bestName = name; } G.flow = Math.min(9, G.flow + flow); G.flowT = 5; const m = 1 + Math.floor(G.flow / 1.5); if (m > G.mult) S.tone(74 + m * 2, { vol: 0.12, t: 0.05 }); G.mult = m; }
   function wipe(api, why) {
     const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: 1.9, tumble: 1, shake: 1, flow: 0, mult: 1, inTube: false, tubeT: 0, spin: 0, flip: 0, grounded: true, hgt: 0 }); api.say(why, 'bad'); api.buzz(100); face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 90, 9, 0.9, A.now.foam, 12);
-    S.hiss({ len: 1.2, vol: 0.5, f: 600, type: 'lowpass' }); S.tone(0, { hz: 120, to: 32, len: 0.5, vol: 0.5, type: 'sine' });
+    S.play('wipeout');
     if (!api.hurt('Out of boards') && G.lives > 1) api.say(`${G.lives} boards left`);
   }
-  const stats = G => [['Distance', Math.round(G.d).toLocaleString() + ' m'], ['Longest barrel', G.longTube ? G.longTube.toFixed(1) + ' s' : 'None yet'], ['Moves', G.moves], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
+  const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Longest barrel', G.longTube ? G.longTube.toFixed(1) + ' s' : 'None yet'], ['Moves', G.moves], ['Best move', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
   function land(api) {
     const G = api.G, s = Math.round(Math.abs(G.spin) / TAU), f = Math.round(Math.abs(G.flip) / TAU), off = Math.max(Math.abs(Math.abs(G.spin) - s * TAU), Math.abs(Math.abs(G.flip) - f * TAU)); G.grounded = true; G.hgt = 0; const back = G.flip > 0; G.spin = G.flip = 0; G.phi = -0.55; G.squash = 1; G.peak = -0.55;
-    face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 26, 5, 0.5, A.now.foam, 11); S.hiss({ len: 0.35, vol: 0.35, f: 1200, type: 'bandpass' }); if (off > 1.05) { wipe(api, 'Bad landing'); return; }
+    face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 26, 5, 0.5, A.now.foam, 11); S.play('slap'); S.play('splash', { vol: 0.6 }); if (off > 1.05) { wipe(api, 'Bad landing'); return; }
     if (s || f) { const names = []; if (f) names.push((f > 1 ? 'double ' : '') + (back ? 'backflip' : 'frontflip')); if (s) names.push(String(s * 360)); const t = names.join(' '); move(api, (s * 420 + f * 560) * (s + f > 1 ? 1.5 : 1), t[0].toUpperCase() + t.slice(1), 'big', 2); [0, 4, 7, 12].forEach((n, i) => S.tone(74 + n, { t: i * 0.06, len: 0.35, vol: 0.15 })); G.v += 2; }
     else if (G.airT > 0.55) move(api, 180, 'Air', '', 1);
   }
@@ -241,7 +241,7 @@ const Game = (() => {
     const { G, I } = api, ix = I.x, iy = I.y, pd = G.d; I.taps.length = 0; G.time += dt; G.safe = Math.max(0, G.safe - dt); G.squash = Math.max(0, G.squash - dt * 2.6); G.flowT -= dt; if (G.flowT <= 0 && G.flow > 0) { G.flow = Math.max(0, G.flow - dt * 1.4); G.mult = 1 + Math.floor(G.flow / 1.5); } G.chainT -= dt; if (G.chainT <= 0) G.chain = 0;
     // The curl: faster with distance, in surges, and the barrel opens and closes
     const sect = Math.sin(G.time * 0.42 + seed); const c = spot(F).fast * (1 + 0.09 * Math.sin(G.time * 0.63)); F += c * dt * (G.down > 0 ? 0.55 : 1); F = Math.max(F, G.d - 78); tube = (8.5 + 4.5 * sect) * spot(F).tube; { const k = spotAt(G.d); if (k !== G.spot) { G.spot = k; } } G.set = Math.max(0, G.set - dt); swell = damp(swell, 1 + 0.16 * trek.t(G.d) + (G.set > 0 ? 0.42 : 0), 0.7, dt);
-    if (G.d > 500 + G.sets * 800 && !(G.won > 0)) { G.sets++; G.set = 14; api.say('Big set: double points', 'hint'); [50, 57, 62].forEach((n, i) => S.tone(n, { t: i * 0.12, len: 0.9, vol: 0.2 })); }
+    if (G.d > 500 + G.sets * 800 && !(G.won > 0)) { G.sets++; G.set = 14; api.say('Big set: double points', 'hint'); S.play('bigset'); [57, 64, 69].forEach((n, i) => S.tone(n, { t: i * 0.12, len: 0.9, vol: 0.2 })); }
     if (G.down > 0) {
       G.down -= dt; G.tumble = Math.max(0, G.tumble - dt / 1.9); G.v = damp(G.v, 9, 3, dt); G.d += G.v * dt; G.s = damp(G.s, 0.2, 1.5, dt); if (Math.random() < 0.5) { face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 2, 6, 0.8, A.now.foam, 11); }
       if (G.down <= 0) { Object.assign(G, { safe: 2.2, tumble: 0, v: c + 3, s: 0.55, phi: 0, d: Math.max(G.d, F + 28) }); things = things.filter(o => o.d > G.d + 22 || o.d < G.d - 5); }
@@ -254,10 +254,10 @@ const Game = (() => {
       const slope = smooth(0, 0.35, G.s) * steepness; let acc = TUNE.push * steepness * lerp(0.35, 1, smooth(0.02, 0.4, G.s)) * (1 - smooth(0, 1.3, -G.s)) * lerp(1, 0.86, smooth(0.8, 1, G.s)) - Math.sin(G.phi) * 9.5 * slope - climb * 9.5 - TUNE.drag * G.v * G.v * lerp(1, 0.86, G.tuck) - Math.abs(G.phi - before) / dt * 0.55; if (iy < -0.2) acc += iy * 13; G.v = clamp(G.v + acc * dt, lerp(5, 7, smooth(-1, 0, G.s)), 34);
       const vs = Math.sin(G.phi) * G.v / tall(G.d); G.s += vs * dt; G.d += Math.cos(G.phi) * G.v * dt; const inside = r < 0 && r > -tube;
       // Turning points: off the top and off the bottom
-      if (Math.sign(G.phi) !== Math.sign(G.peak) && Math.abs(G.phi) > 0.3) { if (G.peak > 0.62 && G.topS > 0.66 && G.v > 13 && !inside) { move(api, G.topS > 0.86 ? 220 : 130, G.topS > 0.86 ? 'Off the lip' : 'Cutback'); face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 22, 6, 0.5, A.now.foam, 10); S.hiss({ len: 0.3, vol: 0.28, f: 2200, type: 'bandpass' }); } else if (G.peak < -0.62 && G.lowS < 0.3 && G.v > 15 && !inside) { G.score += 40 * G.mult; G.flowT = Math.max(G.flowT, 3); G.v += 1.4; } G.peak = G.phi; G.topS = 0; G.lowS = 1; }
+      if (Math.sign(G.phi) !== Math.sign(G.peak) && Math.abs(G.phi) > 0.3) { if (G.peak > 0.62 && G.topS > 0.66 && G.v > 13 && !inside) { move(api, G.topS > 0.86 ? 220 : 130, G.topS > 0.86 ? 'Off the lip' : 'Cutback'); face(G.s, G.d, pt); fx.burst(pt.x, pt.y, pt.z, 22, 6, 0.5, A.now.foam, 10); S.play('cutback', { pan: Math.sign(G.phi) * 0.3 }); } else if (G.peak < -0.62 && G.lowS < 0.3 && G.v > 15 && !inside) { G.score += 40 * G.mult; G.flowT = Math.max(G.flowT, 3); G.v += 1.4; } G.peak = G.phi; G.topS = 0; G.lowS = 1; }
       if (Math.abs(G.phi) > Math.abs(G.peak)) G.peak = G.phi; G.topS = Math.max(G.topS, G.s); G.lowS = Math.min(G.lowS, G.s);
       const hop = I.take(), lipUp = Math.sin(G.phi) * G.v;
-      if (!inside && (G.s >= 1 && lipUp > 6.5 || hop)) { const top = G.s > 0.82; G.grounded = false; G.airT = 0; G.vy = top ? clamp(lipUp * 0.72, 0, 11) + (hop ? 3 : 1.5) : 5.4; G.big = top && G.vy > 6; G.hgt = 0.02; G.latchX = Math.abs(ix) > 0.2; G.latchY = Math.abs(iy) > 0.2; S.tone(0, { hz: 240, to: 540, len: 0.2, vol: 0.13, type: 'sine' }); face(Math.min(1, G.s), G.d, pt); fx.burst(pt.x, pt.y, pt.z, 24, 6, 0.45, A.now.foam, 10); if (G.big && !G.tip) { G.tip = true; api.say(Kit.coarse ? 'Push the stick to spin or flip, let go to land' : 'Arrows spin and flip, let go to land', 'hint'); } }
+      if (!inside && (G.s >= 1 && lipUp > 6.5 || hop)) { const top = G.s > 0.82; G.grounded = false; G.airT = 0; G.vy = top ? clamp(lipUp * 0.72, 0, 11) + (hop ? 3 : 1.5) : 5.4; G.big = top && G.vy > 6; G.hgt = 0.02; G.latchX = Math.abs(ix) > 0.2; G.latchY = Math.abs(iy) > 0.2; S.play('cutback', { vol: 0.7, rate: 1.15 }); S.play('whoosh', { vol: 0.6 }); face(Math.min(1, G.s), G.d, pt); fx.burst(pt.x, pt.y, pt.z, 24, 6, 0.45, A.now.foam, 10); if (G.big && !G.tip) { G.tip = true; api.say(Kit.coarse ? 'Push the stick to spin or flip, let go to land' : 'Arrows spin and flip, let go to land', 'hint'); } }
       if (G.s > 1) { G.s = 1; if (G.grounded) { G.phi = Math.min(G.phi, 0.1); G.v -= 6 * dt; } }
       if (G.s < -1) { // far out in front: the pier, and in the end the beach
         face(G.s, G.d, pt); if (pt.x > PIER && Math.abs(G.d - pierAt(G.d)) < 3.6) { wipe(api, 'Into the pier'); G.s = 0; return; } if (pt.x > shore(G.d) - 3) { wipe(api, SPOTS[G.spot].cliff > 8 ? 'On the rocks' : 'Washed up on the beach'); G.s = 0; return; }
@@ -270,7 +270,7 @@ const Game = (() => {
     // Inside the barrel, or caught by it
     const q = G.d - F; G.gap = q; const was = G.inTube; G.inTube = q < 0 && q > -tube && G.grounded && G.s > -0.45;
     if (G.safe <= 0) { if (q <= -tube) { wipe(api, was ? 'The barrel shut' : G.s < -0.45 ? 'Caught by the whitewater' : 'Caught by the curl'); return; } if (q < -0.5 && q > -tube) { if (G.s < 0.1 && G.s > -0.45) { wipe(api, 'Hit by the lip'); return; } if (G.s > 0.88) { wipe(api, 'Over the falls'); return; } } }
-    if (G.inTube) { G.tubeT += dt; G.score += (180 + 160 * G.tubeT) * G.mult * (G.set > 0 ? 2 : 1) * dt; G.flowT = 4; if (!was) { api.say(G.longTube ? 'In the barrel' : 'In the barrel! Hold the middle', 'hint'); S.tone(62, { len: 0.8, vol: 0.12 }); } }
+    if (G.inTube) { G.tubeT += dt; G.score += (180 + 160 * G.tubeT) * G.mult * (G.set > 0 ? 2 : 1) * dt; G.flowT = 4; if (!was) { api.say(G.longTube ? 'In the barrel' : 'In the barrel! Hold the middle', 'hint'); S.tone(64, { len: 0.9, vol: 0.12 }); } }
     else if (was) { if (G.tubeT > 0.5) { G.longTube = Math.max(G.longTube, G.tubeT); move(api, 250 + G.tubeT * 320, `${G.tubeT.toFixed(1)} s barrel`, 'big', 2); [0, 7, 12, 16].forEach((n, i) => S.tone(69 + n, { t: i * 0.07, len: 0.5, vol: 0.15 })); } G.tubeT = 0; }
     if (!G.inTube && q < 14 && q > 0 && G.grounded) G.score += 35 * G.mult * dt;
     G.score += (G.d - pd) * TUNE.scale;
@@ -328,10 +328,7 @@ const Game = (() => {
     A.follow(C.cam, x + 4, 1, -G.d - 12, clock); far.position.copy(C.cam.position);
   }
 
-  const S = Kit.sound({
-    layers: { roar: ['lowpass', 220, 0.8, 0.05], wash: ['bandpass', 900, 0.5], carve: ['bandpass', 1300, 0.6] },
-    music: { bpm: 112, swing: 0.12, chords: [[45, 52, 57, 61, 64], [50, 57, 62, 66, 69], [52, 59, 64, 68, 71], [50, 57, 62, 66, 69]], bass: 'x..x..x...x.x...', arp: '0.2.4.3.5.4.2.3.', lead: 'triangle', arpVol: 0.1, ring: 0.3, up: 12, kick: 'x.......x.x.....', snare: '....x.......x.x.', hat: 'x.xxx.xxx.xxx.xx', melody: { on: 'x..x..x.', notes: [73, 76, 81, 80, 76, 78, 81, 85] } }
-  });
+  const S = Kit.sound({ id: 'surf' });
   // Shows the curl once it is close enough to matter
   function rear(G, cam) {
     if (G.inTube || G.down > 0 || !(G.gap < 46)) return false;
@@ -353,7 +350,7 @@ const Game = (() => {
     blurb: 'The wave is breaking right behind you. Outrun the curl, launch off the lip, or slip inside the barrel for the big points. Every wipeout costs a board.',
     keys: [['← →', 'Carve up or down the face, or spin'], ['↑', 'Crouch for speed'], ['↓', 'Stall, to let the barrel catch you'], ['Space', 'Hop']], touch: 'Carve up or down the face with your left thumb. The buttons are for speed, stalling and a hop. In the air, push the stick to spin or flip.',
     intro: ['Carve left up the wave and launch off the top', 'Push the stick left to carve up and launch off the top'],
-    hud: G => ({ mult: 'x' + G.mult * (G.set > 0 ? 2 : 1), hot: G.mult > 1 || G.set > 0, speed: G.v, right: Math.round(G.d).toLocaleString() + ' m', meter: G.inTube ? `${G.tubeT.toFixed(1)} s inside` : Math.max(0, Math.round(G.gap || 0)) + ' m', fill: (G.gap + 10) / 70, near: G.gap < 7 && !G.inTube }),
+    hud: G => ({ mult: 'x' + G.mult * (G.set > 0 ? 2 : 1), hot: G.mult > 1 || G.set > 0, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: G.inTube ? `${G.tubeT.toFixed(1)} s inside` : Math.max(0, Math.round(G.gap || 0)) + ' m', fill: (G.gap + 10) / 70, near: G.gap < 7 && !G.inTube }),
     hear: (s, G) => { const on = G.state === 'play', q = clamp(1 - (G.gap || 40) / 60, 0, 1); s.set('roar', on ? 0.12 + q * q * 0.9 : 0.12, G.inTube ? 420 : 160 + q * 120); s.set('wash', on ? 0.03 + G.v / 34 * 0.07 : 0.03); s.set('carve', on && G.grounded && G.down <= 0 ? 0.015 + Math.abs(G.lean) * 0.16 : 0); s.update(on, G.inTube ? 1 : (G.mult - 1) / 5); }
   });
   return Kit.expose(run, { TUNE, SPOTS, spot, spotAt, face, tall, shore, hills, get F() { return F; }, set F(v) { F = v; }, get tube() { return tube; }, get things() { return things; }, liftS });

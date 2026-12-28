@@ -152,12 +152,12 @@ const Town = (() => {
   function showDeck() { $('deck').hidden = !mine || !deckNow(); $('bdeck').firstChild.textContent = skating() ? 'Carry board ' : 'Skate '; $('bollie').hidden = !skating(); }
   function toggleDeck() {
     const n = deckNow(); if (!n || !mine || leaving || big || tables.seat || busy()) return; if (riding()) { hint('Hop off first'); return; }
-    if (skating()) { setDeck(n); S.tone(62, { len: 0.12 }); } else { if (mine.a === 2 || mine.a === 3) emote(0); speed = Math.min(7, mine.v || 0); setDeck(10 + n); S.tone(55, { len: 0.1 }); S.tone(67, { t: 0.06, len: 0.14 }); if (!store.get('rolled', false)) { store.set('rolled', true); hint(coarse ? 'Push the stick up to go, sideways to turn, down to brake' : 'Up to push, left and right to turn, down to brake, Space to ollie', 9); } }
+    if (skating()) { setDeck(n); S.play('board', { vol: 0.8 }); } else { if (mine.a === 2 || mine.a === 3) emote(0); speed = Math.min(7, mine.v || 0); setDeck(10 + n); S.play('board'); if (!store.get('rolled', false)) { store.set('rolled', true); hint(coarse ? 'Push the stick up to go, sideways to turn, down to brake' : 'Up to push, left and right to turn, down to brake, Space to ollie', 9); } }
   }
-  function ollie() { if (!skating() || mine.hop) return; setDeck(20 + deckNow()); S.tone(50, { len: 0.08, vol: 0.3 }); }
+  function ollie() { if (!skating() || mine.hop) return; setDeck(20 + deckNow()); S.play('pop'); }
   function roll(dt, x, y) {
     const smoothGround = Land.paved(mine.x, mine.z), fx = -Math.sin(mine.r), fz = -Math.cos(mine.r), slope = (Land.floor(mine.x + fx * 0.6, mine.z + fz * 0.6) - Land.floor(mine.x - fx * 0.6, mine.z - fz * 0.6)) / 1.2, top = held.has('run') ? 11.5 : 9;
-    if (mine.b > 20 && !mine.hop) { setDeck(10 + deckNow()); S.tone(43, { len: 0.1, vol: 0.3 }); for (let i = 0; i < 5; i++) fx2(0.6); }
+    if (mine.b > 20 && !mine.hop) { setDeck(10 + deckNow()); S.play('board'); for (let i = 0; i < 5; i++) fx2(0.6); }
     if (!mine.hop) { if (y > 0.12 && speed < top) speed += y * 6.5 * (1 - speed / top * 0.8) * dt; if (y < -0.3) speed -= 13 * dt; speed -= slope * 12 * dt + (0.2 + speed * speed * 0.004) * dt; if (!smoothGround && speed > 2.8) speed -= (speed - 2.8) * 5 * dt; }
     speed = clamp(speed, 0, 17); mine.r -= x * dt * (speed < 0.4 ? 2 : 2.9 - speed * 0.075); if (drag.id === null) yaw += Math.atan2(Math.sin(mine.r - yaw), Math.cos(mine.r - yaw)) * (1 - Math.exp(-dt * (calm ? 2 : 3.2)));
     const steps = speed > 8 ? 2 : 1, ox = mine.x, oz = mine.z; for (let i = 0; i < steps; i++) { const dx = -Math.sin(mine.r) * speed * dt / steps, dz = -Math.cos(mine.r) * speed * dt / steps, px = mine.x, pz = mine.z; if (land.passable(px, pz, dx, dz)) { mine.x += dx; mine.z += dz; } free(mine); if (Math.abs(Land.floor(mine.x, mine.z) - Land.floor(px, pz)) > 0.9) { mine.x = px; mine.z = pz; } }
@@ -165,7 +165,7 @@ const Town = (() => {
     if (speed > 1 && went < speed * 0.55) {
       const px = mine.x - Land.SKATE[0], pz = mine.z - Land.SKATE[1]; if (speed > 3.5 && Math.hypot(px, pz) < 10 && (Math.abs(px) > 5.6 || pz < -5.6)) { // up a ramp in the skate park, turn round in the air and come back down
         const nx = Math.abs(px) > -pz ? Math.sign(px) : 0, nz = nx ? 0 : -1, vx = -Math.sin(mine.r), vz = -Math.cos(mine.r), k = 2 * (vx * nx + vz * nz); if (k > 0) { mine.r = Math.atan2(-(vx - k * nx), -(vz - k * nz)); mine.hop = 0; setDeck(10 + deckNow()); ollie(); for (let i = 0; i < 12; i++) fx2(1); [72, 79].forEach((n, i) => S.tone(n, { t: i * 0.08, len: 0.2 })); } }
-      else { if (thud <= 0 && speed > 4) { S.tone(38, { len: 0.12, vol: 0.3 }); thud = 0.4; } speed = Math.min(speed, went); }
+      else { if (thud <= 0 && speed > 4) { S.play('thud', { vol: 0.8 }); thud = 0.4; } speed = Math.min(speed, went); }
     }
     mine.v = speed; if (!smoothGround && speed > 1.5 && Math.random() < dt * 14) fx2(0.7);
   }
@@ -183,11 +183,11 @@ const Town = (() => {
   }
   function usual(p = DEZ) {
     if (!mine || leaving) return; host = p === GIL ? gil : dez; if (skating()) setDeck(deckNow()); held.clear(); menu(); mine.vx = mine.vz = mine.v = 0; mine.r = Math.atan2(mine.x - host.x, mine.z - host.z); yaw = mine.r - 0.75; pitch = 0.12; if (p === GIL) { rodTalk(); return; } const n = deckNow(), on = store.get('mission', '') === 'skate', kept = Arcade.runs.get('skate');
-    const done = ['See you', hush], ride = [kept ? `Keep going, stage ${kept.stage + 1}` : 'Go to Hill Bomb', () => { hush(); play(PLACES.find(p => p.id === 'skate')); }];
+    const done = ['See you', hush], ride = [kept ? `Keep going, stage ${Arcade.runs.stage(kept)}` : 'Go to Hill Bomb', () => { hush(); play(PLACES.find(p => p.id === 'skate')); }];
     if (n) speak('Good to see that board on your back. Fancy another colour? Swap it any time.', [done], pick);
     else if (beaten()) speak('You made it all the way down Hill Bomb! You earned this. Pick your board.', [['Let me think', hush]], pick);
-    else if (on) speak(kept ? `You are on stage ${kept.stage + 1} of 10. Get to the bottom of Hill Bomb and a board is yours.` : 'Still waiting on you! Get to the bottom of Hill Bomb, all ten stages, and a board is yours.', [ride, ['Later', hush]]);
-    else speak("I'm Dez. I don't sell boards for money, I give them to people who can ride. Finish Hill Bomb, all ten stages, and any board here is yours.", [["I'll do it", () => { store.set('mission', 'skate'); [67, 72, 76].forEach((q, i) => S.tone(q, { t: i * 0.08, len: 0.3 })); speak('That is what I like to hear. The door is just down the street, on the square. If you fall, you can go on from the stage you reached.', [ride, ['Later', hush]]); }], ['Not now', hush]]);
+    else if (on) speak(kept ? `You are on stage ${Arcade.runs.stage(kept)} of ${10 - Arcade.SKIP}. Get to the bottom of Hill Bomb and a board is yours.` : `Still waiting on you! Get to the bottom of Hill Bomb, all ${10 - Arcade.SKIP} stages, and a board is yours.`, [ride, ['Later', hush]]);
+    else speak(`I'm Dez. I don't sell boards for money, I give them to people who can ride. Finish Hill Bomb, all ${10 - Arcade.SKIP} stages, and any board here is yours.`, [["I'll do it", () => { store.set('mission', 'skate'); [67, 72, 76].forEach((q, i) => S.tone(q, { t: i * 0.08, len: 0.3 })); speak('That is what I like to hear. The door is just down the street, on the square. If you fall, you can go on from the stage you reached.', [ride, ['Later', hush]]); }], ['Not now', hush]]);
   }
   // ---------- Gil and the fishing rod ----------
   // Anyone can fish for the small ones with an old rod. The big and rare fish take a proper one, and Gil gives you that at level 5. A game you finished counts too.
@@ -247,7 +247,7 @@ const Town = (() => {
       sign.visible = !!mine && d < 90 && !quests.on && (wants() || quests.wants(o.id)); const k = clamp(cam.position.distanceTo(sign.position) / 14, 0.8, 2.4); sign.position.set(o.x, (o.gy || 0) + 2.75 + k * 0.35 + Math.abs(Math.sin(clock * 3)) * 0.18, o.z); sign.scale.set(0.62 * k, 0.83 * k, 1);
     }
   }
-  function play(p) { if (leaving) return; leaving = true; const spot = { x: p.nx * (p.f - 5.5), z: p.nz * (p.f - 5.5), r: Math.atan2(p.nx, p.nz) }; sessionStorage.town = JSON.stringify(spot); store.set('spot', spot); S.tone(72, { len: 0.2 }); S.tone(79, { t: 0.08, len: 0.4 }); document.body.classList.add('arriving'); setTimeout(() => { location.href = p.g.page + '?town'; }, 160); }
+  function play(p) { if (leaving) return; leaving = true; const spot = { x: p.nx * (p.f - 5.5), z: p.nz * (p.f - 5.5), r: Math.atan2(p.nx, p.nz) }; sessionStorage.town = JSON.stringify(spot); store.set('spot', spot); S.play('bell'); S.tone(72, { len: 0.2 }); S.tone(79, { t: 0.08, len: 0.4 }); document.body.classList.add('arriving'); setTimeout(() => { location.href = p.g.page + '?town'; }, 160); }
   let sitTold = store.get('sat', false); // benches, café chairs and the rim of the fountain
   function emote(n) { if (!mine || tables.seat || busy() || ((riding() || skating()) && (n === 2 || n === 3))) return; mine.a = mine.a === n ? 0 : n;
     if (mine.a === 3) { const p = land.perch(mine.x, mine.z, 2.1); if (p && ![...people.all.values()].some(o => o !== mine && o.a === 3 && Math.hypot(o.x - p[0], o.z - p[1]) < 0.35)) { [mine.x, mine.z, mine.r] = p; mine.vx = mine.vz = mine.v = 0; store.set('sat', true); } }
@@ -396,8 +396,15 @@ const Town = (() => {
   let near = null, wasOn = false; const use = p => p.ride ? hop() : p.talk ? talking() ? hush() : talk(p) : p.fish ? fish() : p.paint ? paint() : p.table ? tables.free(p.table) ? sitAt(p.table) : lookAt(p.table) : play(p), lookAt = t => { if (tables.open === t.n) tables.close(); else tables.watch(t.n); }; $('bdeck').onclick = e => { S.start(); toggleDeck(); e.currentTarget.blur(); }; $('bollie').onclick = e => { ollie(); e.currentTarget.blur(); }; $('nplay').onclick = e => { if (near) use(near); e.currentTarget.blur(); }; $('nwatch').onclick = e => { if (near && near.table) lookAt(near.table); else if (near) watch(near.id); e.currentTarget.blur(); }; $('fstop').onclick = $('pstop').onclick = packUp; $('wclose').onclick = unwatch; $('wnext').onclick = () => { const f = feeds.get(big); if (f && f.w) f.w.next(); }; $('wplay').onclick = () => { const p = PLACES.find(q => q.id === big); if (p) play(p); };
   function hint(t, s = 6) { $('hint').textContent = t; clearTimeout(hint.t); hint.t = setTimeout(() => { $('hint').textContent = ''; }, s * 1000); }
 
-  const S = Kit.sound({ layers: { water: ['bandpass', 1500, 0.5], sea: ['lowpass', 420, 0.6], fire: ['bandpass', 700, 0.8], roll: ['bandpass', 420, 0.7], spray: ['bandpass', 4600, 0.5, 0.1] }, music: { bpm: 92, swing: 0.24, chords: [[48, 55, 59, 64, 67], [45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 65]], bass: 'x.....o.x.......', arp: '0..2..3...4.3...', lead: 'triangle', arpVol: 0.09, ring: 0.5, up: 12, kick: 'x.......x.......', snare: '....x.......x...', hat: '..x...x...x...x.' } });
+  const S = Kit.sound({ id: 'town', place: true });
   let muted = store.get('muted', false); function showMute() { S.mute(muted); $('bmute').textContent = muted ? 'Sound off' : 'Sound on'; $('bmute').setAttribute('aria-pressed', muted); } function mute() { muted = !muted; store.set('muted', muted); showMute(); } $('bmute').onclick = e => { S.start(); mute(); e.currentTarget.blur(); }; showMute();
+
+  // Your footsteps, by what is under them, and the birds
+  let stride = 0, foot = 1, call = 5;
+  function outside(dt, m) {
+    if (mine && !skating() && !riding() && !tables.seat && mine.v > 0.6) { stride += mine.v * dt; if (stride > 1.05 + mine.v * 0.09) { stride = 0; foot = -foot; const x = m.x, z = m.z, sand = z > 49 && z > Math.abs(x) * 0.5, snowy = z < -34 && -z > Math.abs(x) * 0.9, wood = Land.onPier(x, z) || Rules.onJetty(x, z) || Math.hypot(x + 12.4, z + 18.8) < 6.1 || Math.hypot(x - Land.HILL[0], z - Land.HILL[1]) < 3.5; S.play(Land.onIce(x, z) || wood ? 'stepwood' : Land.paved(x, z) ? 'stepstone' : snowy ? 'stepsnow' : sand || x < -45 ? 'stepsand' : 'stepgrass', { pan: foot * 0.12, vol: 0.75 + mine.v * 0.04 }); } } else stride = 0.7;
+    if ((call -= dt) < 0) { call = 7 + Math.random() * 13; const sea = m.z > 34, pan = rnd(0.8); if (sea) S.play('gull', { pan, far: Math.random() * 0.6 }); else if (A.now.night < 0.4 && m.x > -45) S.play('birds', { pan, far: Math.random() * 0.4 }); }
+  }
 
   // ---------- the games garden and the pond ----------
   function sitAt(t) { if (!ws || ws.readyState !== 1) return; if (skating()) setDeck(deckNow()); tell(true); tables.sit(t.n); }
@@ -437,7 +444,7 @@ const Town = (() => {
   function advance(dt) {
     clock += dt; hover(); screens(dt); if (big) { tell(); return; } if (mine) { if (!leaving) walk(dt); areas(dt); ideas(dt); pond.update(dt, send); mural.update(dt); quests.update(dt); if (tables.open >= 0 && !tables.seat) { const t = tables.list[tables.open]; if (Math.hypot(mine.x - t.x, mine.z - t.z) > 7) tables.close(); } tell(); } minding(dt);
     const n = mine && !leaving && !tables.seat && !busy() ? nearest() : null, can = !!n && !!n.key; if (n !== near || wasOn !== riding() || shown !== can) { near = n; wasOn = riding(); shown = can; $('near').hidden = !n; if (n) { const kept = n.id && Arcade.runs.get(n.id); $('nwatch').hidden = !(n.id && canWatch(n.id)) && !(n.table && can); $('nwatch').firstChild.textContent = 'Watch '; $('near').firstChild.textContent = n.g.name; $('nplay').firstChild.textContent = n.ride ? wasOn ? 'Hop off ' : 'Ride ' : n.talk ? 'Talk ' : n.fish ? 'Fish ' : n.paint ? 'Paint ' : n.table ? can ? 'Sit down ' : 'Watch ' : kept ? `Keep going, stage ${kept.stage + 1} ` : 'Play ';  $('near').style.setProperty('--c', n.g.color); $('near').style.setProperty('--i', n.g.ink); } }
-    draw(dt); if (S.on) { const m = mine || { x: 0, z: 0 }, by = (x, z, r) => Math.max(0, 1 - Math.hypot(m.x - x, m.z - z) / r) ** 2; S.set('water', 0.1 * by(0, 0, 18)); S.set('sea', 0.02 + 0.3 * Math.max(by(m.x, 62, 46), 0), 380 + Math.sin(clock * 0.7) * 160); S.set('fire', Math.max(0.3 * by(FIX, FIZ, 24), 0.14 * by(campAt[0], campAt[2], 9)) * (0.6 + 0.4 * Math.random())); S.set('roll', skating() && !mine.hop ? Math.min(0.2, speed * 0.018) : 0, 260 + speed * 45); S.update(by(FX, FZ, 13) > 0.02 && !quests.quiet, 0); }
+    draw(dt); if (S.on) { const m = mine || { x: 0, z: 0 }, by = (x, z, r) => Math.max(0, 1 - Math.hypot(m.x - x, m.z - z) / r) ** 2; S.set('water', 0.1 * by(0, 0, 18)); S.set('sea', 0.02 + 0.3 * Math.max(by(m.x, 62, 46), 0), 380 + Math.sin(clock * 0.7) * 160); S.set('fire', Math.max(0.3 * by(FIX, FIZ, 24), 0.14 * by(campAt[0], campAt[2], 9))); S.set('roll', skating() && !mine.hop ? Math.min(0.2, speed * 0.018) : 0, 260 + speed * 45); S.hush(!!quests.quiet); S.update(by(FX, FZ, 13) > 0.02, 0); outside(dt, m); }
   }
   let last = 0, sort = 0, lens = Look.make(renderer); const film = lens;
   // On a slow machine the effects go down and then off, and last of all the sharpness. A big screen hides the town, so nothing is judged while one is open.
