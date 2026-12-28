@@ -154,7 +154,8 @@ const Game = (() => {
   function machine(color, trim, own) {
     const root = new T.Group(), tilt = new T.Group(), g = new T.Group(); root.add(tilt); tilt.add(g); tilt.position.y = 0.45; g.position.y = -0.45; scene.add(root);
     Forge.mesh('bike', color, g); const wheels = [-0.86, 0.72].map(z => { const m = Forge.mesh('mxwheel', null, g); m.position.set(0, 0.37, z); return m; });
-    const R = Forge.rider(g, { top: color, legs: own ? '#fffffe' : trim, skin: '#c98a62', hat: trim, trim, shoe: '#1d1438', hand: '#1d1438', head: 'moto', sleeves: true, own }); return { root, tilt, g, wheels, R, spin: 0, c: 0.4, l: 0 };
+    const R = Forge.rider(g, { top: color, legs: own ? '#fffffe' : trim, skin: '#c98a62', hat: trim, trim, shoe: '#1d1438', hand: '#1d1438', head: 'moto', sleeves: true, own }); if (!own && Kit.coarse) for (const m of R.small) m.castShadow = false;   // too thin to see in a phone's shadow
+    return { root, tilt, g, wheels, R, spin: 0, c: 0.4, l: 0 };
   }
   function poseBike(m, s, dt) { // s: x, y, d, heading, pitch, roll, yaw, crouch, sit, v
     m.root.position.set(s.x, s.y, -s.d); m.root.rotation.set(0, -s.heading - (s.yaw || 0), 0); m.tilt.rotation.set(s.pitch, 0, -s.roll, 'YXZ'); m.spin -= s.v * dt / 0.37; m.wheels.forEach(w => { w.rotation.x = m.spin; });

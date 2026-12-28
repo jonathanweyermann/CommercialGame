@@ -5,11 +5,11 @@ const Plaza = (() => {
   const CAFE = [-12.4, -18.8], KIOSK = [-10.4, -21], DANCE = [18, 18], BEDS = [0.4, 1.17, 1.97, 2.74, 3.54, 4.31, 5.11, 5.88];
 
   // A straight model bent along an arc, so a dolphin leaps instead of standing up
-  function bent(k, from, by, len) {
-    const g = G.geo(k).clone(), p = g.attributes.position, n = g.attributes.normal, N = new Float32Array(n.count * 3), R = len / by;
+  const bent = (k, from, by, len) => G.shape(k, g => {
+    const p = g.attributes.position, n = g.attributes.normal, N = new Float32Array(n.count * 3), R = len / by;
     for (let i = 0; i < p.count; i++) { const f = from + by * p.getY(i) / len, c = Math.cos(f), s = Math.sin(f), d = p.getZ(i), a = n.getY(i), b = n.getZ(i); p.setXYZ(i, p.getX(i), R * (s - Math.sin(from)) - d * s, R * (Math.cos(from) - c) + d * c); N.set([n.getX(i), a * c - b * s, a * s + b * c], i * 3); }
-    g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
-  }
+    g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.computeBoundingSphere(); g.computeBoundingBox();
+  });
 
   function make(scene, A, land, { coarse, calm }) {
     const R = rng(23), many = {}, stop = (x, z, r) => land.stops.push([x, z, r]), GL = '\n#include <colorspace_fragment>\n';

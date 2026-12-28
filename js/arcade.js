@@ -246,13 +246,3 @@ ${c.action ? `<button id="act" aria-label="${c.action}">${c.action}</button>` : 
   }
   return { $, build, over, chase, tick, carry, get waiting() { return waiting; } };
 })();
-
-/* A plain message instead of an empty page when the 3D library or the graphics card is not available. */
-(() => {
-  if (!document.querySelector('script[src*="three"]')) return;
-  let gl = false; try { gl = !!document.createElement('canvas').getContext('webgl2'); } catch { /* reported below */ }
-  if (window.THREE && gl) return;
-  const box = Arcade.el('section', 'screen panel'), back = Arcade.el('a', 'plain', 'All games'), links = Arcade.el('p', 'links'), again = Arcade.el('a', 'plain', 'Try again'); back.href = './'; again.href = ''; links.append(again, back);
-  box.append(Arcade.el('h2', '', 'This game did not load'), Arcade.el('p', '', window.THREE ? 'It needs 3D graphics, which are turned off or missing in this browser. Try turning on hardware acceleration, or use another browser.' : 'Part of it could not be downloaded. Check your connection, then try again.'), links);
-  document.body.append(box);
-})();

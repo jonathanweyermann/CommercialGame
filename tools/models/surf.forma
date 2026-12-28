@@ -1,4 +1,5 @@
 # Closeout: board, shore, boats, rocks and sea life. Bows and noses face +Y, shore buildings face the sea at -X.
+#@apart
 #@kind rock reef__* stack__*
 #@rough reef__* 0.45 0.20 1.5
 #@rough stack__flatqd* 1.5 0.8 0.42

@@ -8,6 +8,10 @@
 //   #@put oak__spray x y z yaw pitch roll size [; ...]   copies of a piece, turned about its own origin. The piece itself is left out
 //   #@rough rock__* edge depth scale      cuts a piece into triangles no longer than `edge` and dents it, for rocks and bark
 //   #@puff oak 0 0 5                      the leaves of a model take the light as one round crown about this point
+//   #@apart                               every model gets a file of its own, js/models/oak.js, so that each game fetches only what it uses. Without it the whole source
+//                                         becomes one file, js/models/trees.js. Where two sources have a model of the same name, the file says which: surfpier.js, skatepier.js
+//   #@also oak                            this model gets a file of its own as well
+//   #@later oak pine                      these go into js/models/<source>later.js instead, for a page that fetches them when it is already running
 // Leaves and grass are thin plates (kinds from "spray" on): X is their length and Y their width, and the picture of a twig is laid over them.
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -17,6 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 const run = promisify(execFile), here = fileURLToPath(new URL('.', import.meta.url)), src = join(here, 'models'), dst = join(here, '..', 'js', 'models');
 mkdirSync(dst, { recursive: true }); const only = process.argv.slice(2);
+// Bytes as text: base64 would make the files a third larger, and hide the repeats that compression lives on. js/forge.js turns it back.
+const text = a => { let s = ''; for (const b of new Uint8Array(a.buffer)) { let c = b + 35; if (c > 91) c++; if (c > 126) c += 34; s += String.fromCharCode(c); } return s; };
 const KINDS = ['auto', 'rock', 'leaf', 'needle', 'bark', 'paint', 'glass', 'cloth', 'skin', 'plaster', 'wood', 'snow', 'metal', 'rubber', 'plain', 'roof', 'spray', 'bough', 'frond', 'tuft', 'scrub', 'fern', 'reed', 'vine'], CARD = 16;
 
 function triangles(buf) { // position triples and the flat colour of one exported piece
@@ -88,8 +94,21 @@ function pack(M) { // welds equal corners, then stores 16-bit positions, 8-bit n
     const p = [0, 1, 2].map(q => Math.round((M.tri[i * 3 + q] - lo[q]) / size[q] * 65535)), m = [0, 1, 2].map(q => Math.round(M.nor[i * 3 + q] * 127)), c = [0, 1, 2].map(q => Math.round(Math.min(1, lin(M.col[i * 3 + q]) * (0.42 + 0.58 * M.ao[i])) ** (1 / 2.2) * 255)), w = [M.uv[i * 2], M.uv[i * 2 + 1]].map(v => Math.round(v * 255)), k = p.concat(m, c, M.kind[i], w).join(); let id = seen.get(k);
     if (id === undefined) { id = P.length / 3; seen.set(k, id); P.push(...p); N.push(...m); C.push(...c); K.push(M.kind[i]); W.push(...w); } I.push(id);
   }
-  if (P.length / 3 > 65535) throw Error('too many corners'); const b = a => Buffer.from(a.buffer).toString('base64');
-  return { lo: lo.map(v => +v.toFixed(4)), size: size.map(v => +v.toFixed(4)), p: b(new Uint16Array(P)), n: b(new Int8Array(N)), c: b(new Uint8Array(C)), i: b(new Uint16Array(I)), ...(K.some(Boolean) ? { k: b(new Uint8Array(K)) } : {}), ...(leafy ? { w: b(new Uint8Array(W)) } : {}) };
+  if (P.length / 3 > 65535) throw Error('too many corners'); const b = text; let top = 0;
+  const back = I.map(i => { const d = top - i; if (!d) top++; return d; }); // indices count back from the newest corner, low bytes first, then the high ones
+  return { lo: lo.map(v => +v.toFixed(4)), size: size.map(v => +v.toFixed(4)), p: b(new Uint16Array(P)), n: b(new Int8Array(N)), c: b(new Uint8Array(C)), i: b(Uint8Array.from([...back.map(d => d & 255), ...back.map(d => d >> 8)])), ...(K.some(Boolean) ? { k: b(new Uint8Array(K)) } : {}), ...(leafy ? { w: b(new Uint8Array(W)) } : {}) };
+}
+
+// Writes the models of one source: a file each after #@apart, otherwise one file for all, or two with #@later
+const APART = /^#@apart\b/m, modelsIn = s => new Set([...s.matchAll(/^([a-z]\w*?)__\w+ =/gm)].map(m => m[1])), owners = {};
+for (const f of readdirSync(src).filter(f => f.endsWith('.forma'))) { const s = readFileSync(join(src, f), 'utf8'); if (APART.test(s)) for (const m of modelsIn(s)) owners[m] = (owners[m] || 0) + 1; }
+function save(name, source, out) {
+  const apart = APART.test(source), named = verb => [...source.matchAll(new RegExp(`^#@${verb} (.*?)\\r?$`, 'gm'))].flatMap(m => m[1].trim().split(/\s+/)), also = named('also'), later = named('later'); let size = 0;
+  const put = (file, code) => { const s = `/* Made by tools/models.mjs from tools/models/${name}.forma: do not edit. */\n${code}\n`; size += s.length; writeFileSync(join(dst, file + '.js'), s); };
+  const some = on => `Object.assign(globalThis.MODELS ??= {}, ${JSON.stringify(Object.fromEntries(Object.entries(out).filter(([k]) => later.includes(k) === on)))});`;
+  if (!apart) put(name, some(false)); if (later.length) put(name + 'later', some(true));
+  for (const k of apart ? Object.keys(out) : also) put(owners[k] > 1 ? name + k : k, `(globalThis.MODELS ??= {}).${k} = ${JSON.stringify(out[k])};`);
+  return size;
 }
 
 for (const f of readdirSync(src).filter(f => f.endsWith('.forma') && (!only.length || only.includes(basename(f, '.forma'))))) {
@@ -116,6 +135,6 @@ for (const f of readdirSync(src).filter(f => f.endsWith('.forma') && (!only.leng
   for (const [m, ...c] of say.puff || []) { const M = models[m], [cx, cy, cz, k = 0.75] = c.map(Number); for (let i = 0; i < M.leaf.length; i++) if (M.leaf[i]) { const p = M.tri.slice(i * 3, i * 3 + 3), o = unit([p[0] - cx, p[1] - cz, p[2] + cy]), l = unit(o.map((v, q) => v * k + M.nor[i * 3 + q] * (1 - k))); for (let q = 0; q < 3; q++) M.nor[i * 3 + q] = l[q]; } }
   if (process.env.PARTS) console.log(parts.map(([, p]) => `${p} ${got[p].tri.length / 9}`).join('\n'));
   const out = {}; let total = 0; for (const [k, M] of Object.entries(models)) { M.ao = shade(M); out[k] = pack(M); total += M.tri.length / 9; }
-  const text = `/* Made by tools/models.mjs from tools/models/${f}: do not edit. */\nObject.assign(globalThis.MODELS ??= {}, ${JSON.stringify(out)});\n`; writeFileSync(join(dst, name + '.js'), text);
-  console.log(name + ':', Object.entries(models).map(([k, M]) => `${k} ${M.tri.length / 9}`).join(', '), `= ${total} triangles, ${Math.round(text.length / 1024)} KB`);
+  const size = save(name, readFileSync(file, 'utf8'), out);
+  console.log(name + ':', Object.entries(models).map(([k, M]) => `${k} ${M.tri.length / 9}`).join(', '), `= ${total} triangles, ${Math.round(size / 1024)} KB`);
 }

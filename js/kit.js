@@ -21,7 +21,13 @@ const Kit = (() => {
 
   // Smooth value noise, 0..1, the same for everyone; NOISE is the shader version.
   const hash = (x, y) => { const s = Math.sin(x * 12.99 + y * 78.23) * 43758.5; return s - Math.floor(s); };
-  function noise(x, y) { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); }
+  // The corners of a square come up again and again, and working them out is most of the cost of building ground, so the last few thousand squares are kept
+  const CELLS = 4096, cells = new Float64Array(CELLS * 6).fill(NaN);
+  function noise(x, y) {
+    const i = Math.floor(x), j = Math.floor(y), k = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 20, q = k * 6; let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    if (cells[q] !== i || cells[q + 1] !== j) { cells[q] = i; cells[q + 1] = j; cells[q + 2] = hash(i, j); cells[q + 3] = hash(i + 1, j); cells[q + 4] = hash(i, j + 1); cells[q + 5] = hash(i + 1, j + 1); }
+    return lerp(lerp(cells[q + 2], cells[q + 3], u), lerp(cells[q + 4], cells[q + 5], u), v);
+  }
   const NOISE = `float h2(vec2 p){ return fract(sin(dot(p,vec2(12.99,78.23)))*43758.5); }
     float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ return vn(p)*.55+vn(p*2.03+4.)*.28+vn(p*4.1+9.)*.17; }`;
@@ -324,9 +330,9 @@ const Kit = (() => {
     return { mesh, part, shape: i => part(i, 0, rows) };
   }
   const dummy = new T.Object3D(), tint = new T.Color();
-  // Instanced props: put(...) while filling, then done().
+  // Instanced props: put(...) while filling, then done(). A group that is empty or out of view is not drawn.
   function props(geo, mat, max, shadow = true) {
-    const m = Real.leafy(new T.InstancedMesh(geo, mat, max)); m.castShadow = shadow; m.receiveShadow = false; m.frustumCulled = false; m.count = 0;
+    const m = Real.leafy(new T.InstancedMesh(geo, mat, max)); m.castShadow = shadow; m.receiveShadow = false; m.count = 0; m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
     return {
       mesh: m, clear() { m.count = 0; },
       put(x, y, z, ry = 0, s = 1, color = '#fff', rx = 0, rz = 0) {
@@ -334,7 +340,7 @@ const Kit = (() => {
         dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, rz); dummy.scale.set(...q); dummy.updateMatrix(); m.setMatrixAt(m.count, dummy.matrix);
         m.setColorAt(m.count, color.isColor ? color : tint.set(color)); m.count++;
       },
-      done() { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      done() { m.visible = m.count > 0; if (m.count) m.computeBoundingSphere(); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
     };
   }
 
@@ -515,7 +521,7 @@ const Kit = (() => {
       G, say, advance, reset() { game.reset(G, false, 0); if (trek) Trek.begin(trek, G); if (letters) letters.reset(G.d); FX.clear(); cut = true; setState('play'); },
       unpack(g, X) { if (game.live) game.live.unpack(g, X); if (letters && X._L) letters.unpack(X._L); }, after(g, was, dt) { if (g.down > 0 && !(was.down > 0)) g.shake = 1; if (Math.abs(g.d - was.d) > 40) cut = true; if (game.live && game.live.after) game.live.after(g, was, dt); }
     }) : null;
-    if (!window.HOLD && !Live.embedded) requestAnimationFrame(t => { last = t; frame(t); });   // HOLD lets a test drive the frames itself; the town drives its screens
+    if (!Live.embedded) Load.ready(lens, renderer, scene, cam).then(() => { if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); Load.done(); });   // HOLD lets a test drive the frames itself; the town drives its screens
     return Object.assign(api, { step, advance, begin, press, pause, renderer, scene, cam, lens });
   }
 

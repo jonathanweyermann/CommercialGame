@@ -32,7 +32,11 @@ Invoke-Aws lambda update-function-code --function-name $site.ApiFunction --regio
 Invoke-Aws lambda wait function-updated --function-name $site.ApiFunction --region $Region
 Remove-Item $zip
 
-# File names never change, so browsers re-check each time; the CDN keeps its copy until the invalidation below.
+# The copy that goes online. Its scripts and style sheets have a fingerprint of their content in their names, so a changed file is a new file.
+$release = Join-Path ([IO.Path]::GetTempPath()) "$StackName-release-$PID"
+& node (Join-Path $PSScriptRoot 'release.mjs') $release | Out-Host; if ($LASTEXITCODE) { throw 'Making the release failed' }
+# Browsers keep those for good. Pages and pictures keep their names, so browsers re-check them each time; the CDN keeps its copy until the invalidation below.
+$forever = 'public, max-age=31536000, immutable'
 $cache = 'public, max-age=0, s-maxage=31536000, must-revalidate'
 $bucket = "s3://$($site.Bucket)"
 # Types are set here because Windows can label .js as text/plain, which the nosniff header would then block.
@@ -40,17 +44,29 @@ Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --excl
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.jpg' --content-type 'image/jpeg' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.mp4' --content-type 'video/mp4' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.svg' --content-type 'image/svg+xml' --cache-control $cache | Out-Host
-Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache | Out-Host
-foreach ($f in 'style.css', 'hub.css', 'town.css') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/css; charset=utf-8' --cache-control $cache | Out-Host }
+Invoke-Aws s3 sync (Join-Path $release 'js') "$bucket/js" --region $Region --size-only --content-type 'text/javascript; charset=utf-8' --cache-control $forever | Out-Host
+foreach ($f in (Get-ChildItem $release -Filter '*.css').Name) { Invoke-Aws s3 cp (Join-Path $release $f) "$bucket/$f" --region $Region --content-type 'text/css; charset=utf-8' --cache-control $forever | Out-Host }
 # The town server's code. Its machine looks for a new one every two minutes and restarts itself. The time stamps are fixed, so the file only changes when the code does.
 $tgz = Join-Path ([IO.Path]::GetTempPath()) "$StackName-town.tgz"
 & node (Join-Path $PSScriptRoot 'pack-town.js') $tgz; if ($LASTEXITCODE) { throw 'Packing the town server failed' }
 Invoke-Aws s3 cp $tgz "$bucket/server/town.tgz" --region $Region --content-type 'application/gzip' --cache-control $cache | Out-Host
 Remove-Item $tgz
+# What the pages that are online now use, and everything that lies in the bucket
+$keys = (Invoke-Aws s3api list-objects-v2 --bucket $site.Bucket --region $Region --query 'Contents[].Key' --output json | Out-String | ConvertFrom-Json) | ForEach-Object { $_ }
+$before = Join-Path $release 'before.txt'; if ($keys -contains 'release.txt') { Invoke-Aws s3 cp "$bucket/release.txt" $before --region $Region | Out-Host }
 # Pages go last, so they never point at files that are not there yet.
-foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'climb.html', 'drive.html', 'kayak.html', 'wing.html', 'choir.html', 'town.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
-# Then drop scripts that are no longer part of the site.
-Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache --delete | Out-Host
+foreach ($f in (Get-ChildItem $release -Filter '*.html').Name | Sort-Object { $_ -eq 'index.html' }) { Invoke-Aws s3 cp (Join-Path $release $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
+Invoke-Aws s3 cp (Join-Path $release 'release.txt') "$bucket/release.txt" --region $Region --content-type 'text/plain' --cache-control $cache | Out-Host
+# Then drop the scripts and style sheets that neither these pages nor the ones before them use. Whoever has just opened an old page can still finish loading it.
+if (Test-Path $before) {
+  $keep = @(Get-Content (Join-Path $release 'release.txt')) + @(Get-Content $before)
+  $gone = @($keys | Where-Object { $_ -match '^(js/.+\.js|[^/]+\.css)$' -and $keep -notcontains $_ })
+  if ($gone) {
+    $list = Join-Path $release 'gone.json'; [IO.File]::WriteAllText($list, (@{ Quiet = $true; Objects = @($gone | ForEach-Object { @{ Key = $_ } }) } | ConvertTo-Json -Depth 4))
+    Invoke-Aws s3api delete-objects --bucket $site.Bucket --region $Region --delete "file://$list" | Out-Host; "$($gone.Count) old files removed" | Out-Host
+  }
+}
+Remove-Item $release -Recurse
 
 $inv = Invoke-Aws cloudfront create-invalidation --distribution-id $site.DistributionId --paths '/*' --query 'Invalidation.Id' --output text
 Invoke-Aws cloudfront wait invalidation-completed --distribution-id $site.DistributionId --id $inv

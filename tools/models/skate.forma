@@ -1,4 +1,5 @@
 # Hill Bomb: houses, vehicles, street furniture, the bridge and the board. House fronts face -X, vehicles face +Y.
+#@apart
 #@kind plaster lady__* flats__* shop__* cube__* mansion__* pier__*
 #@kind paint sail__qst hydrant__* bin__*
 #@kind rock stone__*

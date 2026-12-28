@@ -1,4 +1,5 @@
 # The people in town: node tools/models.mjs townfolk
+#@also tcrown fdeck fdeckart
 #@kind cloth ftorso__* fhips__* fthigh__* fshin__* fsleeve__* fbeanie__* fcap__* fpack__* fshoe__*
 #@kind skin fhead__* ffore__*
 #@kind metal tcrown__*

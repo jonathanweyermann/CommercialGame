@@ -1,4 +1,5 @@
 # Fall Line: trees, rocks, huts, lifts, gates and the skis. Z up, downhill is +Y.
+#@apart
 #@kind bark snag__trunk snag__limb*
 #@kind rock rock*__* cliff__* chalet__base chalet__chimney_snowy
 #@kind roof chalet__roof*

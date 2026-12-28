@@ -1,19 +1,34 @@
 /* Forma models in the page: decoding, instanced copies and jointed riders. Used by the ski, skate, moto and surf games.
-   Load js/models/<name>.js (made by tools/models.mjs) first, then Forge.geo('pine') is a normal three.js geometry with vertex colours. */
+   With js/models/pine.js (made by tools/models.mjs) on the page, Forge.geo('pine') is a normal three.js geometry with vertex colours. The files may land in any order, also after
+   the scene has been built: a shape stays empty until its file is there, and then fills itself in. Whatever needs the real corners goes through when() or shape(). */
 const Forge = (() => {
-  const T = THREE, made = new Map();
-  const bytes = (s, C) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new C(u.buffer); };
+  const T = THREE, made = new Map(), missing = new Set();
+  const bytes = (s, C) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) { let c = s.charCodeAt(i); if (c > 160) c -= 34; u[i] = c > 92 ? c - 36 : c - 35; } return new C(u.buffer); }; // the other way round is text() in tools/models.mjs
+  const corners = s => { const b = bytes(s, Uint8Array), n = b.length / 2, I = new Uint16Array(n); for (let i = 0, top = 0; i < n; i++) { const d = b[i] + b[n + i] * 256; I[i] = top - d; if (!d) top++; } return I; };
   const LIN = Float32Array.from({ length: 256 }, (_, i) => Math.pow(i / 255, 2.2));
   // The geometry of one model. Copies are shared, so clone() before changing one.
   function geo(name) {
-    let g = made.get(name); if (g) return g; const m = (globalThis.MODELS || {})[name]; if (!m) throw new Error('No model called ' + name);
+    let g = made.get(name); if (g) return g; made.set(name, g = new T.BufferGeometry()); g.boundingSphere = new T.Sphere(); g.boundingBox = new T.Box3();
+    const m = (globalThis.MODELS || {})[name]; if (m) fill(g, m); else missing.add(name); return g;
+  }
+  function fill(g, m) {
     const q = bytes(m.p, Uint16Array), P = new Float32Array(q.length), c = bytes(m.c, Uint8Array), C = new Float32Array(c.length);
     for (let i = 0; i < q.length; i++) P[i] = m.lo[i % 3] + q[i] / 65535 * m.size[i % 3];
     for (let i = 0; i < c.length; i++) C[i] = LIN[c[i]];
-    g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(bytes(m.n, Int8Array), 3, true)); g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(bytes(m.i, Uint16Array), 1));
+    g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(bytes(m.n, Int8Array), 3, true)); g.setAttribute('color', new T.BufferAttribute(C, 3)); g.setIndex(new T.BufferAttribute(corners(m.i), 1));
     if (m.k) g.setAttribute('kind', new T.BufferAttribute(bytes(m.k, Uint8Array), 1)); if (m.w) g.setAttribute('card', new T.BufferAttribute(bytes(m.w, Uint8Array), 2, true));
-    g.computeBoundingSphere(); g.computeBoundingBox(); made.set(name, g); return g;
+    g.computeBoundingSphere(); g.computeBoundingBox(); g.dispatchEvent({ type: 'filled' });
   }
+  // Calls fn with the finished shape: now, or as soon as its file is there
+  function when(name, fn) { const g = geo(name); if (missing.has(name)) g.addEventListener('filled', () => fn(g)); else fn(g); }
+  // A changed copy: change() gets the copy to work on
+  function shape(name, change) { const out = new T.BufferGeometry(); out.boundingSphere = new T.Sphere(); when(name, g => { change(out.copy(g)); out.dispatchEvent({ type: 'filled' }); }); return out; }
+  // A file has landed. While the loading screen is up everything is filled in at once, later on a little at a time, so that no picture is dropped.
+  let busy = 0;
+  function land() {
+    busy = 0; const t = performance.now(); for (const name of missing) { const m = (globalThis.MODELS || {})[name]; if (!m) continue; if (Load.over && performance.now() - t > 4) { busy = setTimeout(land, 30); return; } missing.delete(name); fill(made.get(name), m); }
+  }
+  Load.onfile(() => { if (!busy) land(); }); Load.all.then(() => { for (const name of missing) if (!(globalThis.MODELS || {})[name]) console.error('No model called ' + name); });
   // A copy's colour goes on the pure white parts only; a grey one lightens or darkens the whole copy.
   const solid = new T.MeshLambertMaterial({ vertexColors: true }), tinted = new Map(), dyed = new Map();
   solid.onBeforeCompile = s => {
@@ -23,8 +38,8 @@ const Forge = (() => {
       #endif`);
   };
   function dye(name, color) {
-    const k = name + color; let g = dyed.get(k); if (g) return g; g = geo(name).clone(); const a = g.attributes.color, c = new T.Color(color);
-    for (let i = 0; i < a.count; i++) { const v = a.getX(i); if (v === a.getY(i) && v === a.getZ(i)) a.setXYZ(i, v * c.r, v * c.g, v * c.b); } dyed.set(k, g); return g;
+    const k = name + color; let g = dyed.get(k); if (g) return g; const c = new T.Color(color);
+    dyed.set(k, g = shape(name, ({ attributes: { color: a } }) => { for (let i = 0; i < a.count; i++) { const v = a.getX(i); if (v === a.getY(i) && v === a.getZ(i)) a.setXYZ(i, v * c.r, v * c.g, v * c.b); } })); return g;
   }
   // A material that colours a whole model.
   const paint = color => { let m = tinted.get(color); if (!m) tinted.set(color, m = new T.MeshLambertMaterial({ vertexColors: true, color })); return m; };
@@ -55,7 +70,8 @@ const Forge = (() => {
   // Many copies of one model: clear(), put(...) for each, done(). Whole groups are skipped when out of view.
   const dummy = new T.Object3D(), tint = new T.Color();
   function props(g, mat, max, shadow = true) {
-    const m = new T.InstancedMesh(typeof g === 'string' ? geo(g) : g, mat || solid, max); m.castShadow = shadow; m.count = 0; m.visible = false; Real.leafy(m); if (typeof g === 'string') { m.userData.light = levels(m.geometry); if (m.userData.light.many) groups.push(m); }
+    const m = new T.InstancedMesh(typeof g === 'string' ? geo(g) : g, mat || solid, max); m.castShadow = shadow; m.count = 0; m.visible = false; m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
+    Real.leafy(m); if (typeof g === 'string') when(g, () => { m.userData.light = levels(m.geometry); if (m.userData.light.many) groups.push(m); if (m.count) m.computeBoundingSphere(); });
     return {
       mesh: m, clear() { m.count = 0; },
       put(x, y, z, ry = 0, s = 1, color = '#fff', rx = 0, rz = 0) {
@@ -70,12 +86,13 @@ const Forge = (() => {
   // or close enough to throw a shadow into it, and draws what looks small with a lighter copy. Call the function it gives back every frame.
   function spread(scene, small = 0.004) {
     const sets = [], M = new T.Matrix4(), P = new T.Matrix4(), c = new T.Vector3(), planes = new T.Frustum(), was = new T.Vector3(1e9, 0, 0), turned = new T.Quaternion(); scene.updateMatrixWorld();
-    scene.traverse(m => {
+    const join = m => {
       if (!m.isInstancedMesh || m.count < 2 || m.userData.done !== 1 || !m.frustumCulled || !m.visible || m.parent !== scene || !m.matrixWorld.equals(P.identity())) return; m.matrixAutoUpdate = false;   // these never move as a whole
       const g = m.geometry, n = m.count, at = new Float32Array(n * 4); if (!g.boundingSphere) g.computeBoundingSphere(); for (let i = 0; i < n; i++) { m.getMatrixAt(i, M); c.copy(g.boundingSphere.center).applyMatrix4(M); at.set([c.x, c.y, c.z, g.boundingSphere.radius * M.getMaxScaleOnAxis()], i * 4); }
       const s = { m, n, at, from: m.instanceMatrix.array.slice(0, n * 16), tint: m.instanceColor && m.instanceColor.array.slice(0, n * 3), far: null, light: !!m.userData.light && m.userData.light.many, key: 0, a: [], b: [], on: true };
-      m.userData.wide = { stop() { s.on = false; m.userData.wide = null; m.frustumCulled = true; if (s.far) s.far.visible = false; } }; m.frustumCulled = false; sets.push(s);
-    });
+      m.userData.wide = { stop() { s.on = false; m.userData.wide = null; m.frustumCulled = true; if (s.far) s.far.visible = false; } }; m.frustumCulled = false; sets.push(s); was.x = 1e9;
+    };
+    scene.traverse(m => { if (!m.isInstancedMesh || m.geometry.attributes.position) join(m); else m.geometry.addEventListener('filled', () => join(m)); });
     const copy = (s, m, list) => { const A = m.instanceMatrix.array, C = m.instanceColor && m.instanceColor.array; list.forEach((i, k) => { A.set(s.from.subarray(i * 16, i * 16 + 16), k * 16); if (C) C.set(s.tint.subarray(i * 3, i * 3 + 3), k * 3); }); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; if (C) m.instanceColor.needsUpdate = true; };
     return cam => {
       if (was.distanceToSquared(cam.position) < 0.5 && turned.angleTo(cam.quaternion) < 0.04) return; was.copy(cam.position); turned.copy(cam.quaternion); cam.updateMatrixWorld(); planes.setFromProjectionMatrix(P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let left = 2;
@@ -131,7 +148,7 @@ const Forge = (() => {
       }
       head.position.copy(p.neck); head.position.y += 0.105; dir.copy(p.chest).addScaledVector(p.neck, 1).multiplyScalar(0.5); bone(throat, head.position, dir.clone(), front, 1.15); head.rotation.set(p.headX || 0, p.headY || 0, p.headZ || 0, 'YXZ');
     }
-    return { rig, set, head, torso };
+    return { rig, set, head, torso, small: [...uppers, ...fores, ...hands, ...shoes, throat] };
   }
-  return { level, spread, geo, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
+  return { level, spread, geo, when, shape, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
 })();

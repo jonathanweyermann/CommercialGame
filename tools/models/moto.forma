@@ -1,4 +1,5 @@
 # Holeshot: bike, desert rock, plants and trackside things. The bike faces +Y.
+#@apart
 #@kind rock butte__* hoodoo__* slab__* boulder__* arch__* ledge__*
 #@rough boulder__* 0.42 0.20 1.4
 #@rough slab__* 0.45 0.16 1.6

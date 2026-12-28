@@ -164,6 +164,7 @@ const World = (() => {
   const forest = d => { const s = stageAt(d), t = (d - s.from) / s.len; return s.p.wood * smooth(0.05, 0.2, t) * (1 - 0.35 * smooth(0.8, 0.86, t)); }, village = d => { const s = stageAt(d); return d > s.to - 760 && d < s.to - 70; };
   // Slick patches, laid over the snow
   const iceMat = new T.MeshStandardMaterial({ color: '#7cc8f2', emissive: '#1f6fa8', emissiveIntensity: 0.18, roughness: 0.1, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  { const m = new T.Mesh(new T.BufferGeometry(), iceMat); m.visible = false; scene.add(m); }   // so that its shader is made behind the loading screen, and not at the first patch
   function addIce(ch, q, y0) {
     const pos = [], N = 22, at = (k, f) => { const a = k / N * Math.PI * 2, z = f * (0.84 + 0.12 * Math.sin(a * 3 + q.d) + 0.08 * Math.sin(a * 5 + q.x)), x = q.x + Math.cos(a) * q.r * z, d = q.d + Math.sin(a) * q.r * 1.8 * z; return [x, snowHeight(x, d) - y0 + 0.05, -(d - ch.i * CHUNK)]; };
     for (let j = 0; j < 4; j++) for (let k = 0; k < N; k++) { const a = at(k, j / 4), b = at(k + 1, j / 4), c = at(k, (j + 1) / 4), e = at(k + 1, (j + 1) / 4); pos.push(...a, ...b, ...c, ...b, ...e, ...c); }
@@ -186,12 +187,11 @@ const World = (() => {
     const cableGeo = new T.BufferGeometry();
     cableGeo.setAttribute('position', new T.BufferAttribute(new Float32Array(4 * 8 * 3), 3));
     const cable = new T.LineSegments(cableGeo, lineMat);
-    const chairs = [0, 1, 2, 3].map(k => { const m = new T.Mesh(Forge.geo('chair'), solid); m.castShadow = true; if (k > 1) { const p = new T.Mesh(Forge.geo('riders'), solid); p.castShadow = true; m.add(p); } return m; });
     land.receiveShadow = true; land.frustumCulled = cable.frustumCulled = false;
     const extra = new T.Group();
-    g.add(land, cable, ...chairs, extra);
+    g.add(land, cable, extra);
     scene.add(g);
-    return { g, geo, set, one, cable, chairs, extra, obs: [], ice: [], i: null };
+    return { g, geo, set, one, cable, extra, obs: [], ice: [], i: null };
   }
 
   function addGate(ch, gt, y0) {
@@ -327,6 +327,7 @@ const World = (() => {
   }
 
   for (let i = 0; i < BEHIND + AHEAD + 1; i++) chunks.push(makeChunk());
+  const chairs = Forge.props('chair', null, chunks.length * 4), riders = Forge.props('riders', null, chunks.length * 2); scene.add(chairs.mesh, riders.mesh);   // the whole lift in one go
 
   let here = 0;
   function stream(d) {
@@ -349,10 +350,12 @@ const World = (() => {
     peaks.position.copy(cam.position); glint.value = 1 - now.night * 0.6;
     A.follow(cam, px, run.y(pd + 22), -pd - 22, time);
     const move = time * 2.2 / CHUNK;
-    for (const c of chunks) c.chairs.forEach((m, k) => {
-      const s = k < 2 ? -1 : 1, t = ((k % 2) * 0.5 + (s < 0 ? move : 1000 - move)) % 1;
-      m.position.set(...liftPoint(c.lift, s, t));
-    });
+    chairs.clear(); riders.clear();
+    for (const { g, lift } of chunks) for (let k = 0; k < 4; k++) {
+      const s = k < 2 ? -1 : 1, t = ((k % 2) * 0.5 + (s < 0 ? move : 1000 - move)) % 1, p = liftPoint(lift, s, t), at = [p[0], p[1] + g.position.y, p[2] + g.position.z];
+      chairs.put(...at); if (k > 1) riders.put(...at);
+    }
+    chairs.done(); riders.done();
   }
 
   return { scene, now, trek, stageAt, icy, ground, snowHeight, centre, gate, gateD, paintGate, rampAt, line, reset, update, atmosphere, chunkAt, rng, clamp, lerp, grade, height: run.y, bend: run.bend, lap: run.lap, netAt, NET, HALF, GATE0, GATE_GAP };
