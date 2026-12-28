@@ -260,11 +260,11 @@ const Game = (() => {
   function bail(api, why, x) {
     const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; if (x !== undefined) G.x = clamp(x, -WALK, WALK);
     Object.assign(G, { down: TUNE.down, tumble: 1, combo: null, trick: null, grind: null, grab: 0, manual: 0, shake: 1 }); G.v *= 0.3; G.falls++;
-    api.say(why, 'bad'); api.buzz(80); fx.burst(WX(G), G.y, -G.d, 26, 4, 0.4, ['#e9dfe6', '#ffd61f']); S.tone(0, { hz: 150, to: 38, len: 0.35, vol: 0.5, type: 'sine' }); S.hiss({ len: 0.3, vol: 0.3, f: 900, type: 'bandpass' }); api.combo(''); api.hurt('Slammed out');
+    api.say(why, 'bad'); api.buzz(80); fx.burst(WX(G), G.y, -G.d, 26, 4, 0.4, ['#e9dfe6', '#ffd61f']); S.play('bail'); api.combo(''); api.hurt('Slammed out');
   }
   const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Blocks', G.blocks], ['Tricks landed', G.tricks], ['Best combo', G.best ? `${G.bestName}, ${G.best.toLocaleString()}` : 'None yet']];
   function touchDown(api) {
-    const G = api.G, tr = G.trick; G.grounded = true; G.squash = clamp(-G.vy / 13, 0.15, 1); S.tone(0, { hz: 120, to: 60, len: 0.1, vol: 0.4, type: 'sine' }); S.hiss({ len: 0.06, vol: 0.22, f: 2200 }); fx.burst(WX(G), G.y, -G.d, 6, 2, 0.25, '#e9dfe6');
+    const G = api.G, tr = G.trick; G.grounded = true; G.squash = clamp(-G.vy / 13, 0.15, 1); S.play('land', { vol: 0.35 + 0.65 * G.squash }); fx.burst(WX(G), G.y, -G.d, 6, 2, 0.25, '#e9dfe6');
     if (tr) { if (tr.t / tr.len < 0.8) { G.trick = null; bail(api, 'Missed the catch'); return; } done(api); }
     if (G.grab > 0.25) add(api, 'Grab', 160 + G.grab * 420); G.grab = 0; if (G.airT > 1.05) add(api, 'Big air', 180); if (G.combo && api.I.hold) { G.manual = 0.001; add(api, 'Manual', 60); if (!G.toldManual) { G.toldManual = true; api.say('Manual! Let go of the button before you tip over', 'hint'); } } if (G.combo) G.combo.t = TUNE.comboHold;
   }
@@ -293,12 +293,12 @@ const Game = (() => {
     }
     G.x += Math.sin(G.move) * G.v * dt; G.d += Math.cos(G.move) * G.v * dt;
     if (Math.abs(G.x) > WALK) { // along the house fronts, walls and rails: a scrape, and you slide along until you steer away
-      const s = Math.sign(G.x), hit = Math.sin(G.move) * s * G.v; G.x = s * WALK; if (hit > 1) { G.v *= 0.93; G.shake = Math.max(G.shake, 0.25); S.hiss({ len: 0.12, vol: 0.2, f: 1400, type: 'bandpass' }); fx.burst(WX(G) + s * 0.4, G.y + 0.5, -G.d, 6, 2, 0.2, '#efe2da'); }
+      const s = Math.sign(G.x), hit = Math.sin(G.move) * s * G.v; G.x = s * WALK; if (hit > 1) { G.v *= 0.93; G.shake = Math.max(G.shake, 0.25); S.play('scuff', { pan: s * 0.5 }); fx.burst(WX(G) + s * 0.4, G.y + 0.5, -G.d, 6, 2, 0.2, '#efe2da'); }
       if (G.move * s > 0) G.move = 0; if (G.a * s > 0) G.a = 0;
     }
 
     // Tricks start on a tap in the air
-    if (live && !G.grounded && !G.grind) for (const k of taps) if ((!G.trick || G.trick.t / G.trick.len > 0.8) && (G.popped || airLeft(G) > TRICK[k][3] + 0.05)) { if (G.trick) done(api); const [kind, name, pts, len] = TRICK[k]; G.trick = { kind, name, pts, len, t: 0 }; S.hiss({ len: 0.12, vol: 0.12, f: 4000 }); break; }
+    if (live && !G.grounded && !G.grind) for (const k of taps) if ((!G.trick || G.trick.t / G.trick.len > 0.8) && (G.popped || airLeft(G) > TRICK[k][3] + 0.05)) { if (G.trick) done(api); const [kind, name, pts, len] = TRICK[k]; G.trick = { kind, name, pts, len, t: 0 }; S.play('flick'); break; }
     if (G.trick) { G.trick.t += dt; if (G.trick.t >= G.trick.len) done(api); }
 
     const h = ground(G.x, G.d);
@@ -309,14 +309,14 @@ const Game = (() => {
     } else if (G.grounded) {
       const vg = clamp((h - G.y) / dt, -30, 16), fell = G.vy - vg;
       if (live && I.take()) { const k = kickAt(G.x, G.d); G.vy = Math.max(vg, k ? G.vy : -99) + TUNE.ollie * (k ? 0.75 : 1); G.y += G.vy * dt; pop(G); }
-      else if (fell > 2.2 && G.vy > 0.5 || (fell / dt > TUNE.gravity && G.v > 14 && !inCross(G.d))) { G.popped = false; G.grounded = false; G.airT = 0; G.y += G.vy * dt; if (G.vy > 0.5) S.tone(0, { hz: 230, to: 480, len: 0.18, vol: 0.14, type: 'sine' }); }
+      else if (fell > 2.2 && G.vy > 0.5 || (fell / dt > TUNE.gravity && G.v > 14 && !inCross(G.d))) { G.popped = false; G.grounded = false; G.airT = 0; G.y += G.vy * dt; if (G.vy > 0.5) S.play('whoosh', { vol: 0.7 }); }
       else { G.y = h; G.vy = vg; }
     } else {
       G.airT += dt; G.vy -= TUNE.gravity * dt; G.y += G.vy * dt;
       if (live && G.vy < 1.5) for (const b of near(G.d)) for (const q of b.rails) {
         const top = street(G.d) + q.h + (Math.abs(q.x) > ROAD ? CURB : 0);
         if (G.d > q.a - 0.3 && G.d < q.b - 0.8 && Math.abs(G.x - q.x) < 0.85 && G.y < top + 0.3 && G.y > top - 0.35 && (!G.trick || G.trick.t / G.trick.len > 0.55)) {
-          if (G.trick) done(api); const side = Math.abs(ix) > 0.3; G.grind = { ...q, side, t: 0 }; add(api, side ? 'Boardslide' : '50-50 grind', 150); G.squash = 0.5; S.tone(0, { hz: 520, to: 300, len: 0.12, vol: 0.2, type: 'square' });
+          if (G.trick) done(api); const side = Math.abs(ix) > 0.3; G.grind = { ...q, side, t: 0 }; add(api, side ? 'Boardslide' : '50-50 grind', 150); G.squash = 0.5; S.play('clack');
         }
       }
       if (!G.grind && G.y <= h) { G.y = h; const vg = (ground(G.x, G.d + 0.2) - h) / 0.2 * G.v, hit = G.vy; G.vy = hit - vg; touchDown(api); G.vy = vg; }
@@ -326,7 +326,7 @@ const Game = (() => {
     const up = G.y - flat(G.x, G.d);
     if (live && G.safe <= 0) for (const b of near(G.d)) {
       for (const o of b.obs) if (Math.abs(G.d - o.d) < o.l / 2 + 0.3 && Math.abs(G.x - o.x) < o.w / 2 + 0.2 && up < o.h && !o.hit) {
-        if (o.soft) { o.hit = true; G.v *= 0.93; S.tone(0, { hz: 300, to: 160, len: 0.1, vol: 0.2 }); fx.burst(o.x + mid(o.d), G.y, -o.d, 8, 4, 0.25, '#ff6a1f'); } else { bail(api, { car: 'Parked car', van: 'Parked van', tree: 'Tree', lamp: 'Lamp post', bin: 'Bin', hydrant: 'Hydrant', barrier: 'Roadworks', hatch: 'Parked car', palm: 'Palm tree', bench: 'Bench', planter: 'Flower box', spruce: 'Tree', rocka: 'Fallen rock' }[o.kind], o.x + (o.x > 0 ? -1 : 1) * (o.w / 2 + 0.8)); break; }
+        if (o.soft) { o.hit = true; G.v *= 0.93; S.play('cone', { pan: (o.x - G.x) * 0.3 }); fx.burst(o.x + mid(o.d), G.y, -o.d, 8, 4, 0.25, '#ff6a1f'); } else { bail(api, { car: 'Parked car', van: 'Parked van', tree: 'Tree', lamp: 'Lamp post', bin: 'Bin', hydrant: 'Hydrant', barrier: 'Roadworks', hatch: 'Parked car', palm: 'Palm tree', bench: 'Bench', planter: 'Flower box', spruce: 'Tree', rocka: 'Fallen rock' }[o.kind], o.x + (o.x > 0 ? -1 : 1) * (o.w / 2 + 0.8)); break; }
       }
       for (const q of b.rails) if (G.grounded && G.d > q.a && G.d < q.b && Math.abs(G.x - q.x) < q.w / 2 + 0.22) { if (pd <= q.a) bail(api, 'Caught the edge', q.x + (G.x < q.x ? -1 : 1) * (q.w / 2 + 0.8)); else G.x = q.x + (G.x < q.x ? -1 : 1) * (q.w / 2 + 0.24); }
     }
@@ -334,9 +334,9 @@ const Game = (() => {
     traffic.forEach((c, i) => {
       const rel = c.d - G.d; c.d += c.v * dt; const now = c.d - G.d;
       if (now < -40) traffic[i] = traffic.length > zoneOf(Math.floor(G.d / LEN)).cars ? null : newCar(c.x > 0 ? 1 : -1, G.d + 130 + Math.random() * 110);
-      else if (Math.abs(now) < [2.3, 2.7, 5.6][c.van] && Math.abs(G.x - c.x) < 1.2 && up < [1.35, 2.1, 2.9][c.van]) { bail(api, 'Traffic', c.x + (G.x < c.x ? -1 : 1) * 2); if (c.v < 0) S.tone(62, { len: 0.4, vol: 0.15, type: 'square' }); }
-      else if (rel > 0 && now <= 0 && live && G.safe <= 0) { const gap = Math.abs(G.x - c.x); if (gap < 2.1) { add(api, up > 1 && gap < 1.2 ? 'Car hop' : 'Close call', up > 1 && gap < 1.2 ? 350 : 110); S.tone(0, { hz: 900, to: 1500, len: 0.12, vol: 0.08, type: 'sine' }); } }
-      else if (c.v < 0 && now > 0 && now < 26 && !c.honk && Math.abs(G.x - c.x) < 1.4 && live) { c.honk = true; S.tone(65, { len: 0.35, vol: 0.07, type: 'square' }); S.tone(69, { len: 0.35, vol: 0.06, type: 'square' }); }
+      else if (Math.abs(now) < [2.3, 2.7, 5.6][c.van] && Math.abs(G.x - c.x) < 1.2 && up < [1.35, 2.1, 2.9][c.van]) { bail(api, 'Traffic', c.x + (G.x < c.x ? -1 : 1) * 2); if (c.v < 0) S.play('horn', { t: 0.15 }); }
+      else if (rel > 0 && now <= 0 && live && G.safe <= 0) { const gap = Math.abs(G.x - c.x); if (gap < 2.1) { add(api, up > 1 && gap < 1.2 ? 'Car hop' : 'Close call', up > 1 && gap < 1.2 ? 350 : 110); S.play('passing', { rate: 1.25, pan: clamp((c.x - G.x) * 0.35, -0.8, 0.8) }); } }
+      else if (c.v < 0 && now > 0 && now < 26 && !c.honk && Math.abs(G.x - c.x) < 1.4 && live) { c.honk = true; S.play('horn', { far: now / 50, pan: (c.x - G.x) * 0.3 }); }
     });
     traffic = traffic.filter(Boolean); if (traffic.length < zoneOf(Math.floor(G.d / LEN)).cars) traffic.push(newCar(Math.random() < 0.5 ? 1 : -1, G.d + 150 + Math.random() * 120));
     if (G.state !== 'play') return;
@@ -347,13 +347,13 @@ const Game = (() => {
       G.clock = Math.min(60, G.clock + gain); G.score += 150; api.say(`Block ${n} +${gain.toFixed(1)} s`, 'time'); S.tone(76, { vol: 0.2 }); S.tone(83, { t: 0.08, vol: 0.2, len: 0.4 }); blocks.delete(n - 4); }
     if (G.combo) { if (G.grounded && !G.grind) { G.combo.t -= dt; if (G.combo.t <= 0) bank(api); } const c = G.combo; api.combo(c ? `${c.names.slice(-3).join(' + ')}  ${Math.round(c.pts).toLocaleString()} x ${c.n}` : ''); } else api.combo('');
     G.score += (G.d - pd) * TUNE.scale;
-    if (Math.ceil(G.clock) !== Math.ceil(G.clock + dt) && G.clock < 6 && G.clock > 0) S.tone(81, { len: 0.1, vol: 0.13, type: 'square' });
-    if (G.clock <= 0) { if (G.combo && G.down <= 0) bank(api); S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); api.say("Time's up", 'bad'); if (!api.hurt("Time's up")) { G.clock = 20; api.say('+20 s', 'time'); } }
+    if (Math.ceil(G.clock) !== Math.ceil(G.clock + dt) && G.clock < 6 && G.clock > 0) S.play('knock', { vol: 0.8, rate: 1.3 });
+    if (G.clock <= 0) { if (G.combo && G.down <= 0) bank(api); S.tone(71, { len: 0.5 }); S.tone(64, { t: 0.2, len: 0.9 }); api.say("Time's up", 'bad'); if (!api.hurt("Time's up")) { G.clock = 20; api.say('+20 s', 'time'); } }
   }
   function sparks(G, dt) { if (Math.random() < dt * 60) fx.puff(WX(G), G.y + 0.03, -G.d + 0.2, rnd(1.5), 1 + Math.random() * 2, 2 + Math.random() * 3, 0.045, 0.35, Math.random() < 0.5 ? '#ffdf9a' : '#ff9a3c'); }
   // Rolling off a crest is not a jump: there, an arrow only flips the board when there is time to land it
   function airLeft(G) { for (let t = 0.05; t < 1.2; t += 0.05) if (G.y + G.vy * t - TUNE.gravity * t * t / 2 <= ground(G.x, G.d + G.v * t)) return t; return 1.2; }
-  function pop(G) { G.popped = true; G.grounded = false; G.airT = 0; S.tone(0, { hz: 700, to: 180, len: 0.07, vol: 0.3, type: 'square' }); S.hiss({ len: 0.05, vol: 0.3, f: 2500 }); }
+  function pop(G) { G.popped = true; G.grounded = false; G.airT = 0; S.play('ollie'); }
 
   // ---------- drawing ----------
   const p1 = V(), p2 = V();
@@ -375,10 +375,7 @@ const Game = (() => {
     bridge.position.set(q.x + 330, q.y - 89, q.z - 930); bridge.rotation.y = -0.35; bridgeMat.color.copy(RED).lerp(A.now.fog, 0.42 + A.now.night * 0.2);
   }
 
-  const S = Kit.sound({
-    layers: { wind: ['bandpass', 500, 0.7], roll: ['bandpass', 260, 0.9], grind: ['bandpass', 1900, 3, 0.4] },
-    music: { bpm: 104, swing: 0.32, chords: [[45, 52, 55, 60, 64], [50, 57, 60, 65, 69], [43, 50, 53, 59, 62], [48, 55, 59, 64, 67]], bass: 'x..x..o...x.x.o.', bassType: 'sawtooth', arp: '.2..3...4..3.2..', lead: 'square', arpVol: 0.045, ring: 0.18, up: 12, kick: 'x.....x.x.x.....', snare: '....x.......x..x', hat: 'x.x.x.x.x.x.xxx.', melody: { on: 'x...x.x.', notes: [76, 79, 81, 79, 84, 81, 79, 76] } }
-  });
+  const S = Kit.sound({ id: 'skate' });
   const letters = {
     place(d) { // a clear spot on the road, half the time high enough to need an ollie
       let x = 0; for (let t = 0; t < 14; t++) { x = rnd(ROAD - 1.5); const clear = near(d).every(b => b.obs.every(o => Math.abs(o.d - d) > 9 || Math.abs(o.x - x) > o.w / 2 + 1.2) && b.rails.every(q => d < q.a - 6 || d > q.b + 6 || Math.abs(q.x - x) > 1.6)); if (clear) break; }

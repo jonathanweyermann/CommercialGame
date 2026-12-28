@@ -1,3 +1,5 @@
 # Saved runs from the town server, with player names
 server/data/
 clips/
+# Mixes of the sound for listening to, not part of the site
+samples/

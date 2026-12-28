@@ -338,59 +338,8 @@ const Kit = (() => {
     };
   }
 
-  // ---------- sound (all synthesised) ----------
-  function sound(cfg) {
-    let ctx, master, music, noise, muted = false, next = 0, step = 0; const layers = {};
-    const NOTE = n => 440 * Math.pow(2, (n - 69) / 12), M = cfg.music, AIR = 0.12;   // wind, water and dirt stay far below the music: at full strength they are just static
-    function start() {
-      if (ctx) { ctx.resume(); return; }
-      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8;
-      const comp = ctx.createDynamicsCompressor(); master.connect(comp); comp.connect(ctx.destination);
-      noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const b = noise.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
-      for (const k in cfg.layers) {
-        const [type, f, q, level = type === 'engine' ? 1 : AIR] = cfg.layers[k], fl = ctx.createBiquadFilter(), g = ctx.createGain(); g.gain.value = 0; let src;
-        if (type === 'engine') {   // two detuned saws through a low-pass
-          fl.type = 'lowpass'; fl.frequency.value = 900; fl.Q.value = 2; src = [1, 1.007, 0.5].map(m => { const s = ctx.createOscillator(); s.type = m === 0.5 ? 'square' : 'sawtooth'; s.frequency.value = f * m; s.connect(fl); s.start(); return [s, m]; });
-        } else { fl.type = type; fl.frequency.value = f; fl.Q.value = q; const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = Math.max(900, f * 1.2); s.connect(soft); soft.connect(fl); s.start(0, Math.random() * 2); }
-        fl.connect(g); g.connect(master); layers[k] = { g, fl, src, level };
-      }
-      music = ctx.createGain(); music.gain.value = 0; music.connect(master); next = ctx.currentTime + 0.1;
-    }
-    const time = () => ctx ? ctx.currentTime : 0;
-    function set(k, gain, freq) {
-      const l = layers[k]; if (!l) return; const t = ctx.currentTime; l.g.gain.setTargetAtTime(gain * l.level, t, 0.07);
-      if (freq) { if (l.src) { l.src.forEach(([s, m]) => s.frequency.setTargetAtTime(freq * m, t, 0.05)); l.fl.frequency.setTargetAtTime(500 + freq * 7, t, 0.05); } else l.fl.frequency.setTargetAtTime(freq, t, 0.07); }
-    }
-    function tone(n, { t = 0, len = 0.3, vol = 0.2, type = 'triangle', to = 0, out = master, hz = 0, abs = 0 } = {}) {
-      if (!ctx) return; const w = abs || time() + t, o = ctx.createOscillator(), g = ctx.createGain(), f = hz || NOTE(n);
-      o.type = type; o.frequency.setValueAtTime(f, w); if (to) o.frequency.exponentialRampToValueAtTime(to, w + len);
-      g.gain.setValueAtTime(0.0001, w); g.gain.exponentialRampToValueAtTime(vol, w + 0.007); g.gain.exponentialRampToValueAtTime(0.0001, w + len);
-      o.connect(g); g.connect(out); o.start(w); o.stop(w + len + 0.02);
-    }
-    function hiss({ t = 0, len = 0.15, vol = 0.2, f = 3000, type = 'highpass', out = master, abs = 0, q = 0.7 } = {}) {
-      if (!ctx) return; const w = abs || time() + t, s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = noise; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.setValueAtTime(vol, w); g.gain.exponentialRampToValueAtTime(0.0001, w + len);
-      s.connect(fl); fl.connect(g); g.connect(out); s.start(w, Math.random() * 2, len + 0.05);
-    }
-    function update(active, heat = 0) {   // heat 0..1 adds the lead line
-      if (!ctx) return; const t = ctx.currentTime; music.gain.setTargetAtTime(active ? 0.5 : 0.2, t, 0.2); if (next < t) next = t + 0.05;
-      const beat = 60 / M.bpm / 4, on = (p, i) => p && p[i % p.length] !== '.';
-      while (next < t + 0.18) {
-        const i = step % 16, bar = Math.floor(step / 16), c = M.chords[bar % M.chords.length], o = { abs: next + (i % 2 ? (M.swing || 0) * beat : 0), out: music };
-        if (on(M.bass, i)) tone(c[0] - 12 + (M.bass[i] === 'o' ? 12 : 0), { ...o, len: beat * 1.8, vol: 0.22, type: M.bassType || 'triangle' });
-        const n = M.arp[(step) % M.arp.length]; if (n !== '.') tone(c[+n % c.length] + 12 * Math.floor(+n / c.length) + (M.up || 12), { ...o, len: M.ring || 0.24, vol: M.arpVol || 0.08, type: M.lead });
-        if (active) {
-          if (on(M.kick, i)) tone(0, { ...o, hz: 140, to: 42, len: 0.14, vol: 0.38, type: 'sine' });
-          if (on(M.snare, i)) hiss({ ...o, len: 0.13, vol: 0.16, f: 1700, type: 'bandpass' });
-          if (on(M.hat, i)) hiss({ ...o, len: 0.04, vol: 0.05, f: 7500 });
-          if (heat > 0.45 && on(M.melody && M.melody.on, step % (M.melody ? M.melody.on.length : 1))) { const m = M.melody.notes, k = Math.floor(step / 2) % m.length; tone(m[k], { ...o, len: 0.22, vol: 0.06, type: 'square' }); }
-        }
-        step++; next += beat;
-      }
-    }
-    return { start, set, tone, hiss, update, get on() { return !!ctx; }, mute(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.03); }, sleep() { if (ctx) ctx.suspend(); }, wake() { if (ctx) ctx.resume(); } };
-  }
+  // ---------- sound: recorded, in js/sound.js ----------
+  const sound = cfg => Sounds.make(cfg.id, cfg);
 
   // ---------- the run loop ----------
   function run(game) {
@@ -441,7 +390,7 @@ const Kit = (() => {
     const pack = () => ({ ...(game.live ? game.live.pack(G) : {}), ...(letters ? { _L: letters.pack() } : {}) });
     function finish(title, stats, note, win = false) { if (G.state !== 'play' || G.won > 0 && !win) return; Arcade.runs.drop(id); Live.end(G, pack); G.overT = 0; setState('over'); $('hints').textContent = ''; combo(''); buzz(120); Shell.over({ score: G.score, title, stats, note, win }); if (trek) Trek.ended(G.d, win); }
     // A crash that costs a life; the last one ends the run
-    function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; [62, 58, 55, 50].forEach((n, i) => S.tone(n, { t: i * 0.17, len: 0.7, vol: 0.2 })); finish(title || 'Out of lives', game.stats(G), `Reached stage ${trek.no(G.stage)}`); return true; }
+    function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; S.play('over', { t: 0.35 }); finish(title || 'Out of lives', game.stats(G), `Reached stage ${trek.no(G.stage)}`); return true; }
 
     const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !coarse || typeof Look === 'undefined', powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;

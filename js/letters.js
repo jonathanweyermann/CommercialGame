@@ -20,7 +20,7 @@ const Letters = (() => {
         const q = me(G), away = cur.d - G.d; pos(cur, p);
         if (Math.abs(away) < 1.4 && Math.hypot(p.x - q.x, p.y - q.y - 0.9) < 1.75 * size) {
           got[cur.i] = true; next = cur.d + STEP * every * (0.85 + Math.random() * 0.3); cur = null; G.score += 250; tone(76 + got.filter(Boolean).length * 3, { vol: 0.2, len: 0.35 });
-          if (got.every(Boolean)) { G.score += 3000; say(`Send it! +3,000`, 'big'); say(perk(G), 'time'); [0, 4, 7, 12, 16, 19].forEach((n, i) => tone(69 + n, { t: 0.1 + i * 0.07, len: 0.5, vol: 0.17 })); show(); got.fill(false); setTimeout(show, 1400); } else { say(`${WORD.slice(0, got.filter(Boolean).length)} +250`); show(); }
+          if (got.every(Boolean)) { G.score += 3000; say(`Send it! +3,000`, 'big'); say(perk(G), 'time'); tone('up'); tone('cheer'); show(); got.fill(false); setTimeout(show, 1400); } else { say(`${WORD.slice(0, got.filter(Boolean).length)} +250`); show(); }
         } else if (away < -4) { next = cur.d + STEP * every * 0.6; cur = null; }
       },
       // For people watching: which letters are taken and where the next one floats

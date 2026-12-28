@@ -144,10 +144,10 @@ const Game = (() => {
   function splash(x, y, z, n, power) { for (let i = 0; i < n * 2; i++) fx.puff(x + rnd(0.7), y + 0.1, z + rnd(0.9), rnd(power * 0.7), (0.4 + Math.random()) * power * 0.75, rnd(power * 0.7), i % 4 ? 0.04 + Math.random() * 0.09 : 0.5 + Math.random() * 0.6, i % 4 ? 0.5 + Math.random() * 0.6 : 0.4, A.now.foam, i % 4 ? 11 : 4, i % 4 ? 0.2 : 1.4); }
   function soak(G, n) { G.swamp = clamp(G.swamp + n, 0, 1); }
   function flip(api, why, n = 0.2) {
-    const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: TUNE.down, chain: 0, shake: 1 }); G.falls++; G.v *= 0.35; soak(G, n); api.say(why, 'bad'); api.buzz(100); splash(G.x, G.y, -G.d, 40, 6); S.tone(0, { hz: 140, to: 40, len: 0.4, vol: 0.45, type: 'sine' }); S.hiss({ len: 0.6, vol: 0.35, f: 900, type: 'lowpass' }); api.hurt('The river won');
+    const G = api.G; if (G.down > 0 || G.safe > 0 || G.won > 0) return; Object.assign(G, { down: TUNE.down, chain: 0, shake: 1 }); G.falls++; G.v *= 0.35; soak(G, n); api.say(why, 'bad'); api.buzz(100); splash(G.x, G.y, -G.d, 40, 6); S.play('flip'); api.hurt('The river won');
   }
   function land(api) {
-    const G = api.G, h = G.fell - G.y, turns = Math.round(G.yaw / TAU), off = Math.abs(G.yaw - turns * TAU); G.grounded = true; G.a = G.move; G.yaw = 0; G.spin = 0; G.biggest = Math.max(G.biggest, h); splash(G.x, G.y, -G.d, Math.round(14 + clamp(h, 0, 12) * 7), 3.5 + clamp(h, 0, 12) * 0.5); S.hiss({ len: 0.3 + h * 0.04, vol: clamp(0.15 + h * 0.03, 0, 0.45), f: 1100, type: 'bandpass' }); if (h > 2) S.tone(0, { hz: 110, to: 40, len: 0.25, vol: 0.4, type: 'sine' }); G.shake = Math.max(G.shake, clamp(h / 14, 0, 0.7));
+    const G = api.G, h = G.fell - G.y, turns = Math.round(G.yaw / TAU), off = Math.abs(G.yaw - turns * TAU); G.grounded = true; G.a = G.move; G.yaw = 0; G.spin = 0; G.biggest = Math.max(G.biggest, h); splash(G.x, G.y, -G.d, Math.round(14 + clamp(h, 0, 12) * 7), 3.5 + clamp(h, 0, 12) * 0.5); S.play(h > 2 ? 'boof' : 'splash', { vol: clamp(0.4 + h * 0.07, 0, 1) }); G.shake = Math.max(G.shake, clamp(h / 14, 0, 0.7));
     if (off > 0.95) { flip(api, 'Landed sideways', 0.18); G.boof = false; return; }
     if (turns) { const n = Math.abs(turns); pts(api, n * 450, n > 1 ? `${n * 360} spin` : '360 spin', 'big'); S.tone(79, { vol: 0.15 }); S.tone(84, { t: 0.08, vol: 0.15, len: 0.3 }); }
     if (h < 2) return; if (G.pitch < -0.85) { soak(G, 0.1 + h * 0.012); G.v *= 0.55; G.chain = Math.max(0, G.chain - 2); api.say('Nose dive', 'bad'); }
@@ -160,28 +160,28 @@ const Game = (() => {
     if (G.grounded) {
       const flow = trek.ramp(G.d, ...TUNE.flow) + (s.kind === 'rapid' ? 2.5 : 0) + (s.h ? 2.5 * smooth(s.a - 14, s.a, t) * (t < s.a + 1 ? 1 : 0) : 0); G.v = damp(G.v, flow + (live ? (iy > 0 ? TUNE.paddle * iy : iy * 5) : -4), 1.5, dt);
       if (live && I.ease) G.a = damp(G.a, Math.atan(bend(G.d)), 1.1, dt); G.a = live ? clamp(G.a + G.steer * TUNE.turn * dt, -1.25, 1.25) : damp(G.a, Math.atan(bend(G.d)), 3, dt); G.move = damp(G.move, G.a, 4.2, dt);
-      if (live && I.take()) { const e = lip(G.d), near = e && e.d - G.d < 4.2 && e.d - G.d > -0.6; G.grounded = false; G.airT = 0; G.fell = G.y; G.vy = near ? 4.4 : TUNE.hop; G.boof = !!near; if (near) { G.v += 2; G.pitch = 0.18; } G.y += G.vy * dt; splash(G.x, G.y, -G.d, 10, 3); S.tone(0, { hz: near ? 300 : 230, to: near ? 760 : 460, len: 0.18, vol: 0.18, type: 'sine' }); S.hiss({ len: 0.12, vol: 0.2, f: 1500 }); }
+      if (live && I.take()) { const e = lip(G.d), near = e && e.d - G.d < 4.2 && e.d - G.d > -0.6; G.grounded = false; G.airT = 0; G.fell = G.y; G.vy = near ? 4.4 : TUNE.hop; G.boof = !!near; if (near) { G.v += 2; G.pitch = 0.18; } G.y += G.vy * dt; splash(G.x, G.y, -G.d, 10, 3); S.play('paddle', { vol: near ? 1.3 : 0.9, rate: 1.15 }); }
     } else {
       G.move = clamp(G.move + G.steer * 0.4 * dt, -1.25, 1.25); const big = G.fell - level(G.d + 1.5) > 2.6 || G.boof; G.spin = damp(G.spin, big && Math.abs(ix) > 0.3 ? ix * 8.6 : 0, Math.abs(ix) > 0.3 ? 7 : 5, dt); G.yaw += G.spin * dt; if (Math.abs(ix) <= 0.3) { const n = Math.round(G.yaw / TAU) * TAU; G.yaw = damp(G.yaw, n, 3.2, dt); }
       const nose = G.boof ? -0.12 : clamp(Math.atan2(G.vy, Math.max(5, G.v)) * 1.25, -1.35, 0.5); G.pitch = damp(G.pitch, nose - iy * 0.55, G.boof ? 3 : 4.2, dt);
     }
     G.x += Math.sin(G.move) * G.v * dt; G.d += Math.cos(G.move) * G.v * dt; const c = centre(G.d), w = half(G.d) - 0.55;
-    if (Math.abs(G.x - c) > w) { const k = Math.sign(G.x - c), hit = Math.max(0, Math.sin(G.move - Math.atan(bend(G.d))) * k) * G.v; G.x = c + k * w; { const along = Math.atan(bend(G.d)); if ((G.move - along) * k > 0) G.move = along; if ((G.a - along) * k > 0) G.a = along; } if (hit > 3.5 && live && G.grounded) { soak(G, 0.03); G.v *= 0.82; api.say('Scraped the bank', 'bad'); G.shake = Math.max(G.shake, 0.4); splash(G.x, G.y, -G.d, 10, 3); S.hiss({ len: 0.15, vol: 0.25, f: 500, type: 'lowpass' }); } }
+    if (Math.abs(G.x - c) > w) { const k = Math.sign(G.x - c), hit = Math.max(0, Math.sin(G.move - Math.atan(bend(G.d))) * k) * G.v; G.x = c + k * w; { const along = Math.atan(bend(G.d)); if ((G.move - along) * k > 0) G.move = along; if ((G.a - along) * k > 0) G.a = along; } if (hit > 3.5 && live && G.grounded) { soak(G, 0.03); G.v *= 0.82; api.say('Scraped the bank', 'bad'); G.shake = Math.max(G.shake, 0.4); splash(G.x, G.y, -G.d, 10, 3); S.play('rock', { vol: 0.6, pan: k * 0.5 }); } }
     const h = water(G.x, G.d, G.time);
     if (G.grounded) { const vg = clamp((h - G.y) / dt, -30, 8); if (vg < -7) { G.grounded = false; G.airT = 0; G.fell = G.y; G.boof = false; G.vy = 0.6; } else { G.y = h; G.vy = vg; const p = Math.atan((water(G.x, G.d + 0.9, G.time) - water(G.x, G.d - 0.9, G.time)) / 1.8); G.pitch = damp(G.pitch, clamp(p, -0.7, 0.5), 9, dt); } }
     else { G.airT += dt; G.vy -= TUNE.gravity * dt; G.y += G.vy * dt; if (G.y <= h && G.airT > 0.05) { G.y = h; land(api); G.vy = 0; } }
 
     const up = G.y - h; for (const j of [-1, 0, 1]) { const q = slot(s.i + j);
-      for (const o of q.rocks) { const e = Math.hypot(G.x - o.x, (G.d - o.d) * 0.8); if (e < o.r + 0.42 && up < o.r * 0.75 && live && G.safe <= 0) { const k = G.x >= o.x ? 1 : -1; if (Math.abs(G.x - o.x) < o.r * 0.6) { flip(api, 'Rock'); G.x += k * 0.8; } else { G.x = o.x + k * (o.r + 0.5); G.move += k * 0.35; G.v *= 0.7; soak(G, 0.06); G.safe = 0.35; G.shake = 0.5; api.say('Clipped a rock', 'bad'); splash(G.x, G.y, -G.d, 14, 3.5); S.tone(0, { hz: 180, to: 80, len: 0.12, vol: 0.35, type: 'square' }); } o.near = false; } else if (o.d > pd && o.d <= G.d && live && e < o.r + 1.2 && G.safe <= 0) { G.score += 60 * multi(G); S.tone(0, { hz: 800, to: 1300, len: 0.1, vol: 0.06, type: 'sine' }); } }
+      for (const o of q.rocks) { const e = Math.hypot(G.x - o.x, (G.d - o.d) * 0.8); if (e < o.r + 0.42 && up < o.r * 0.75 && live && G.safe <= 0) { const k = G.x >= o.x ? 1 : -1; if (Math.abs(G.x - o.x) < o.r * 0.6) { flip(api, 'Rock'); G.x += k * 0.8; } else { G.x = o.x + k * (o.r + 0.5); G.move += k * 0.35; G.v *= 0.7; soak(G, 0.06); G.safe = 0.35; G.shake = 0.5; api.say('Clipped a rock', 'bad'); splash(G.x, G.y, -G.d, 14, 3.5); S.play('rock', { pan: -k * 0.4 }); } o.near = false; } else if (o.d > pd && o.d <= G.d && live && e < o.r + 1.2 && G.safe <= 0) { G.score += 60 * multi(G); S.play('gurgle', { pan: Math.sign(o.x - G.x) * 0.5 }); } }
       if (q.log && !q.log.over && G.d > q.log.d - 0.6 && live) { const l = q.log; if (Math.abs(G.x - l.x) < l.l / 2 + 0.3) { if (up > 0.42) { if (G.d > l.d + 0.5) { l.over = true; G.chain++; pts(api, 160, 'Log hop'); } } else if (G.d < l.d + 0.7) { l.over = true; flip(api, 'Log'); } } else if (G.d > l.d) l.over = true; }
       if (q.drift) for (const o of q.drift) if (!o.over && G.d > o.d - 0.6 && live) { const x = driftX(o, G.time); if (Math.abs(G.x - x) < o.l / 2 + 0.3) { if (up > 0.42) { if (G.d > o.d + 0.5) { o.over = true; G.chain++; pts(api, 220, 'Log hop'); } } else if (G.d < o.d + 0.7) { o.over = true; flip(api, 'Drifting log'); } } else if (G.d > o.d) o.over = true; }
       for (const o of q.holes) { const e = Math.hypot(G.x - o.x, G.d - o.d); if (e < o.r && G.grounded && live) { soak(G, 0.3 * dt); G.v = damp(G.v, 4.5, 4, dt); G.a += dt * 3 * Math.sin(G.time * 9); if (Math.random() < 0.4) splash(G.x, G.y, -G.d, 2, 3); if (!o.told) { o.told = true; api.say('Whirlpool', 'bad'); } } }
       if (G.state !== 'play') return;
-      for (const o of q.gates) if (!o.done && G.d >= o.d) { const e = Math.abs(G.x - o.x); if (e < o.w && live) { o.done = 1; G.gates++; G.chain++; soak(G, -0.055); const n = 90 * multi(G); G.score += n; api.say(`Gate +${n}`); S.tone(72 + Math.min(12, G.chain) * 2, { len: 0.16, vol: 0.14 }); api.buzz(10); } else { o.done = 2; G.missed++; if (G.chain) { G.chain = Math.max(0, G.chain - 4); S.tone(57, { len: 0.18, vol: 0.1 }); } } } }
+      for (const o of q.gates) if (!o.done && G.d >= o.d) { const e = Math.abs(G.x - o.x); if (e < o.w && live) { o.done = 1; G.gates++; G.chain++; soak(G, -0.055); const n = 90 * multi(G); G.score += n; api.say(`Gate +${n}`); S.tone(72 + Math.min(12, G.chain) * 2, { len: 0.16, vol: 0.14 }); api.buzz(10); } else { o.done = 2; G.missed++; if (G.chain) { G.chain = Math.max(0, G.chain - 4); S.play('gate', { vol: 0.7, pan: Math.sign(o.x - G.x) * 0.5 }); } } } }
     const e = lip(G.d); if (e && e.d - G.d < 30 && !G.tip && G.time > 2) { G.tip = true; api.say(Kit.coarse ? 'Tap Boof at the edge of the fall' : 'Press Space at the edge of the fall', 'hint'); }
     G.score += Math.max(0, G.d - pd) * TUNE.scale; if (G.swamp > 0.72 && !G.warn) { G.warn = true; api.say('The boat is filling up. Gates and clean landings empty it', 'hint'); } if (G.swamp < 0.55) G.warn = false;
     spray(G, dt);
-    if (G.swamp >= 1 && !(G.won > 0)) { S.tone(57, { len: 0.7, vol: 0.2 }); S.tone(50, { t: 0.2, len: 0.9, vol: 0.2 }); splash(G.x, G.y, -G.d, 50, 6); api.finish('The boat sank', stats(G), `${Math.round(G.d)} m`); }
+    if (G.swamp >= 1 && !(G.won > 0)) { S.play('flip'); S.play('over', { t: 0.5 }); splash(G.x, G.y, -G.d, 50, 6); api.finish('The boat sank', stats(G), `${Math.round(G.d)} m`); }
   }
   const stats = G => [['Distance', trek.far(G.d).toLocaleString() + ' m'], ['Gates', G.gates], ['Biggest drop', G.biggest > 2 ? G.biggest.toFixed(1) + ' m' : 'None yet'], ['Best move', G.best ? `${G.bestName.split(',')[0]}, ${G.best.toLocaleString()}` : 'None yet']];
   function spray(G, dt) {
@@ -204,10 +204,7 @@ const Game = (() => {
     far.position.set(C.cam.position.x, line(G.d), C.cam.position.z); A.follow(C.cam, G.x, G.y, -G.d - 14, clock);
   }
 
-  const S = Kit.sound({
-    layers: { river: ['lowpass', 700, 0.5], falls: ['bandpass', 420, 0.5], wind: ['bandpass', 900, 0.7] },
-    music: { bpm: 126, swing: 0.14, chords: [[43, 50, 55, 59, 62], [48, 55, 60, 64, 67], [45, 52, 57, 60, 64], [50, 57, 62, 66, 69]], bass: 'x..x..x.x..x.x..', arp: '0.2.4.3.2.4.3.1.', lead: 'triangle', arpVol: 0.09, ring: 0.26, up: 12, kick: 'x..x..x.x..x..x.', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', melody: { on: 'x..x..x.x..x....', notes: [74, 79, 78, 74, 71, 74, 76, 74] } }
-  });
+  const S = Kit.sound({ id: 'kayak' });
   const letters = {
     place(d) { let x = 0; for (let t = 0; t < 12; t++) { x = rnd(half(d) - 2); if ([0, 1].every(j => slot(Math.floor(d / LEN) + j - 1 + 1 - j).rocks.every(o => Math.abs(o.d - d) > 6 || Math.abs(o.x - centre(d) - x) > o.r + 1))) break; } return { x: centre(d) + x }; },
     pos: (o, out) => out.set(o.x, level(o.d) + 1.3, -o.d), me: G => G, perk(G) { G.swamp = 0; G.v += 5; return 'Boat emptied'; }
@@ -220,7 +217,7 @@ const Game = (() => {
     keys: [['← →', 'Steer, or spin over a big fall'], ['Space', 'Hop. At the edge of a fall, boof'], ['↑ ↓', 'Paddle hard, or hold back'], ['↓', 'In the air, lift the nose']], touch: 'Steer with your left thumb. Tap Boof to hop, best right at the edge of a fall. In the air, push the stick sideways to spin.',
     intro: ['Paddle between the green poles', 'Paddle between the green poles'],
     hud: G => ({ mult: 'x' + multi(G), hot: G.chain > 1, speed: G.v, right: trek.far(G.d).toLocaleString() + ' m', meter: Math.ceil((1 - G.swamp) * 100) + '%', fill: 1 - G.swamp, near: G.swamp > 0.72 }),
-    hear: (s, G) => { const on = G.state === 'play', e = lip(G.d), n = e ? 1 - clamp((e.d - G.d) / 60, 0, 1) : 0; s.set('river', on ? 0.12 + (slotAt(G.d).kind === 'rapid' ? 0.12 : 0) : 0.08, 600 + G.v * 25); s.set('falls', on ? n * n * 0.3 : 0.12); s.set('wind', on && !G.grounded ? 0.14 : 0.01, 800 + Math.abs(G.vy) * 50); s.update(on, G.chain / 8); }
+    hear: (s, G) => { const on = G.state === 'play', e = lip(G.d), n = e ? 1 - clamp((e.d - G.d) / 60, 0, 1) : 0; s.set('river', on ? 0.12 + (slotAt(G.d).kind === 'rapid' ? 0.12 : 0) : 0.08, 600 + G.v * 25); s.set('babble', on && G.grounded ? 0.12 + G.v * 0.012 : 0.05); const k = Math.floor(P.ph / Math.PI - 0.35); if (on && k !== P.stroke) { P.stroke = k; if (P.lift < 0.3 && G.down <= 0) s.play('paddle', { vol: 0.45 + G.push * 0.3, pan: k % 2 ? -0.35 : 0.35 }); } s.set('falls', on ? n * n * 0.3 : 0.12); s.set('wind', on && !G.grounded ? 0.14 : 0.01, 800 + Math.abs(G.vy) * 50); s.update(on, G.chain / 8); }
   });
   return Kit.expose(run, { TUNE, slot, level, water, height, centre, half, lip, multi });
 })();
