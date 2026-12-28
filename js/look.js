@@ -63,9 +63,18 @@ const Look = (() => {
     }
     // A second view drawn over part of the screen, such as a rear-view mirror. x, y, w, h in CSS pixels from the bottom left. With fresh off, the last picture is shown again.
     function inset(scene, cam, x, y, w, h, fresh = true) { const r = renderer.getPixelRatio(); glass.setSize(Math.max(2, Math.round(w * r)), Math.max(2, Math.round(h * r))); const auto = renderer.autoClear; if (fresh) { renderer.autoClear = true; renderer.setRenderTarget(glass); renderer.render(scene, cam); } renderer.autoClear = false; renderer.setRenderTarget(null); renderer.setViewport(x, y, w, h); quad.material = copyM; renderer.render(stage, flat); renderer.setViewport(0, 0, s2.x / r, s2.y / r); renderer.autoClear = auto; }
-    // Lets the graphics card prepare every material at once before the first picture, instead of one by one during it
-    async function warm(scene, cam) { try { renderer.setRenderTarget(main); const all = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await Promise.race([all, new Promise(r => setTimeout(r, 4000))]); } catch { renderer.setRenderTarget(null); } }
-    return { render, inset, warm, get level() { return level; }, set level(n) { level = n; } };
+    const warmUp = (scene, cam, say) => warm(renderer, scene, cam, say, main, [[coarse ? [downM, upM] : [aoM, blurM, downM, upM, rayM], down[0]], [[endM, copyM], null]]);
+    return { render, inset, warm: warmUp, get level() { return level; }, set level(n) { level = n; } };
+  }
+  // Lets the graphics card prepare every material at once and beside the rest, instead of one by one in the middle of the first pictures. say(n, of) hears how far it is.
+  // to: what the scene is drawn into. passes: [materials, what they are drawn into], ...
+  function warm(renderer, scene, cam, say, to = null, passes = []) {
+    try {
+      renderer.setRenderTarget(to); renderer.compile(scene, cam); const shape = new T.PlaneGeometry(), flat = new T.OrthographicCamera();
+      for (const [list, into] of passes) { const s = new T.Scene(); for (const m of list) s.add(new T.Mesh(shape, m)); renderer.setRenderTarget(into); renderer.compile(s, flat); }
+    } catch (e) { console.warn(e); } renderer.setRenderTarget(null);
+    const all = [...renderer.info.programs], from = performance.now();
+    return new Promise(ok => { const look = () => { const n = all.filter(p => p.isReady()).length; say(n, all.length || 1); if (n < all.length && performance.now() - from < 20000) setTimeout(look, 50); else ok(); }; look(); });
   }
   // Snow, rain and blown dust around the camera. set() takes how much of each there is, 0 to 1, and the wind.
   function weather(scene) {

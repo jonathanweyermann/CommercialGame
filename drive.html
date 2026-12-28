@@ -12,29 +12,85 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;1,800;1,900&display=swap" media="print" onload="this.media='all'">
 </head>
 <body>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
-<script src="js/arcade.js"></script>
-<script src="js/live.js"></script>
-<script src="js/letters.js"></script>
-<script src="js/trek.js"></script>
-<script src="js/real.js"></script>
-<script src="js/look.js"></script>
-<script src="js/sound.js"></script>
-<script src="js/kit.js"></script>
-<script src="js/pad.js"></script>
-<script src="js/forge.js"></script>
-<script src="js/models/nature.js"></script>
-<script src="js/models/cars.js"></script>
-<script src="js/models/homes.js"></script>
-<script src="js/models/people.js"></script>
-<script src="js/models/townfolk.js"></script>
-<script src="js/models/skate.js"></script>
-<script src="js/models/surf.js"></script>
-<script src="js/models/moto.js"></script>
-<script src="js/drive.js"></script>
+<!-- The loading screen, put here by tools/loading.mjs: change it there -->
+<style>
+#loading { position: fixed; inset: 0; z-index: 99; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; background: #ff4fa3; color: #1d1438; font: 700 21px/1.35 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; text-align: center; transition: opacity .25s; }
+#loading.gone { opacity: 0; pointer-events: none; }
+#loading p { margin: 0; max-width: 22em; }
+#loading .name { font: italic 900 clamp(56px, 17vw, 120px)/.85 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; letter-spacing: -.02em; }
+#loading .ring { width: 56px; height: 56px; border: 8px solid; border-right-color: transparent; border-radius: 50%; animation: ring .9s linear infinite; will-change: transform; }
+#loading .bar { width: min(280px, 70vw); height: 14px; padding: 3px; background: #1d1438; transform: skewX(-24deg); }
+#loading .bar i { display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; transition: transform .3s; }
+#loading [role=alert]:empty, #loading button, #loading.bad .ring, #loading.bad .bar, #loading.bad .say { display: none; }
+#loading.bad button, #loading.slow button { display: block; min-height: 52px; padding: 0 28px; border: 0; background: #ffd61f; color: #1d1438; font: italic 900 28px/1 "Barlow Condensed", "Arial Narrow", Arial, sans-serif; transform: skewX(-8deg); cursor: pointer; }
+@keyframes ring { to { transform: rotate(1turn); } }
+@keyframes glow { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #loading .ring { animation: glow 2s ease-in-out infinite; } #loading, #loading .bar i { transition: none; } }
+</style>
+<div id="loading">
+  <p class="name">Sideways</p>
+  <div class="ring" aria-hidden="true"></div>
+  <div class="bar" role="progressbar" aria-label="Loading Sideways" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <p class="say">Loading</p>
+  <p role="alert"></p>
+  <button onclick="location.reload()">Try again</button>
+</div>
+<script src="js/load.js" onerror="var b=document.getElementById('loading');b.className='bad';b.querySelector('[role=alert]').textContent='Part of it could not be downloaded. Check your connection, then try again.'"></script>
+<!-- end of the loading screen -->
+<link rel="stylesheet" href="style.css">
+<script defer src="js/pictures.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
+<script defer src="js/arcade.js"></script>
+<script defer src="js/live.js"></script>
+<script defer src="js/letters.js"></script>
+<script defer src="js/trek.js"></script>
+<script defer src="js/real.js"></script>
+<script defer src="js/look.js"></script>
+<script defer src="js/sound.js"></script>
+<script defer src="js/kit.js"></script>
+<script defer src="js/pad.js"></script>
+<script defer src="js/forge.js"></script>
+<script defer src="js/drive.js"></script>
+<script type="text/model" src="js/models/bloom.js"></script>
+<script type="text/model" src="js/models/palm.js"></script>
+<script type="text/model" src="js/models/palmtall.js"></script>
+<script type="text/model" src="js/models/cypress.js"></script>
+<script type="text/model" src="js/models/juniper.js"></script>
+<script type="text/model" src="js/models/tree.js"></script>
+<script type="text/model" src="js/models/boulder.js"></script>
+<script type="text/model" src="js/models/shrub.js"></script>
+<script type="text/model" src="js/models/lighthouse.js"></script>
+<script type="text/model" src="js/models/surfsail.js"></script>
+<script type="text/model" src="js/models/hvilla.js"></script>
+<script type="text/model" src="js/models/hblock.js"></script>
+<script type="text/model" src="js/models/hcube.js"></script>
+<script type="text/model" src="js/models/hvillaglass.js"></script>
+<script type="text/model" src="js/models/hblockglass.js"></script>
+<script type="text/model" src="js/models/hcubeglass.js"></script>
+<script type="text/model" src="js/models/car.js"></script>
+<script type="text/model" src="js/models/hatch.js"></script>
+<script type="text/model" src="js/models/taxi.js"></script>
+<script type="text/model" src="js/models/van.js"></script>
+<script type="text/model" src="js/models/bus.js"></script>
+<script type="text/model" src="js/models/rwheel.js"></script>
+<script type="text/model" src="js/models/roadster.js"></script>
+<script type="text/model" src="js/models/thigh.js"></script>
+<script type="text/model" src="js/models/shin.js"></script>
+<script type="text/model" src="js/models/torso.js"></script>
+<script type="text/model" src="js/models/pelvis.js"></script>
+<script type="text/model" src="js/models/upper.js"></script>
+<script type="text/model" src="js/models/fore.js"></script>
+<script type="text/model" src="js/models/hand.js"></script>
+<script type="text/model" src="js/models/sneaker.js"></script>
+<script type="text/model" src="js/models/head.js"></script>
+<script type="text/model" src="js/models/face.js"></script>
+<script type="text/model" src="js/models/under.js"></script>
+<script type="text/model" src="js/models/cap.js"></script>
+<script type="text/model" src="js/models/hair.js"></script>
+<script type="text/model" src="js/models/beanie.js"></script>
+<script type="text/model" src="js/models/tcrown.js"></script>
 </body>
 </html>

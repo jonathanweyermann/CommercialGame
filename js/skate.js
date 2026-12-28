@@ -159,7 +159,7 @@ const Game = (() => {
     const inner = Kit.strip({ ...common, cols: COLS_IN, rows: 80, mat: roadMats[0], height: (x, d) => flat(x - mid(d), d), color: (x, d, c, o) => { o[0] = o[1] = o[2] = 1; }, uv: { x: 24, d: LEN, follow: true } });
     const outer = [-1, 1].map(s => Kit.strip({ ...common, cols: COLS_OUT(s), rows: 40, mat: lotMat, height: (x, d) => land(x - mid(d), d), color: (x, d, c, o) => paintLand(c, d, o), uv: { x: 10, d: 10 } }));
     const P = {}; for (const k in STUFF) P[k] = Forge.props(k, null, STUFF[k]);
-    const shell = {}, glass = {}; for (const k of HOUSES) { shell[k] = shellOf(k, 30); shell[k].mesh.receiveShadow = true; glass[k] = glassOf(k, 30); } P.neon = Kit.props(box(0.3, 3, 1.2), neonMat, 26, false);
+    const shell = {}, glass = {}; for (const k of HOUSES) { shell[k] = shellOf(k, 30); shell[k].mesh.receiveShadow = true; glass[k] = glassOf(k, 30); } P.neon = Kit.props(box(0.3, 3, 1.2), neonMat, 26, false); P.post = Kit.props(cyl(0.035, 0.035, 1, 6), railMat, 30);
     const extra = new T.Group(); g.add(inner.mesh, ...outer.map(o => o.mesh), ...[P, shell, glass].flatMap(o => Object.values(o).map(p => p.mesh)), extra); scene.add(g);
     return { g, inner, outer, P, shell, glass, extra };
   }
@@ -195,9 +195,10 @@ const Game = (() => {
     c.extra.traverse(o => { if (o.geometry) o.geometry.dispose(); }); c.extra.clear();
     for (const q of b.rails) {
       const up = Math.abs(q.x) > ROAD ? CURB : 0;
-      if (q.kind === 'rail') { c.extra.add(beam(q.x, q.a, q.b, q.h + up - 0.04, 0.09, 0.09, y0, d0, railMat)); for (let d = q.a + 0.5; d < q.b; d += 3.2) { const p = new T.Mesh(cyl(0.035, 0.035, q.h, 6), railMat); p.position.set(q.x + mid(d), street(d) + up + q.h / 2 - y0, d0 - d); p.castShadow = true; c.extra.add(p); } }
+      if (q.kind === 'rail') { c.extra.add(beam(q.x, q.a, q.b, q.h + up - 0.04, 0.09, 0.09, y0, d0, railMat)); for (let d = q.a + 0.5; d < q.b; d += 3.2) c.P.post.put(q.x + mid(d), street(d) + up + q.h / 2 - y0, d0 - d, 0, [1, q.h, 1]); }
       else { c.extra.add(beam(q.x, q.a, q.b, q.h / 2 + up - 0.1, q.w, q.h + 0.1, y0, d0, stoneMat)); for (const s of [-1, 1]) c.extra.add(beam(q.x + s * q.w / 2, q.a, q.b, q.h + up - 0.05, 0.08, 0.1, y0, d0, edgeMat)); }
     }
+    c.P.post.done();
     for (const k of b.kicks) {
       const n = 7, top = [], side = [], q = (t, x, u) => { const d = k.a + t * k.l; return [k.x + mid(d) + x * k.w / 2, street(d) - y0 + (u ? k.h * Math.pow(t, 1.5) + 0.03 : -0.1), d0 - d]; };
       const quad = (o, a, b2, e, f) => o.push(...a, ...b2, ...e, ...b2, ...f, ...e);

@@ -27,7 +27,7 @@ const Sounds = (() => {
       await Promise.all(ps.map(async s => { const ab = await raw[s.f], buf = ab && await decode(ab).catch(() => null); if (!buf) return; const bank = { ...s, buf, d: early(buf) }; if (s === plan.fx) banks.unshift(bank); else banks.push(bank); for (const k in bank.loops) if (!layers[k]) loop(k, bank); }));
       if (plan.music && !(navigator.connection && navigator.connection.saveData)) M.ready();
     }
-    if (AC && !quiet()) { let tries = 0; const go = () => { if (place && !window.READY && tries++ < 60) setTimeout(go, 300); else setTimeout(() => idle(() => { if (!muted) fetchAll(); }), 900); }; if (document.readyState === 'complete') go(); else addEventListener('load', go); }
+    if (AC && !quiet()) { const go = () => setTimeout(() => idle(() => { if (!muted) fetchAll(); }), 900); if (typeof Load !== 'undefined') Load.all.then(go); else if (document.readyState === 'complete') go(); else addEventListener('load', go); }   // after everything the page itself needs (load.js)
 
     function start() {
       slept = false; if (ctx) { sync(); return; } if (!AC) return; ctx = new AC(); master = ctx.createGain(); master.gain.value = muted ? 0 : 1;

@@ -1,4 +1,5 @@
 # The town's models: node tools/models.mjs town
+#@later twheel twheelleg tgondola tsnowman tcactus tagave tredrock tcable tmill tblades tgazebo ttrailer ttrailerwin tcastle tlodge tlodgewin tpylon tchair tboat tpier tdeck thoop tnet tpicnic tcabin tcabinwin
 # Z is up and the front of everything faces -Y. White pieces take the colour the town gives each copy.
 
 # ---------- trees and plants ----------

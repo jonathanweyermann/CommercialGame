@@ -43,4 +43,4 @@ function tower(m, w, h, crown) {
 }
 tower('high', 8.6, 46, true); tower('block', 8.8, 25, false);
 const P = Object.entries(puts).flatMap(([k, l]) => { const o = []; for (let i = 0; i < l.length; i += 14) o.push(`#@put ${k} ${l.slice(i, i + 14).join(' ; ')}`); return o; });
-writeFileSync(fileURLToPath(new URL('./models/homes.forma', import.meta.url)), ['# Houses and town blocks, written by tools/homes.mjs: change the numbers there. Z up, the street is at -Y.', ...Object.entries(kinds).map(([k, l]) => `#@kind ${k} ${l.join(' ')}`), ...P, ...out].join('\n') + '\n');
+writeFileSync(fileURLToPath(new URL('./models/homes.forma', import.meta.url)), ['# Houses and town blocks, written by tools/homes.mjs: change the numbers there. Z up, the street is at -Y.', '#@apart', ...Object.entries(kinds).map(([k, l]) => `#@kind ${k} ${l.join(' ')}`), ...P, ...out].join('\n') + '\n');

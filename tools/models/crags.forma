@@ -1,4 +1,5 @@
 # Written by tools/crags.mjs: change the numbers there.
+#@apart
 #@kind rock spire__rock spire__side archway__span archway__legl archway__legr archway__crown riverstone__rock flake__rock
 #@kind bark charred__trunk charred__twig0 charred__twig1 charred__twig2 charred__twig3 charred__twig4 charred__twig5 charred__twig6 charred__twig7 charred__twig8 charred__twig9 charred__twig10 charred__twig11 charred__twig12 charred__twig13 charred__twig14
 #@kind cloth grip__resin buoy__rope rucksack__bag rucksack__lid rucksack__strapl rucksack__strapr rucksack__mat rucksack__rope0 rucksack__rope1 rucksack__rope2 rucksack__rope3 kayak__well kayak__seat kayak__linel kayak__liner lifevest__foam lifevest__belta lifevest__beltb chutepack__bag chutepack__flap chutepack__triml chutepack__trimr

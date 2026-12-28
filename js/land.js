@@ -19,9 +19,9 @@ const Land = (() => {
   const seg = (x, z, [ax, az], [bx, bz]) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1); return [hyp(x - ax - dx * t, z - az - dz * t), t]; };
   // Asked for hundreds of thousands of times while the town is built, so it works on plain numbers
   const SEGS = new Float64Array(PATHS.flatMap(([w, ...p]) => p.slice(1).flatMap(([bx, bz], i) => { const [ax, az] = p[i], dx = bx - ax, dz = bz - az; return [ax, az, dx, dz, 1 / (dx * dx + dz * dz || 1), w]; })));
-  function pathDist(x, z) {
-    let d = 99; for (let i = 0; i < SEGS.length; i += 6) {
-      const px = x - SEGS[i], pz = z - SEGS[i + 1], dx = SEGS[i + 2], dz = SEGS[i + 3], w = SEGS[i + 5]; let t = (px * dx + pz * dz) * SEGS[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, q = ex * ex + ez * ez, far = d + w; if (far > 0 && q < far * far) d = Math.sqrt(q) - w;
+  function pathDist(x, z, S = SEGS) {
+    let d = 99; for (let i = 0; i < S.length; i += 6) {
+      const px = x - S[i], pz = z - S[i + 1], dx = S[i + 2], dz = S[i + 3], w = S[i + 5]; let t = (px * dx + pz * dz) * S[i + 4]; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = px - dx * t, ez = pz - dz * t, q = ex * ex + ez * ez, far = d + w; if (far > 0 && q < far * far) d = Math.sqrt(q) - w;
     }
     return d;
   }
@@ -65,7 +65,15 @@ const Land = (() => {
     const { coarse, calm } = opt, R = rng(11), wind = { value: 0 }, G = Forge;
     // ---------- ground, painted by position so it stays sharp at any distance ----------
     const N = 640, SPAN = 264, map = new Uint8Array(N * N * 4);
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = (i / (N - 1) - 0.5) * SPAN, z = (j / (N - 1) - 0.5) * SPAN, k = (j * N + i) * 4; map[k] = clamp(128 + pathDist(x, z) * 24, 0, 255); map[k + 1] = clamp(128 + (hyp(x - LAKE[0], z - LAKE[1]) - LAKE[2] + (noise(x * 0.3, z * 0.3) - 0.5) * 2.4) * 24, 0, 255); map[k + 2] = clamp(128 + Math.min(hyp(x - SKATE[0], z - SKATE[1]) - 11.5, hyp(x - TOP[0], z - TOP[1]) - 9) * 12, 0, 255); map[k + 3] = clamp(128 + (hyp(x - FOOD[0], z - FOOD[1]) - 11) * 12, 0, 255); }
+    // Four distances per dot, which are full after a few metres. So it goes tile by tile, with only the stretches of path that come near that tile.
+    const far = (x, z, a, b) => Math.sqrt((x - a) * (x - a) + (z - b) * (z - b)), TILE = 32, at = i => (i / (N - 1) - 0.5) * SPAN;
+    for (let v = 0; v < N; v += TILE) for (let u = 0; u < N; u += TILE) {
+      const cx = at(u + TILE / 2), cz = at(v + TILE / 2), close = []; for (let i = 0; i < SEGS.length; i += 6) { const one = SEGS.subarray(i, i + 6); if (pathDist(cx, cz, one) < 15.5) close.push(...one); }
+      for (let j = v; j < v + TILE; j++) for (let i = u; i < u + TILE; i++) {
+        const x = at(i), z = at(j), k = (j * N + i) * 4, ice = far(x, z, LAKE[0], LAKE[1]) - LAKE[2]; map[k] = clamp(128 + pathDist(x, z, close) * 24, 0, 255); map[k + 1] = ice > 7 ? 255 : clamp(128 + (ice + (noise(x * 0.3, z * 0.3) - 0.5) * 2.4) * 24, 0, 255);
+        map[k + 2] = clamp(128 + Math.min(far(x, z, SKATE[0], SKATE[1]) - 11.5, far(x, z, TOP[0], TOP[1]) - 9) * 12, 0, 255); map[k + 3] = clamp(128 + (far(x, z, FOOD[0], FOOD[1]) - 11) * 12, 0, 255);
+      }
+    }
     const plan = new T.DataTexture(map, N, N); plan.magFilter = plan.minFilter = T.LinearFilter; plan.needsUpdate = true;
     {
       const U = { plan: { value: plan }, doors: { value: doors } }, C = { snow: '#f6faff', shade: '#c3d8f3', rock: '#8d97b4', sand: '#f4dfae', wet: '#cfae76', road: '#6f6a88', walk: '#d3ccdf', grass: '#7cc368', lawn: '#5fae5c', dirt: '#dd9459', rut: '#bd7443', cliff: '#c8653a', band: '#ea9a62', plaza: '#f3e7d6', tile: '#dfc9b2', line: '#b39a88', yellow: '#ffd61f', ice: '#bfe4f5', deep: '#7fbfe0' }; for (const k in C) U['c_' + k] = { value: new T.Color(C[k]) };

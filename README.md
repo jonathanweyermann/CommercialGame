@@ -145,6 +145,18 @@ A run you leave halfway is kept in the browser, one for each game, until it ends
 
 Choirbreaker lives on [its own site](https://jonathanweyermann.github.io/Choirbreaker/play/). `choir.html` shows it in a frame, so updates, the free sectors and the full game's licence keep working as they do there. Because it is on another site, its progress is saved separately from visits to that site, and its scores are not in the shared scoreboard. It is listed under `GUESTS` in `js/arcade.js`, which gives it a card on the front page and a door in town. `img/choir.mp4` is the clip both of them play.
 
+## Loading
+
+Every game page starts with the loading screen, written into the page itself so that it shows before any file has arrived. `tools/loading.mjs` holds its look and puts it into all nine pages; `js/load.js` counts the files, reports trouble and takes the screen away once the game has drawn its first pictures. After changing the look, or adding a script to one of these pages, run:
+
+```powershell
+node tools/loading.mjs
+```
+
+- The code says `defer` and the models `type="text/model"` (the tool adds both). The code runs in the order of the page. The models are fetched once all code is here: a game builds its scene while they are still on their way, and `Forge` fills in each shape when it lands. Code that needs the real corners of a shape asks with `Forge.when(name, fn)` or `Forge.shape(name, change)`.
+- In the town, models marked `type="text/later"` are fetched after it can be played. `Load.files` resolves when everything the start needs is in, `Load.all` when the late ones are in too.
+- Workers draw the ground and leaf pictures from the first moment on (`js/pictures.js`), and the graphics card prepares every material behind the screen (`Look.warm`).
+
 ## Courses and models
 
 `js/courses.js` holds the real shapes: height, bends and the ground on both sides. `js/course.js` turns them into a course. To add or change a place, edit `PLACES` in `tools/courses.mjs` and run it (about five minutes):
@@ -153,11 +165,13 @@ Choirbreaker lives on [its own site](https://jonathanweyermann.github.io/Choirbr
 node tools/courses.mjs
 ```
 
-The 3D models are made with Forma from `tools/models/*.forma` and end up in `js/models/`. `js/forge.js` puts them in the games. White parts of a model take the colour a game gives them. To rebuild one, or all without a name:
+The 3D models are made with Forma from `tools/models/*.forma` and end up in `js/models/`. `js/forge.js` puts them in the games. White parts of a model take the colour a game gives them. To rebuild one source, or all without a name:
 
 ```powershell
 node tools/models.mjs surf
 ```
+
+The town's sources become one file each; the models named after `#@later` in `town.forma` go into a second one, `townlater.js`, which is fetched after the start. The sources that the games share become one file per model (`#@apart` at the top of the source), and each page lists only the models its game uses. So a game that starts using another model needs a line for it in its page; without it the browser's console says "No model called ...".
 
 Paths: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). The skiing, skating and motocross title screens show this credit; keep it there. Heights: USGS 3DEP, public domain.
 
@@ -249,7 +263,9 @@ Needs the AWS CLI signed in to the right account. This updates the `fall-line` s
 .\tools\deploy.ps1
 ```
 
-If you add a page or a stylesheet, add its name to `tools/deploy.ps1`. The link preview tags in the html files hold the full site address, so change them if the domain changes.
+It uploads a copy made by `tools/release.mjs`, in which every script and style sheet has a fingerprint of its content in its name. Browsers keep those files for good, and a page can only load the files it was published with. The files of the release before stay online until the next deploy, for people who have just opened an old page. To look at such a copy, run `node tools/release.mjs some-new-folder` and serve that folder.
+
+New pages, scripts and style sheets are picked up by themselves. The link preview tags in the html files hold the full site address, so change them if the domain changes.
 
 Take a name off the scoreboard (it asks before each deletion):
 
@@ -262,7 +278,10 @@ Take a name off the scoreboard (it asks before each deletion):
 - `index.html`, `hub.css`, `js/hub.js`: the front page with the game picker, name and scoreboard
 - `ski.html`, `skate.html`, `moto.html`, `surf.html`, `climb.html`, `drive.html`, `kayak.html`, `wing.html`: one page per game
 - `js/arcade.js`: game list, medals, player name, scoreboard client, and the title, pause and end screens
+- `js/load.js`: the loading screen; see Loading
+- `js/pictures.js`: draws the ground, leaf and water pictures that `js/real.js` puts on the materials
 - `js/trek.js`: stages, lives, maps and the finish, used by every game
+- `js/real.js`: the materials: light, grain, growth, leaves and water
 - `js/look.js`: the picture effects (soft shadows, glow, sun rays, rain and snow)
 - `js/letters.js`: the S-E-N-D letters
 - `js/kit.js`: what every game except Fall Line shares: controls, camera, sky, particles, riders, run loop

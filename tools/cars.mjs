@@ -66,4 +66,4 @@ for (const [m, extra] of [['car', 0], ['taxi', 1]]) { // a four-door saloon
   line('roadster__wing', `extrude2d([(-2.28,1.155),(-2.20,1.19),(-2.0,1.185),(-1.9,1.15),(-2.08,1.158)],-0.88,0.88) | rot(90,0,90)`, W, 'paint'); trim(m, { nose: 2.3, tail: -2.24, w, belt: 0.80, seams: [0.52, -0.72], lampZ: 0.56, tailZ: 0.72, grille: 0.5, mirrorY: 0.42 }); wheel('rwheel', 'a', 0.0001, 0, 0.345, 0.26, 5);
 }
 const K = Object.entries(kinds).map(([k, l]) => `#@kind ${k === 'glass2' ? 'plain' : k} ${l.join(' ')}`);
-writeFileSync(fileURLToPath(new URL('./models/cars.forma', import.meta.url)), ['# Road vehicles, written by tools/cars.mjs: change the numbers there. Z up, the front is +Y.', ...K, ...out].join('\n') + '\n');
+writeFileSync(fileURLToPath(new URL('./models/cars.forma', import.meta.url)), ['# Road vehicles, written by tools/cars.mjs: change the numbers there. Z up, the front is +Y.', '#@apart', ...K, ...out].join('\n') + '\n');

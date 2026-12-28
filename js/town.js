@@ -29,8 +29,8 @@ const Town = (() => {
     const G = new T.Group(), c = p.g.color, dark = '#1d1438'; G.position.set(p.nx * p.f, 0, p.nz * p.f); G.rotation.y = p.ry; scene.add(G); p.group = G;
     const bright = new T.MeshLambertMaterial({ vertexColors: true, color: c, emissive: c, emissiveIntensity: 0.24 }), shell = Forge.mesh('tcinema', null, G), trim = Forge.mesh('tcinematrim', null, G); shell.material = bright; shell.receiveShadow = trim.receiveShadow = true;
     const bulbs = Forge.props(new T.SphereGeometry(0.09, 6, 4), marquee, 44, false); for (let i = 0; i < 13; i++) bulbs.put(lerp(-2.45, 2.45, i / 12), 4.12, 1.74); for (const s of [-1, 1]) for (let i = 1; i < 5; i++) bulbs.put(s * lerp(2.5, 3.05, i / 5), 4.12, lerp(1.7, 0, i / 5)); for (let i = 0; i < 19; i++) bulbs.put(lerp(-8.6, 8.6, i / 18), 12.75, 0.56); bulbs.done(); G.add(bulbs.mesh);
-    // Doorway: a glowing picture of the game
-    new T.TextureLoader().load(`img/${p.id}.webp`, t => {
+    // Doorway: a glowing picture of the game, which lets the models go first
+    Load.files.then(() => new T.TextureLoader().load(`img/${p.id}.webp`, t => {
       t.colorSpace = T.SRGBColorSpace; const a = t.image.width / t.image.height, dw = 4.2 / 3.95; if (a > dw) { t.repeat.x = dw / a; t.offset.x = (1 - dw / a) / 2; } else { t.repeat.y = a / dw; t.offset.y = (1 - a / dw) / 2; }
       const d = new T.Mesh(new T.PlaneGeometry(4.2, 3.95), flat(t)); d.position.set(0, 1.98, -1); G.add(d);
       const still = canvas(1280, 720, g => { const k = Math.max(1280 / t.image.width, 720 / t.image.height), iw = t.image.width * k, ih = t.image.height * k; g.drawImage(t.image, (1280 - iw) / 2, (720 - ih) * 0.45, iw, ih); g.fillStyle = '#1d1438'; slant(g, 330, 560, 620, 104); g.fillStyle = '#fff'; g.font = F(58, 700, ''); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.g.clip ? 'Silence the star' : Live.on ? 'Be the first to ride today' : Arcade.levels.best(p.id) ? `Your best: ${Arcade.levels.best(p.id).toLocaleString()}` : 'Step inside to play', 640, 615); });
@@ -38,9 +38,9 @@ const Town = (() => {
     }, undefined, () => { // no picture yet
       p.still = canvas(1280, 720, g => { g.fillStyle = dark; g.fillRect(0, 0, 1280, 720); g.fillStyle = c; slant(g, 120, 210, 1040, 300, 60); g.fillStyle = p.g.ink; g.font = F(170); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Opening soon', 630, 370, 900); }); p.screen.material.map = p.still; p.screen.material.needsUpdate = true;
       const d = new T.Mesh(box(4.2, 3.95, 0.2), new T.MeshLambertMaterial({ color: '#4a3d78' })); d.position.set(0, 1.98, -0.3); G.add(d);
-    });
+    }));
     for (const s of [-1, 1]) { const side = new T.Mesh(box(0.05, 3.95, 1), new T.MeshBasicMaterial({ color: dark })); side.position.set(s * 2.1, 1.98, -0.45); G.add(side); }
-    p.screen = new T.Mesh(new T.PlaneGeometry(SW, SH), flat(null, { color: '#ffffff' })); p.screen.position.set(0, SY, 0.4); p.screen.userData.place = p; G.add(p.screen);
+    p.screen = new T.Mesh(new T.PlaneGeometry(SW, SH), flat(canvas(4, 4, g => { g.fillStyle = dark; g.fillRect(0, 0, 4, 4); }), { color: '#ffffff' })); p.screen.position.set(0, SY, 0.4); p.screen.userData.place = p; G.add(p.screen);
     const name = canvas(1400, 260, g => { g.fillStyle = '#ffd61f'; slant(g, 10, 10, 1380, 240, 60); g.fillStyle = dark; g.font = F(236); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.g.name, 690, 142); });
     const sign = new T.Mesh(new T.PlaneGeometry(12.4, 2.3), flat(name, { transparent: true })); sign.position.set(0, 15.1, -0.6); const back = sign.clone(); back.position.set(0, 15.1, -0.8); back.rotation.y = Math.PI; const rear = sign.clone(); rear.position.set(0, 7.6, -5.45); rear.rotation.y = Math.PI; rear.scale.setScalar(1.1); G.add(sign, back, rear);
     const sport = canvas(620, 150, g => { g.fillStyle = p.g.ink; g.font = F(104, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.g.sport, 310, 80, 600); }); for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(5, 1.21), new T.MeshBasicMaterial({ map: sport, transparent: true })); m.position.set(s * 4.95, 2.35, 0.05); G.add(m); }
@@ -460,8 +460,8 @@ const Town = (() => {
   $('welcome').querySelector('form').onsubmit = e => { e.preventDefault(); if (!Arcade.setName($('wname').value)) { $('wname').focus(); return; } S.start(); enter(); };
   addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   (async () => {
-    try { await Promise.race([Promise.all([F(40), F(40, 700, ''), F(40, 800)].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 1500))]); } catch { /* the fallback font will do */ }
-    PLACES.forEach(buildPlace); A.set(hour()); if (lens) await lens.warm(scene, cam); scores(); setInterval(() => { if (!document.hidden) scores(); }, 60000); if (me.name) enter(); else { status(); $('here').textContent = 'Welcome'; welcome(); } if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); window.READY = 1;
+    await Promise.race([Load.fonts, new Promise(r => setTimeout(r, 1500))]);   // after that the fallback font will do
+    PLACES.forEach(buildPlace); A.set(hour()); await Load.ready(lens, renderer, scene, cam); scores(); setInterval(() => { if (!document.hidden) scores(); }, 60000); if (me.name) enter(); else { status(); $('here').textContent = 'Welcome'; welcome(); } if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); Load.done(); window.READY = 1;
   })();
   return { quests, tables, pond, mural, paint, fish, packUp, use, get near() { return near; }, land, plaza, scene, free, hop, talk, toggleDeck, ollie, get speed() { return speed; }, set speed(v) { speed = v; }, advance, watch, unwatch, play, people, PLACES, feeds, renderer, cam, held, get mine() { return mine; }, get runs() { return runs; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, cut() { snapCam = true; }, set view(v) { fixed = v; } };
 })();

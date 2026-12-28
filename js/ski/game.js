@@ -404,6 +404,6 @@ const Game = (() => {
       if (g.nextGate === was.nextGate + 1) { const gt = World.gate(was.nextGate); gt.state = g.streak > was.streak ? 1 : -1; World.paintGate(gt); }
     }
   }) : null;
-  if (!window.HOLD && !Live.embedded) requestAnimationFrame(t => { last = t; frame(t); });
+  if (!Live.embedded) Load.ready(lens, renderer, World.scene, cam).then(() => { if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); Load.done(); });
   return { G, TUNE, keys, step, advance, begin, press, trek, renderer, lens, scene: World.scene, cam, cat };
 })();

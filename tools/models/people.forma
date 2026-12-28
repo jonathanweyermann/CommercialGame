@@ -1,4 +1,5 @@
 # Riders. Limbs run from Z -0.5 (upper joint) to 0.5 (lower joint) and are stretched between joints. Front is +Y.
+#@apart
 #@kind cloth torso__* thigh__* shin__* upper__* pelvis__* bibpack__* cap__* beanie__* hair__* under__*
 #@kind skin head__* hand__* foot__* shinbare__* upperbare__* fore__*
 #@kind paint mxhelmet__* skihelmet__* skiboot__* mxboot__*
