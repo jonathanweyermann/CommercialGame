@@ -121,7 +121,7 @@ const Tables = (() => {
     function press(i) { // a click on the board, or Enter on the keyboard's square
       const t = list[open]; if (!t || i < 0 || !myTurn(t)) return; const m = moves(t); if (t.g !== 'chess' && t.g !== 'checkers') { if (m.some(q => q[0] === i)) go([i]); return; }
       const hits = m.filter(q => q[0] === sel && q[1] === i); if (sel >= 0 && hits.length) { if (hits.length > 1) { asked = [sel, i]; $('tsay').textContent = 'What should your pawn become?'; show(); $('tsay').textContent = 'What should your pawn become?'; $('tacts').firstChild.focus(); } else go(hits[0]); return; }
-      asked = ''; sel = m.some(q => q[0] === i) ? i === sel ? -1 : i : -1; if (sel >= 0) tone(74, { len: 0.06, vol: 0.1 }); show();
+      asked = ''; sel = m.some(q => q[0] === i) ? i === sel ? -1 : i : -1; if (sel >= 0) tone('piece', { vol: 0.4, rate: 1.2 }); show();
     }
     const spot = e => { const r = cv.getBoundingClientRect(), t = list[open]; return hit(t.g, (e.clientX - r.left) / r.width * 800, (e.clientY - r.top) / r.height * 800, flipped(t)); };
     cv.addEventListener('pointermove', e => { if (open < 0 || e.pointerType === 'touch') return; const i = spot(e); if (i !== cur || keys) { cur = i; keys = false; paint(); } }); cv.addEventListener('pointerleave', () => { if (!keys) { cur = -1; paint(); } });
@@ -142,7 +142,7 @@ const Tables = (() => {
       const t = list[b.n], old = t.b; t.b = b; t.deadline = due(b); settle(); picture(t);
       const i = old && old.st === 'play' && b.st === 'play' ? b.seats.findIndex((q, k) => q && !q[4] && old.seats[k] && old.seats[k][4]) : -1; if (i >= 0) t.note = `${b.seats[i][0] === mineId ? 'You' : b.seats[i][1]} took over from the computer.`; else if (!old || !b.s || !old.s || JSON.stringify(b.s.last) !== JSON.stringify(old.s.last)) t.note = '';
       if (open !== b.n) return; if (!old || b.st !== old.st || (b.s && old.s && b.s.t !== old.s.t)) { sel = -1; asked = ''; sure = false; }
-      if (b.st === 'play' && (!old || old.st !== 'play')) [67, 72].forEach((k, i) => tone(k, { t: i * 0.1, len: 0.2 })); else if (b.st === 'play' && old.s && JSON.stringify(old.s.last) !== JSON.stringify(b.s.last)) tone(myTurn(t) ? 69 : 62, { len: 0.09, vol: 0.18 });
+      if (b.st === 'play' && (!old || old.st !== 'play')) [67, 72].forEach((k, i) => tone(k, { t: i * 0.1, len: 0.2 })); else if (b.st === 'play' && old.s && JSON.stringify(old.s.last) !== JSON.stringify(b.s.last)) tone('piece');
       if (b.st === 'over' && old && old.st === 'play') { const won = seat && b.res.win.includes(b.order.indexOf(seat.i)); (won ? [72, 76, 79, 84] : b.res.win.length ? [67, 64] : [67, 67]).forEach((k, i) => tone(k, { t: i * 0.1, len: 0.3 })); if (won) changed(null, 'won'); } show();
     }
     show();

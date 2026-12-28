@@ -122,6 +122,86 @@ node tools/models.mjs surf
 
 Paths: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). The skiing, skating and motocross title screens show this credit; keep it there. Heights: USGS 3DEP, public domain.
 
+## Sound
+
+Everything you hear is a recording, or a sound modelled offline, usually from recorded pieces. Nothing is synthesised in the browser. `js/sound.js` plays it, the files are in `audio/`, and `tools/sound/` makes them. There is no build step for the site: the finished files are part of the project.
+
+- **Per page:** one file of effects, one small file of stingers (win, run over, new stage), and one piece of music cut into sections. `audio/common-fx...mp3` is shared by all pages. `audio/<game>.json` lists what is in the files.
+- **Loading:** nothing is fetched until the page has settled. Effects come first, then music one section at a time. A sound that has not arrived is not heard, and the game does not wait for it. Nothing plays before the first tap.
+- **Music:** each piece is a list of sections in `tools/sound/songs/<game>.mjs`, written as notes per instrument. The page plays them in order, skips quiet ones in a hot run, and plays the section `calm` on the title and pause screens. `S.update(playing, heat)` drives this, with heat from 0 to 1.
+- **Effects:** `S.play('land', { vol, rate, pan, t, far })` plays one of the takes of that sound, never the same one twice in a row, each time slightly different. `S.set('wind', gain, freq)` sets a running sound such as wind, wheels or an engine. `S.tone(note)` plays a note on the game's own instrument, in the key of its music. In the town, `S.hiss({ f, len, vol })` picks a fitting rough noise.
+- **Balance:** `level` in a song is how loud its music is in the game. In `effects.mjs`, the first number of an item is its loudness in dB, `at` that of a running sound, and `lift` moves all single sounds of a game. Keep wind, wheels and water about 8 to 15 dB under the music, or they turn into static on a phone; engines can come within 4 dB.
+
+**To change a sound,** edit it in `tools/sound/effects.mjs` (effects) or `tools/sound/songs/` (music), then make the files again. It needs Node, `ffmpeg`, and a folder with the original recordings, which are not in this project: `$SOUND_TMP/downloads/<pack>/...`. The credits page links to all of them.
+
+```powershell
+$env:SOUND_TMP = 'C:\sound-work'
+cd tools/sound
+node fx.mjs surf --ship          # effects of one game, or: all
+node render.mjs surf --ship      # its music, about three minutes
+node credits.mjs                 # writes credits.html again and prints the tables below
+```
+
+Without `--ship` the result only goes to `$SOUND_TMP`, to listen to first. **To add an effect,** add an entry to the game in `effects.mjs` (name, loudness, one or more takes) and call `S.play` with its name. File names carry a fingerprint of their content, so browsers never play an old version.
+
+| File | What it does |
+| --- | --- |
+| `js/sound.js` | loads and plays everything in the browser |
+| `tools/sound/dsp.mjs` | reading, writing, filters, rooms, loudness |
+| `tools/sound/library.mjs` | the recorded instruments |
+| `tools/sound/band.mjs`, `rig.mjs` | players with human timing and touch; amplifiers, tape and rooms |
+| `tools/sound/songs/*.mjs`, `render.mjs` | the nine pieces; rendering and shipping one |
+| `tools/sound/cutter.mjs`, `effects.mjs`, `fx.mjs` | cutting recordings; the recipe of every effect; building a set |
+| `tools/sound/clips.json`, `credits.mjs` | who recorded what; writing the credits |
+
+### Sound credits
+
+The full list with links is on the site at `credits.html`. Keep the link to it on the front page: the CC BY licences need it.
+
+| Recording | By | Licence | Heard in |
+| --- | --- | --- | --- |
+| Black And Green Guitars (Gretsch electric guitar) | Karoryfer Samples | CC0 1.0 | Sideways, Holeshot, Hill Bomb, Fall Line, Closeout, Ground Rush |
+| Shinyguitar (electric guitar) | Karoryfer Samples | CC0 1.0 | Topout, Big Drop |
+| Growlybass (bass guitar) | Karoryfer Samples | CC0 1.0 | Sideways, Holeshot, Hill Bomb, Fall Line, Closeout, Ground Rush |
+| Pastabass (bass guitar) | Karoryfer Samples | CC0 1.0 | Closeout |
+| Big Rusty Drums (drum kit) | Karoryfer Samples | CC0 1.0 | Big Drop, Holeshot, Hill Bomb, Closeout, the town, Ground Rush |
+| Virtuosity Drums (drum kit) | Versilian Studios and Karoryfer Samples | CC0 1.0 | Topout, Sideways, Big Drop, Holeshot, Hill Bomb, Fall Line, Closeout, Ground Rush |
+| Double bass | D. Smolken | CC0 1.0 | Topout, Big Drop, the town |
+| Hungarian zither | SFZ Instruments | CC0 1.0 | Topout |
+| Ganjo (banjo guitar) | itsclipping | CC0 1.0 | Big Drop |
+| Osiris Piano (grand piano) | Versilian Studios and Karoryfer Samples | CC0 1.0 | Topout, Fall Line, Ground Rush |
+| Rhodes samples based on jRhodes3d by Jeffrey Learman | Jeffrey Learman | CC BY 4.0 | Sideways |
+| Versilian Community Sample Library | Versilian Studios | CC0 1.0 | Topout, Sideways, Big Drop, Hill Bomb, Fall Line, Closeout, the town, Ground Rush |
+| VSCO 2 Community Edition (orchestra) | Versilian Studios | CC0 1.0 | Topout, Big Drop, Fall Line, Ground Rush |
+| Spanish classical guitar | FreePats project | CC0 1.0 | the town |
+| Ukulele | FreePats project | CC0 1.0 | the town |
+| Accordion | FreePats project | CC0 1.0 | the town |
+| Cold howling wind | alanmckinney | CC BY 3.0 | Topout |
+| Chrysler LHS tire squeal 02 (04-25-2009).wav | audible-edge | CC BY 3.0 | Sideways |
+| Chrysler LHS tire squeal 03 (04-25-2009).wav | audible-edge | CC BY 3.0 | Sideways |
+| Chrysler LHS tire squeal 04 (04-25-2009).wav | audible-edge | CC BY 3.0 | Sideways |
+| Ropeswoosh 1.wav | Benboncan | CC BY 3.0 | Topout, all pages, Ground Rush |
+| Ropeswoosh 2.wav | Benboncan | CC BY 3.0 | Topout, all pages, Ground Rush |
+| Ropeswoosh 3.wav | Benboncan | CC BY 3.0 | Topout, all pages, Ground Rush |
+| amy breaking ice.flac | Corsica_S | CC BY 3.0 | Topout |
+| 20090827.single.wave.wav | dobroide | CC BY 3.0 | the town |
+| Riding skateboard on road | FartBiscuit1700 | CC BY 3.0 | Hill Bomb |
+| carabiner dangle.wav | Huggy13ear | CC BY 3.0 | Topout, Holeshot |
+| Gravel climbing | jorickhoofd | CC BY 3.0 | Topout, all pages, Ground Rush |
+| SteamLoopBody.wav | kingof_thelab | CC BY 3.0 | the town |
+| SteamOneShot.wav | kingof_thelab | CC BY 3.0 | Holeshot |
+| Rocks_Falling_in_Water(Isolated).aif | Krisboruff | CC BY 3.0 | the town |
+| YZ250-turn1.mp3 | madmini | CC BY 3.0 | Holeshot |
+| motorbike crm 250cc 2 stroke ride by fast clip 2.wav | martian | CC BY 3.0 | Holeshot |
+| motorbike crm 250cc kick start rev engine.wav | martian | CC BY 3.0 | Holeshot |
+| eel fishing 2.wav | mystiscool | CC BY 3.0 | the town |
+| Footsteps_In_Sand 01.wav | n_audioman | CC BY 3.0 | the town |
+| water baltic sea foley water run in fast splashes heavy mono.wav | Soundholder | CC BY 3.0 | Closeout |
+| big wave splash.mp3 | soundmary | CC BY 3.0 | Closeout |
+| Henkilöauto, lähtö jäällä, renkaat sutivat / A car pulling away on snowy, frosty road | YleArkisto | CC BY 3.0 | Sideways, Hill Bomb |
+
+Another 102 clips are CC0 and need no credit; `credits.html` names them all the same. All clips come from [FSD50K](https://zenodo.org/records/4060432) (CC BY 4.0; Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font, Xavier Serra), a collection of sounds from Freesound. The original recordings are not in this project, only the finished mixes.
+
 ## Deploy
 
 Needs the AWS CLI signed in to the right account. This updates the `fall-line` stack (us-west-2), uploads the site and clears the CDN cache:
@@ -146,7 +226,8 @@ Take a name off the scoreboard (it asks before each deletion):
 - `js/trek.js`: stages, lives, maps and the finish, used by every game
 - `js/look.js`: the picture effects (soft shadows, glow, sun rays, rain and snow)
 - `js/letters.js`: the S-E-N-D letters
-- `js/kit.js`: what every game except Fall Line shares: controls, camera, sky, particles, riders, sound, run loop
+- `js/kit.js`: what every game except Fall Line shares: controls, camera, sky, particles, riders, run loop
+- `js/sound.js`, `audio/`, `credits.html`: see Sound
 - `js/skate.js`, `js/moto.js`, `js/surf.js`, `js/climb.js`, `js/drive.js`, `js/kayak.js`, `js/wing.js`: the games; the numbers to tune are in `TUNE` at the top of each
 - `js/courses.js`, `js/course.js`, `js/forge.js`, `js/models/`: see Courses and models
 - `js/ski/`: Fall Line, which has its own engine

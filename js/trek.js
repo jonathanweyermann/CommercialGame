@@ -124,9 +124,9 @@ const Trek = (() => {
   function begin(k, G, d = 0) { G.lives = k.o.lives || LIVES; G.won = 0; G.stage = k.stage(d + 30); G.from = G.stage; shown = ''; }
   function step(k, G, dt, say, tone) {
     if (G.won > 0) { G.won += dt; return G.won > 6.5 ? 'won' : ''; }
-    if (G.d >= k.len) { G.won = 0.001; G.score += 25000; k.beaten = true; say('Finish! +25,000', 'big'); if (k.id === 'skate' && Arcade.store.get('mission', '') === 'skate' && !Arcade.looks.deck()) say('Dez has a board for you in town', 'time'); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(64 + n, { t: i * 0.11, len: 0.6, vol: 0.18 })); return ''; }
+    if (G.d >= k.len) { G.won = 0.001; G.score += 25000; k.beaten = true; say('Finish! +25,000', 'big'); if (k.id === 'skate' && Arcade.store.get('mission', '') === 'skate' && !Arcade.looks.deck()) say('Dez has a board for you in town', 'time'); tone('win'); tone('cheer', { t: 0.4 }); return ''; }
     const i = k.stage(G.d); if (i > G.stage) {
-      G.stage = i; k.reached = i; const more = G.lives < Math.max(MOST, k.o.lives || 0); if (more) G.lives++; const n = 1000 * i; G.score += n; say(k.stages[i].name, 'stage'); say(more ? `Stage ${i + 1} +${n.toLocaleString()} and a life` : `Stage ${i + 1} +${n.toLocaleString()}`, 'time'); [0, 5, 9, 12].forEach((q, j) => tone(67 + q, { t: j * 0.09, len: 0.4, vol: 0.17 }));
+      G.stage = i; k.reached = i; const more = G.lives < Math.max(MOST, k.o.lives || 0); if (more) G.lives++; const n = 1000 * i; G.score += n; say(k.stages[i].name, 'stage'); say(more ? `Stage ${i + 1} +${n.toLocaleString()} and a life` : `Stage ${i + 1} +${n.toLocaleString()}`, 'time'); tone('up');
     }
     return '';
   }

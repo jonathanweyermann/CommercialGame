@@ -40,6 +40,9 @@ Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --excl
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.jpg' --content-type 'image/jpeg' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.mp4' --content-type 'video/mp4' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'img') "$bucket/img" --region $Region --exclude '*' --include '*.svg' --content-type 'image/svg+xml' --cache-control $cache | Out-Host
+# Sound: every recording has its fingerprint in its name, so browsers may keep it for good. The lists that name them go after them, and are checked each time.
+Invoke-Aws s3 sync (Join-Path $root 'audio') "$bucket/audio" --region $Region --exclude '*' --include '*.mp3' --content-type 'audio/mpeg' --cache-control 'public, max-age=31536000, immutable' | Out-Host
+Invoke-Aws s3 sync (Join-Path $root 'audio') "$bucket/audio" --region $Region --exclude '*' --include '*.json' --content-type 'application/json; charset=utf-8' --cache-control $cache | Out-Host
 Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache | Out-Host
 foreach ($f in 'style.css', 'hub.css', 'town.css') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/css; charset=utf-8' --cache-control $cache | Out-Host }
 # The town server's code. Its machine looks for a new one every two minutes and restarts itself. The time stamps are fixed, so the file only changes when the code does.
@@ -48,9 +51,10 @@ $tgz = Join-Path ([IO.Path]::GetTempPath()) "$StackName-town.tgz"
 Invoke-Aws s3 cp $tgz "$bucket/server/town.tgz" --region $Region --content-type 'application/gzip' --cache-control $cache | Out-Host
 Remove-Item $tgz
 # Pages go last, so they never point at files that are not there yet.
-foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'climb.html', 'drive.html', 'kayak.html', 'wing.html', 'choir.html', 'town.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
-# Then drop scripts that are no longer part of the site.
+foreach ($f in 'ski.html', 'skate.html', 'moto.html', 'surf.html', 'climb.html', 'drive.html', 'kayak.html', 'wing.html', 'choir.html', 'town.html', 'credits.html', 'index.html') { Invoke-Aws s3 cp (Join-Path $root $f) "$bucket/$f" --region $Region --content-type 'text/html; charset=utf-8' --cache-control $cache | Out-Host }
+# Then drop scripts and recordings that are no longer part of the site.
 Invoke-Aws s3 sync (Join-Path $root 'js') "$bucket/js" --region $Region --exclude '*' --include '*.js' --content-type 'text/javascript; charset=utf-8' --cache-control $cache --delete | Out-Host
+Invoke-Aws s3 sync (Join-Path $root 'audio') "$bucket/audio" --region $Region --exclude '*' --include '*.mp3' --content-type 'audio/mpeg' --cache-control 'public, max-age=31536000, immutable' --delete | Out-Host
 
 $inv = Invoke-Aws cloudfront create-invalidation --distribution-id $site.DistributionId --paths '/*' --query 'Invalidation.Id' --output text
 Invoke-Aws cloudfront wait invalidation-completed --distribution-id $site.DistributionId --id $inv
