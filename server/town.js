@@ -7,7 +7,7 @@ const http = require("node:http"), fs = require("node:fs"), zlib = require("node
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
 const PORT = +arg("port", 5200), HOST = arg("host", "127.0.0.1"), CROWD = Math.min(48, +arg("crowd", 0)), SITE = arg("site", ""), HOMES = new Set([SITE, "https://sendittown.com"]), ROOT = path.join(__dirname, ".."), DATA = arg("data", path.join(__dirname, "data")), SAVED = path.join(DATA, "replays-2.json"), CATCHES = path.join(DATA, "catches.json"), MURAL = path.join(DATA, "mural.json");
 const MOST = +arg("max", 250), EACH = 40, KEEPER = process.env.TOWN_KEEPER || ""; // connections in all and from one address: someone in town also has one for each screen they watch
-const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, PAINTING = 7, TOP_LEVEL = 81, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
+const GAMES = ["ski", "skate", "moto", "surf", "climb", "drive", "kayak", "wing"], ROOM = 50, EMOTES = 5, FISHING = 6, PAINTING = 7, TOP_LEVEL = 99, SEATS = 24, PHRASES = 14, EDGE = 110, MAX_FRAMES = 6000;
 
 // ---------- the site ----------
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".mp4": "video/mp4", ".jpg": "image/jpeg" };

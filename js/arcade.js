@@ -49,12 +49,15 @@ const Arcade = (() => {
   };
   // ---------- levels ----------
   // Your best score in each of the eight games is worth up to ten levels, and they add up. Bronze is the third level in a game, silver the fifth and gold the eighth.
+  // Each quest in town gives its levels once, when it is finished. The quests themselves are in quests.js. When these change, change TOP_LEVEL in server/town.js too.
+  const QUESTS = { echo: 1, buckets: 1, stars: 1, snow: 1, race: 1, soup: 1, pigeons: 1, story: 1, photos: 2, tables: 2, fish: 2, park: 2, light: 2 };
   const levels = {
     MAX: 10,
     steps(id) { const [b, s, g] = GAMES[id].medals; return [b * 0.2, b * 0.55, b, (b + s) / 2, s, s + (g - s) / 3, s + (g - s) * 2 / 3, g, g * 1.5, g * 2.25].map(v => Math.round(v / 500) * 500); },
     best(id) { const s = store.get('scores', []).find(q => q.game === id); return Math.max(store.get('best.' + id, 0), s ? s.score : 0); },
     of: (id, score = levels.best(id)) => levels.steps(id).filter(v => score >= v).length,
-    all() { const games = Object.keys(GAMES).map(id => { const best = levels.best(id), n = levels.of(id, best); return { id, best, n, next: levels.steps(id)[n] }; }); return { level: 1 + games.reduce((a, g) => a + g.n, 0), games }; }
+    QUESTS, quests() { const q = store.get('quests', null), done = q && q.done; return Object.keys(QUESTS).reduce((n, id) => n + (done && done[id] ? QUESTS[id] : 0), 0); },
+    all() { const games = Object.keys(GAMES).map(id => { const best = levels.best(id), n = levels.of(id, best); return { id, best, n, next: levels.steps(id)[n] }; }), quests = levels.quests(); return { level: 1 + quests + games.reduce((a, g) => a + g.n, 0), games, quests }; }
   };
   function setName(s) { const n = clean(s); if (!n) return false; me.name = n; store.set('player', me); return true; }
 

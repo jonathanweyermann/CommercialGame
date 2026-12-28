@@ -52,8 +52,9 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 - **Your look** (hat or hair, skin, top, trousers) is the same in town and in all eight games, and people watching you see it too. `Arcade.looks` holds it; `own` in a game's `Forge.rider` call says which colours it takes over.
 - **Rides:** press `E` at the Ferris wheel on the pier or at the bottom of the chairlift in the north, and `E` again to hop off. From the lift you drop into the snow below. Everyone in town sees you riding.
 - **The board shop:** Dez, outside the shop near the start of the street in the east, gives you a mission: finish Hill Bomb and pick a skateboard. Any finish counts, also after going on from a stage or one from before you met Dez. `B` rides the board or puts it on your back, `Space` is an ollie. It rolls on hard ground, gains speed downhill, and the ramps in the skate park throw you back. You ride the same board in Hill Bomb. The mission and the board are kept in the browser (`mission`, `deck`).
-- **Levels:** your best score in each of the eight games is worth up to ten levels, and they add up. Bronze is the third level in a game, silver the fifth and gold the eighth (`Arcade.levels` in `js/arcade.js`). Your level is in front of your name, on the front page and in the "Level" button in town. The browser reports its own level, so somebody determined can fake it.
+- **Levels:** your best score in each of the eight games is worth up to ten levels, and they add up. Bronze is the third level in a game, silver the fifth and gold the eighth (`Arcade.levels` in `js/arcade.js`). The quests in town add 18 more, so the highest level is 99. Your level is in front of your name, on the front page and in the "Level" button in town. The browser reports its own level, so somebody determined can fake it.
 - **The games garden,** north of the square: two chess tables, checkers, four in a row and tic tac toe for two, and dots and boxes for two to four. `E` sits down, `F` watches. A game starts when the seats are full (dots and boxes can start with two) and then the seats are locked; anyone else can watch, on the upright board or up close. Every move has a time limit. If you lose the connection or reload, your seat is kept for 40 seconds. Nobody around? Sit down and press "Play the computer" (or "Add a computer" at dots and boxes). A robot takes the chair, plays easy, medium or hard as you choose, starting with easy (`js/brain.js`), and gives its seat to the first real person who sits down, who plays on from there.
+- **Quests:** thirteen people around town have something for you to do, and each quest gives a level or two when it is finished, once. See "Quests" below.
 - **Ideas:** newcomers get one thing to try at a time, with an arrow and the distance. Each goes away once done, and the cross hides them all.
 - **Doors:** walk into one and keep going for a second to start that game, or press `E` in front of it.
 - **The paint wall,** west of the fountain: `E` picks up a can, dragging sprays, holding still makes it drip. Arrow keys and `Space` work too, `C` and `X` change the colour and `1` to `3` the nozzle. In the solo town the paint is kept in your browser and you can clean the wall. In the live town everyone shares one wall, kept in `server/data/mural.json`; stop the server and delete the file for a clean one. Each piece in it has a `by` for who sprayed it, so one person's paint can be taken off. When the wall gets very full, the oldest paint wears off.
@@ -67,6 +68,40 @@ Then open http://localhost:5200/town.html. Open it in a second browser (or a pri
 - **One of you:** the browser keeps your name, look, stars, last spot and a secret of its own. Coming back or opening a second tab replaces your character instead of adding another. A different browser counts as someone else.
 - **Privacy:** each game's title screen has a switch to keep your runs private.
 - The best run of each game (its first ten minutes) is kept in `server/data/replays-2.json` and shown when nobody is riding. Delete the file to clear them.
+
+### Quests
+
+Someone with a yellow `!` over their head has a quest for you. Press `E` (or tap Talk) next to them. The Quests button in the bar lists them all, with the reward, how far you are and who to go to, and "Follow" points the arrow there. Eight are small games played on the spot, the other five use the rest of the town:
+
+| Quest | From | What you do | Levels |
+| --- | --- | --- | --- |
+| Play it back | DJ Juno, the stage | Repeat a tune that grows to seven notes, with three mistakes allowed | 1 |
+| Three buckets | Rosa, the end of the pier | Follow the star under the buckets, five right before three wrong | 1 |
+| Fallen stars | Sol, the lookout | Find 6 of the 12 gold stars | 1 |
+| Six postcards | Ida, the square | Take a picture at six places, two of them the top of a ride (`P`) | 2 |
+| Rude snowmen | Per, the frozen lake | Hit 15 snowmen in 28 seconds | 1 |
+| Round the town | Flo, the ring road by the beach | Run through 15 gates in 39 seconds | 1 |
+| Hot soup | Basil, the food court | Carry soup on your head to three people in 33 seconds, with at least 30% left | 1 |
+| Walk the pigeons | Hank, on top of the mesa | Herd five pigeons into a pen in 45 seconds | 1 |
+| A story in the dark | Tom, the camp | Sit by his fire after dark. After Walk the pigeons | 1 |
+| Three tables | Edda, the games garden | Win three different table games, also against the computer on easy | 2 |
+| Five kinds of fish | Gil, the pond | Catch five different kinds of fish. In practice you need his rod | 2 |
+| Stars in the park | Dez, the board shop | Collect 8 stars on a board in 22 seconds. After Round the town; he lends you a board | 2 |
+| A boat in the dark | Wick, the lighthouse | Move the light so a boat finds its way past the rocks. From level 6 | 2 |
+
+- Quests are your own: they run in your browser and the server knows nothing about them, so any number of people can do the same one at the same time. Others only see where you are and your new level.
+- Stars and fish you already had count straight away. Table games count from now on, because earlier wins were never kept.
+- `Escape` or "Stop" leaves a small game. A finished one can be played again for fun.
+- Progress is kept in the browser under `quests`: `done` (which are finished, and when), `on` (accepted), `photos`, `tables` and `follow`. Your level is worked out from `done`, so a quest can never count twice. Quest levels never touch the scoreboard.
+- The live server passes on levels up to `TOP_LEVEL` in `server/town.js`. A server from before the quests shows anyone above 81 as 81 to the others, and everything else works.
+
+`js/quests.js` has the people, their words, the list and the reward, and `js/questgames.js` the small games, each with its numbers to tune at the top. To add a quest:
+
+1. Add an entry to `LIST` in `js/quests.js`, and somebody to `FOLK` if a new person gives it. `need` names a quest that comes first and `level` the level it takes. Use `goal` for something counted, and tell `count` and `target` in the same file how to count it and where to send people.
+2. Add its levels to `QUESTS` in `js/arcade.js`, and raise `TOP_LEVEL` in `server/town.js` by the same number.
+3. For a small game, set `game: true` and add an object with that id in `js/questgames.js`. It needs `start()`, `update(dt)`, `end()` and `state`, and calls `win(words)` or `lose(words)`. With `still: true` the player stays put and the game can have its own `camera`, `key`, `down`, `point` and `up`.
+
+Never reuse the id of an old quest: people who finished the old one would have the new one done already.
 
 `js/land.js` holds the shape of the land and where everything stands, `js/town.js` the walking, camera and screens, `js/plaza.js` the fountain, gardens, kiosk, stage and pigeons, `js/tables.js` the games garden, `js/pond.js` the pond and the fishing, `js/mural.js` the paint wall, and `js/people.js` the characters. The models are made with Forma from these files in `tools/models/`: `town` (scenery), `townfolk` (characters), `plaza` (the square), `streets` (houses and shops), `outskirts` (cars, food court, skate park, beach) `doors` (what stands beside each game, cabins and the lodge), `life` (animals, camp and lookout), `garden` (the games garden and the pond) and `starship` (Choirbreaker's landing site). After changing one, rebuild it by name:
 
@@ -152,6 +187,7 @@ Take a name off the scoreboard (it asks before each deletion):
 - `js/ski/`: Fall Line, which has its own engine
 - `api/index.js`: the scoreboard service (Lambda and DynamoDB); `api/names.js`: the name filter, shared with the town
 - `town.html`, `town.css`, `js/town.js`, `js/people.js`: the town and its people
+- `js/quests.js`, `js/questgames.js`: the quests in town and the small games in them
 - `js/rules.js`: the rules of the table games, where the tables stand, and the pond's fish; used by the page and by the server
 - `js/host.js`, `js/brain.js`: running the tables, and the computer player; used by the server and by a solo town
 - `js/solo.js`: the town without a server
