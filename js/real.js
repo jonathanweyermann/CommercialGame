@@ -131,13 +131,13 @@ const Real = (() => {
 
   function upgrade(m, s) {
     Object.assign(s.uniforms, shared()); if (m.userData.pane) s.uniforms.rPane = { value: m.userData.pane }; const o = m.userData.real || {}, ground = !!o.ground, std = !!m.isMeshStandardMaterial;
-    s.vertexShader = `attribute float kind; attribute vec2 card; uniform float rTime; varying vec2 rQ; varying vec3 rP,rN,rW; varying float rV; varying vec2 rK; flat varying mat3 rM;\n` + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+    s.vertexShader = `${o.joined ? 'attribute vec3 own; attribute vec4 turn; attribute vec2 root; ' : ''}attribute float kind; attribute vec2 card; uniform float rTime; varying vec2 rQ; varying vec3 rP,rN,rW; varying float rV; varying vec2 rK; flat varying mat3 rM;\n` + s.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
       { mat4 rm=modelMatrix; mat3 ri=mat3(1.);
       #ifdef USE_INSTANCING
         rm=modelMatrix*instanceMatrix; ri=mat3(instanceMatrix);
       #endif
-        vec3 rs=vec3(length(rm[0].xyz),length(rm[1].xyz),length(rm[2].xyz)); rW=(rm*vec4(position,1.)).xyz; rV=fract(sin(dot(floor(rm[3].xz*3.),vec2(12.9898,78.233)))*437.58)*REAL_VARY; rK=vec2(${o.kind ? kind[o.kind].toFixed(1) : 'kind'},0.); rQ=card;
-      ${ground ? 'rP=mat3(modelMatrix)*position+mod(modelMatrix[3].xyz,64.); rN=mat3(modelMatrix)*normal; rM=mat3(viewMatrix);' : 'rP=position*rs; rN=normal/rs; rM=normalMatrix*mat3(ri[0]/length(ri[0]),ri[1]/length(ri[1]),ri[2]/length(ri[2]));'} }`).replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 rs=vec3(length(rm[0].xyz),length(rm[1].xyz),length(rm[2].xyz)); rW=(rm*vec4(position,1.)).xyz; rV=fract(sin(dot(floor(${o.joined ? 'root' : 'rm[3].xz'}*3.),vec2(12.9898,78.233)))*437.58)*REAL_VARY; rK=vec2(${o.kind ? kind[o.kind].toFixed(1) : 'kind'},0.); rQ=card;
+      ${o.joined ? 'vec4 q=turn; mat3 t=mat3(1.-2.*(q.y*q.y+q.z*q.z),2.*(q.x*q.y+q.w*q.z),2.*(q.x*q.z-q.w*q.y),2.*(q.x*q.y-q.w*q.z),1.-2.*(q.x*q.x+q.z*q.z),2.*(q.y*q.z+q.w*q.x),2.*(q.x*q.z+q.w*q.y),2.*(q.y*q.z-q.w*q.x),1.-2.*(q.x*q.x+q.y*q.y)); rP=own; rN=normal*t; rM=normalMatrix*t;' : ground ? 'rP=mat3(modelMatrix)*position+mod(modelMatrix[3].xyz,64.); rN=mat3(modelMatrix)*normal; rM=mat3(viewMatrix);' : 'rP=position*rs; rN=normal/rs; rM=normalMatrix*mat3(ri[0]/length(ri[0]),ri[1]/length(ri[1]),ri[2]/length(ri[2]));'} }`).replace('#include <begin_vertex>', `#include <begin_vertex>
       if(kind>15.5){ vec3 at=modelMatrix[3].xyz;
       #ifdef USE_INSTANCING
         at+=instanceMatrix[3].xyz;

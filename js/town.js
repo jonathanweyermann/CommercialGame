@@ -25,10 +25,13 @@ const Town = (() => {
   const slant = (g, x, y, w, h, k = h * 0.18) => { g.beginPath(); g.moveTo(x + k, y); g.lineTo(x + w, y); g.lineTo(x + w - k, y + h); g.lineTo(x, y + h); g.closePath(); g.fill(); };
   const F = (n, w = 900, i = 'italic ') => `${i}${w} ${n}px "Barlow Condensed", "Arial Narrow", sans-serif`;
   const flat = (tex, o) => new T.MeshBasicMaterial({ map: tex, fog: false, ...o });
+  // What all entrances have in common is drawn for all of them at once
+  const trims = Forge.props('tcinematrim', null, 12), bulbs = Forge.props(new T.SphereGeometry(0.09, 6, 4), marquee, 480, false), sides = Forge.props(Kit.box(0.05, 3.95, 1), new T.MeshBasicMaterial({ color: '#1d1438' }), 24, false); trims.mesh.receiveShadow = true; scene.add(trims.mesh, bulbs.mesh, sides.mesh);
   function buildPlace(p) {
+    const co = Math.cos(p.ry), si = Math.sin(p.ry), set = (many, x, y, z, ry = 0, s = 1) => many.put(p.nx * p.f + x * co + z * si, y, p.nz * p.f - x * si + z * co, p.ry + ry, s);
     const G = new T.Group(), c = p.g.color, dark = '#1d1438'; G.position.set(p.nx * p.f, 0, p.nz * p.f); G.rotation.y = p.ry; scene.add(G); p.group = G;
-    const bright = new T.MeshLambertMaterial({ vertexColors: true, color: c, emissive: c, emissiveIntensity: 0.24 }), shell = Forge.mesh('tcinema', null, G), trim = Forge.mesh('tcinematrim', null, G); shell.material = bright; shell.receiveShadow = trim.receiveShadow = true;
-    const bulbs = Forge.props(new T.SphereGeometry(0.09, 6, 4), marquee, 44, false); for (let i = 0; i < 13; i++) bulbs.put(lerp(-2.45, 2.45, i / 12), 4.12, 1.74); for (const s of [-1, 1]) for (let i = 1; i < 5; i++) bulbs.put(s * lerp(2.5, 3.05, i / 5), 4.12, lerp(1.7, 0, i / 5)); for (let i = 0; i < 19; i++) bulbs.put(lerp(-8.6, 8.6, i / 18), 12.75, 0.56); bulbs.done(); G.add(bulbs.mesh);
+    const bright = new T.MeshLambertMaterial({ vertexColors: true, color: c, emissive: c, emissiveIntensity: 0.24 }), shell = Forge.mesh('tcinema', null, G); shell.material = bright; shell.receiveShadow = true; set(trims, 0, 0, 0);
+    for (let i = 0; i < 13; i++) set(bulbs, lerp(-2.45, 2.45, i / 12), 4.12, 1.74); for (const s of [-1, 1]) for (let i = 1; i < 5; i++) set(bulbs, s * lerp(2.5, 3.05, i / 5), 4.12, lerp(1.7, 0, i / 5)); for (let i = 0; i < 19; i++) set(bulbs, lerp(-8.6, 8.6, i / 18), 12.75, 0.56);
     // Doorway: a glowing picture of the game, which lets the models go first
     Load.files.then(() => new T.TextureLoader().load(`img/${p.id}.webp`, t => {
       t.colorSpace = T.SRGBColorSpace; const a = t.image.width / t.image.height, dw = 4.2 / 3.95; if (a > dw) { t.repeat.x = dw / a; t.offset.x = (1 - dw / a) / 2; } else { t.repeat.y = a / dw; t.offset.y = (1 - a / dw) / 2; }
@@ -39,16 +42,18 @@ const Town = (() => {
       p.still = canvas(1280, 720, g => { g.fillStyle = dark; g.fillRect(0, 0, 1280, 720); g.fillStyle = c; slant(g, 120, 210, 1040, 300, 60); g.fillStyle = p.g.ink; g.font = F(170); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Opening soon', 630, 370, 900); }); p.screen.material.map = p.still; p.screen.material.needsUpdate = true;
       const d = new T.Mesh(box(4.2, 3.95, 0.2), new T.MeshLambertMaterial({ color: '#4a3d78' })); d.position.set(0, 1.98, -0.3); G.add(d);
     }));
-    for (const s of [-1, 1]) { const side = new T.Mesh(box(0.05, 3.95, 1), new T.MeshBasicMaterial({ color: dark })); side.position.set(s * 2.1, 1.98, -0.45); G.add(side); }
+    for (const s of [-1, 1]) set(sides, s * 2.1, 1.98, -0.45);
     p.screen = new T.Mesh(new T.PlaneGeometry(SW, SH), flat(canvas(4, 4, g => { g.fillStyle = dark; g.fillRect(0, 0, 4, 4); }), { color: '#ffffff' })); p.screen.position.set(0, SY, 0.4); p.screen.userData.place = p; G.add(p.screen);
     const name = canvas(1400, 260, g => { g.fillStyle = '#ffd61f'; slant(g, 10, 10, 1380, 240, 60); g.fillStyle = dark; g.font = F(236); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.g.name, 690, 142); });
-    const sign = new T.Mesh(new T.PlaneGeometry(12.4, 2.3), flat(name, { transparent: true })); sign.position.set(0, 15.1, -0.6); const back = sign.clone(); back.position.set(0, 15.1, -0.8); back.rotation.y = Math.PI; const rear = sign.clone(); rear.position.set(0, 7.6, -5.45); rear.rotation.y = Math.PI; rear.scale.setScalar(1.1); G.add(sign, back, rear);
-    const sport = canvas(620, 150, g => { g.fillStyle = p.g.ink; g.font = F(104, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.g.sport, 310, 80, 600); }); for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(5, 1.21), new T.MeshBasicMaterial({ map: sport, transparent: true })); m.position.set(s * 4.95, 2.35, 0.05); G.add(m); }
+    G.add(new T.Mesh(Kit.cards([[12.4, 2.3, at(0, 15.1, -0.6)], [12.4, 2.3, at(0, 15.1, -0.8, 0, Math.PI)], [13.64, 2.53, at(0, 7.6, -5.45, 0, Math.PI)]]), flat(name, { transparent: true })));   // above the door, behind that, and on the back wall
+    const sport = canvas(620, 150, g => { g.fillStyle = p.g.ink; g.font = F(104, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.g.sport, 310, 80, 600); }); G.add(new T.Mesh(Kit.cards([-1, 1].map(s => [5, 1.21, at(s * 4.95, 2.35, 0.05)])), new T.MeshBasicMaterial({ map: sport, transparent: true })));
     p.cap = document.createElement('canvas'); p.cap.width = 1260; p.cap.height = 84; p.capTex = new T.CanvasTexture(p.cap); p.capTex.colorSpace = T.SRGBColorSpace; const strip = new T.Mesh(new T.PlaneGeometry(SW, 0.84), flat(p.capTex, { transparent: true })); strip.position.set(0, SY + SH / 2 - 0.42, 0.43); G.add(strip); p.strip = strip; strip.visible = false;
-    for (const s of [-1, 1]) { // things from the game beside its door
-      const m = Forge.mesh('e' + p.id, null, G), x = s * 7.75, z = 1.75, a = Math.cos(p.ry), b = Math.sin(p.ry); m.position.set(x, 0, z); m.rotation.y = -s * 0.22; m.scale.setScalar(1.12); m.receiveShadow = true;
+    const things = Forge.props('e' + p.id, null, 2); things.mesh.receiveShadow = true; scene.add(things.mesh); // from the game, beside its door
+    for (const s of [-1, 1]) {
+      const x = s * 7.75, z = 1.75, a = co, b = si; set(things, x, 0, z, -s * 0.22, 1.12);
       for (const q of [x - 0.75, x + 0.75]) stop(p.nx * p.f + q * a + z * b, p.nz * p.f - q * b + z * a, 0.75);
     }
+    things.done();
   }
   // A guest's screen plays a clip while somebody can see it
   function clip(p) {
@@ -461,7 +466,10 @@ const Town = (() => {
   addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
   (async () => {
     await Promise.race([Load.fonts, new Promise(r => setTimeout(r, 1500))]);   // after that the fallback font will do
-    PLACES.forEach(buildPlace); A.set(hour()); await Load.ready(lens, renderer, scene, cam); scores(); setInterval(() => { if (!document.hidden) scores(); }, 60000); if (me.name) enter(); else { status(); $('here').textContent = 'Welcome'; welcome(); } if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); Load.done(); window.READY = 1;
+    PLACES.forEach(buildPlace); for (const many of [trims, bulbs, sides]) many.done();
+    // Never seen, but this way the shaders of the joined things and of a playing clip are ready before they are needed
+    const reel = new T.VideoTexture(document.createElement('video')); reel.colorSpace = T.SRGBColorSpace; for (const m of [Forge.joined, flat(reel)]) { const o = new T.Mesh(new T.PlaneGeometry(1, 1), m); o.receiveShadow = m === Forge.joined; o.visible = false; scene.add(o); }
+    Load.all.then(() => Forge.join(scene)); A.set(hour()); await Load.ready(lens, renderer, scene, cam); scores(); setInterval(() => { if (!document.hidden) scores(); }, 60000); if (me.name) enter(); else { status(); $('here').textContent = 'Welcome'; welcome(); } if (!window.HOLD) requestAnimationFrame(t => { last = t; frame(t); }); Load.done(); window.READY = 1;
   })();
   return { quests, tables, pond, mural, paint, fish, packUp, use, get near() { return near; }, land, plaza, scene, free, hop, talk, toggleDeck, ollie, get speed() { return speed; }, set speed(v) { speed = v; }, advance, watch, unwatch, play, people, PLACES, feeds, renderer, cam, held, get mine() { return mine; }, get runs() { return runs; }, set yaw(v) { yaw = v; }, get yaw() { return yaw; }, set pitch(v) { pitch = v; }, cut() { snapCam = true; }, set view(v) { fixed = v; } };
 })();

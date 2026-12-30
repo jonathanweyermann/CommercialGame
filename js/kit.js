@@ -74,6 +74,11 @@ const Kit = (() => {
   }
   const at = (x, y, z, rx = 0, ry = 0, rz = 0) => new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz)).setPosition(x, y, z);
   const box = (w, h, d) => new T.BoxGeometry(w, h, d), cyl = (a, b, h, n = 8) => new T.CylinderGeometry(a, b, h, n);
+  // Flat pictures joined into one shape: [width, height, matrix, [left, bottom, right, top] of its part of the picture]
+  function cards(list) {
+    const p = [], n = [], uv = [], idx = [], v = V(); list.forEach(([w, h, m, [l, b, r, t] = [0, 0, 1, 1]], i) => { for (const [x, y] of [[0, 1], [1, 1], [0, 0], [1, 0]]) { v.set((x - 0.5) * w, (y - 0.5) * h, 0).applyMatrix4(m); p.push(v.x, v.y, v.z); v.set(0, 0, 1).transformDirection(m); n.push(v.x, v.y, v.z); uv.push(x ? r : l, y ? t : b); } const a = i * 4; idx.push(a, a + 2, a + 1, a + 2, a + 3, a + 1); });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere(); return g;
+  }
   function canvas(w, h, draw, repeat) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
@@ -497,5 +502,5 @@ const Kit = (() => {
   // Adds live values (getters included) to the object a game exposes.
   const expose = (o, more) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(more));
 
-  return { live, pacer, SHARP, twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, range, particles, stream, strip, props, sound, run };
+  return { live, pacer, SHARP, twins, meadow, expose, noise, NOISE, T, TAU, clamp, lerp, damp, smooth, rnd, rng, V, calm, coarse, merge, cards, at, box, cyl, canvas, rider, joint, bone, plant, atmos, backdrop, range, particles, stream, strip, props, sound, run };
 })();

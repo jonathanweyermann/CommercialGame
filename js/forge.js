@@ -138,11 +138,12 @@ const Forge = (() => {
       if (!m.isInstancedMesh || m.count < 2 || m.userData.done !== 1 || !m.frustumCulled || !m.visible || m.parent !== scene || !m.matrixWorld.equals(P.identity())) return; m.matrixAutoUpdate = false;   // these never move as a whole
       const g = m.geometry, n = m.count, at = new Float32Array(n * 4); if (!g.boundingSphere) g.computeBoundingSphere(); for (let i = 0; i < n; i++) { m.getMatrixAt(i, M); c.copy(g.boundingSphere.center).applyMatrix4(M); at.set([c.x, c.y, c.z, g.boundingSphere.radius * M.getMaxScaleOnAxis()], i * 4); }
       const s = { m, n, at, from: m.instanceMatrix.array.slice(0, n * 16), tint: m.instanceColor && m.instanceColor.array.slice(0, n * 3), far: null, light: !!m.userData.light && m.userData.light.many, key: 0, a: [], b: [], on: true };
-      m.userData.wide = { stop() { s.on = false; m.userData.wide = null; m.frustumCulled = true; if (s.far) s.far.visible = false; } }; m.frustumCulled = false; sets.push(s); was.x = 1e9;
+      m.userData.wide = { set: s, stop() { s.on = false; m.userData.wide = null; m.frustumCulled = true; if (s.far) s.far.visible = false; } }; m.frustumCulled = false; sets.push(s); was.x = 1e9;
     };
     scene.traverse(m => { if (!m.isInstancedMesh || m.geometry.attributes.position) join(m); else m.geometry.addEventListener('filled', () => join(m)); });
     const copy = (s, m, list) => { const A = m.instanceMatrix.array, C = m.instanceColor && m.instanceColor.array; list.forEach((i, k) => { A.set(s.from.subarray(i * 16, i * 16 + 16), k * 16); if (C) C.set(s.tint.subarray(i * 3, i * 3 + 3), k * 3); }); m.count = list.length; m.visible = list.length > 0; m.instanceMatrix.needsUpdate = true; if (C) m.instanceColor.needsUpdate = true; };
     return cam => {
+      for (const c of squares) c.visible = c.userData.big / Math.max(0.1, c.geometry.boundingSphere.center.distanceTo(cam.position) - c.geometry.boundingSphere.radius) > small;
       if (was.distanceToSquared(cam.position) < 0.5 && turned.angleTo(cam.quaternion) < 0.04) return; was.copy(cam.position); turned.copy(cam.quaternion); cam.updateMatrixWorld(); planes.setFromProjectionMatrix(P.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); let left = 2;
       for (const s of sets) {
         if (!s.on) continue; const { at, a, b } = s; a.length = b.length = 0; let key = 7;
@@ -156,6 +157,42 @@ const Forge = (() => {
         if (key === s.key && key) continue; s.key = key; copy(s, s.m, a); if (s.far) copy(s, s.far, b);
       }
     };
+  }
+
+  // A town has a hundred kinds of small things, a few of each, and every kind costs a drawing order of its own, twice with its shadow. join() puts the plain ones
+  // that never move together into one shape per square of the map. Each corner remembers where it was in its own model, so wood and stone look the same as before.
+  // Call it when all models are in. It works in small steps, and the things themselves go on being drawn until the squares are ready.
+  const squares = [], joined = Real.as(new T.MeshLambertMaterial({ vertexColors: true }), { joined: true });
+  function join(scene, side = 56, most = 1400, all = 9000) {
+    if ([...missing].some(k => (globalThis.MODELS || {})[k])) { setTimeout(() => join(scene, side, most, all), 100); return; }   // some shapes are still being filled in
+    const plan = new Map(), sets = [], M = new T.Matrix4(), I = new T.Matrix4(), c = new T.Vector3(), nm = new T.Matrix3(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), v = new T.Vector3();
+    scene.traverse(m => {
+      if (!m.isInstancedMesh || m.userData.done !== 1 || m.parent !== scene || !m.castShadow || !m.receiveShadow || (m.material !== solid && Object.getPrototypeOf(m.material) !== solid) || !m.matrixWorld.equals(I)) return;
+      const w = m.userData.wide, g = m.geometry, n = w ? w.set.n : m.count, tris = g.index ? g.index.count / 3 : 0; if (!n || !tris || tris > most || tris * n > all || g.attributes.card || (!w && !m.visible)) return;
+      const set = { m, g, from: w ? w.set.from : m.instanceMatrix.array.slice(0, n * 16), tint: w ? w.set.tint : m.instanceColor && m.instanceColor.array.slice(0, n * 3), parts: [], done: 1 }; sets.push(set);
+      for (let i = 0; i < n; i++) { const k = Math.round(set.from[i * 16 + 12] / side) + ',' + Math.round(set.from[i * 16 + 14] / side); if (!plan.has(k)) plan.set(k, []); plan.get(k).push([set, i]); }
+    });
+    const plain = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b) < 0.002;   // a colour goes on the grey and white parts only, as in the shader of `solid`
+    const todo = [...plan.values()], build = list => {
+      let nv = 0, ni = 0, big = 0; for (const [{ g }] of list) { nv += g.attributes.position.count; ni += g.index.count; }
+      const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), C = new Float32Array(nv * 3), K = new Uint8Array(nv), O = new Float32Array(nv * 3), Q = new Int16Array(nv * 4), R = new Float32Array(nv * 2), X = new Uint32Array(ni), out = new T.BufferGeometry(), mesh = new T.Mesh(out, joined); let a = 0, x = 0;
+      for (const [set, i] of list) {
+        const { g, from, tint } = set, { position: gp, normal: gn, color: gc, kind: gk } = g.attributes, ix = g.index.array; M.fromArray(from, i * 16); M.decompose(p, q, s); nm.getNormalMatrix(M); const t = tint ? [tint[i * 3], tint[i * 3 + 1], tint[i * 3 + 2]] : [1, 1, 1], always = plain(...t) || Math.max(...t) > 2; big = Math.max(big, g.boundingSphere.radius * M.getMaxScaleOnAxis());
+        for (let k = 0; k < gp.count; k++) {
+          const j = a + k; v.fromBufferAttribute(gp, k); O[j * 3] = v.x * s.x; O[j * 3 + 1] = v.y * s.y; O[j * 3 + 2] = v.z * s.z; v.applyMatrix4(M); P[j * 3] = v.x; P[j * 3 + 1] = v.y; P[j * 3 + 2] = v.z;
+          v.fromBufferAttribute(gn, k).applyMatrix3(nm).normalize(); N[j * 4] = Math.round(v.x * 127); N[j * 4 + 1] = Math.round(v.y * 127); N[j * 4 + 2] = Math.round(v.z * 127); const r = gc.getX(k), e = gc.getY(k), b = gc.getZ(k), on = always || plain(r, e, b); C[j * 3] = on ? r * t[0] : r; C[j * 3 + 1] = on ? e * t[1] : e; C[j * 3 + 2] = on ? b * t[2] : b;
+          if (gk) K[j] = gk.array[k]; Q[j * 4] = Math.round(q.x * 32767); Q[j * 4 + 1] = Math.round(q.y * 32767); Q[j * 4 + 2] = Math.round(q.z * 32767); Q[j * 4 + 3] = Math.round(q.w * 32767); R[j * 2] = p.x; R[j * 2 + 1] = p.z;
+        }
+        for (let k = 0; k < ix.length; k++) X[x + k] = ix[k] + a; set.parts.push([out, x, ix.length]); a += gp.count; x += ix.length;
+      }
+      for (const [k, arr, n, norm] of [['position', P, 3], ['normal', N, 4, true], ['color', C, 3], ['kind', K, 1], ['own', O, 3], ['turn', Q, 4, true], ['root', R, 2]]) out.setAttribute(k, new T.BufferAttribute(arr, n, !!norm));
+      out.setIndex(new T.BufferAttribute(X, 1)); out.computeBoundingSphere(); mesh.castShadow = mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.userData.big = big; scene.add(mesh); squares.push(mesh);
+    };
+    const swap = () => { for (const set of sets) {
+      const { m, parts } = set, w = m.userData.wide, leave = () => { m.userData.wide = null; for (const [g, at, n] of parts) { g.index.array.fill(0, at, at + n); g.index.needsUpdate = true; } }; if (m.userData.done !== 1) { leave(); continue; } // it changed while this was going on
+      if (w) w.stop(); m.visible = false; m.userData.wide = { stop: leave };
+    } };
+    const step = () => { const t = performance.now(); while (todo.length && performance.now() - t < 3) build(todo.shift()); if (todo.length) setTimeout(step, 30); else swap(); }; step();
   }
 
   // ---------- riders ----------
@@ -199,5 +236,5 @@ const Forge = (() => {
     }
     return { rig, set, head, torso, small: [...uppers, ...fores, ...hands, ...shoes, throat] };
   }
-  return { level, only, follow, spread, geo, when, shape, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
+  return { level, only, follow, spread, join, joined, geo, when, shape, dye, mesh, paint, props, solid, bone, joint, rider, wear, dress };
 })();
