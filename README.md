@@ -288,6 +288,7 @@ Take a name off the scoreboard (it asks before each deletion):
 - `js/sound.js`, `audio/`, `credits.html`: see Sound
 - `js/skate.js`, `js/moto.js`, `js/surf.js`, `js/climb.js`, `js/drive.js`, `js/kayak.js`, `js/wing.js`: the games; the numbers to tune are in `TUNE` at the top of each
 - `js/courses.js`, `js/course.js`, `js/forge.js`, `js/models/`: see Courses and models
+- What is drawn: `Forge.only` (games) and `Forge.spread` (town) leave out every single object that is out of view, unless its shadow could fall into view. `Forge.level` swaps far groups for simpler copies, which `thin` makes from the models in idle moments
 - `js/ski/`: Fall Line, which has its own engine
 - `api/index.js`: the scoreboard service (Lambda and DynamoDB); `api/names.js`: the name filter, shared with the town
 - `town.html`, `town.css`, `js/town.js`, `js/people.js`: the town and its people

@@ -252,7 +252,7 @@ const Game = (() => {
 
   // ---------- drawing ----------
   const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !Kit.coarse, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
+  renderer.debug.checkShaderErrors = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
   const lens = typeof Look !== 'undefined' ? Look.make(renderer) : null;
   const cam = new T.PerspectiveCamera(60, 1, 0.2, 2000), rear = new T.PerspectiveCamera(42, 3, 0.5, 2000);
   const pos = new T.Vector3(), look = new T.Vector3(), tp = new T.Vector3(), tl = new T.Vector3();
@@ -334,7 +334,7 @@ const Game = (() => {
 
     renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
     if (--sort < 0) { sort = 90; Kit.twins(World.scene); } if (sort % 8 === 0) Forge.level(cam);
-    renderer.shadowMap.needsUpdate = true; if (lens) lens.render(World.scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 20) / 30, 0, 1)); else { renderer.clear(); renderer.render(World.scene, cam); }
+    const back = Forge.only(cam, World.scene.userData.air && World.scene.userData.air.sunDir); renderer.shadowMap.needsUpdate = true; if (lens) lens.render(World.scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 20) / 30, 0, 1)); else { renderer.clear(); renderer.render(World.scene, cam); } back();
 
     // Rear view while the slide is close
     const show = playing && G.gap < 80 && G.d > 30;

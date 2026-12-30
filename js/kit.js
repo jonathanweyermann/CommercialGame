@@ -332,7 +332,7 @@ const Kit = (() => {
   const dummy = new T.Object3D(), tint = new T.Color();
   // Instanced props: put(...) while filling, then done(). A group that is empty or out of view is not drawn.
   function props(geo, mat, max, shadow = true) {
-    const m = Real.leafy(new T.InstancedMesh(geo, mat, max)); m.castShadow = shadow; m.receiveShadow = false; m.count = 0; m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3);
+    const m = Real.leafy(new T.InstancedMesh(geo, mat, max)); m.castShadow = shadow; m.receiveShadow = false; m.count = 0; m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3); Forge.follow(m);
     return {
       mesh: m, clear() { m.count = 0; },
       put(x, y, z, ry = 0, s = 1, color = '#fff', rx = 0, rz = 0) {
@@ -340,7 +340,7 @@ const Kit = (() => {
         dummy.position.set(x, y, z); dummy.rotation.set(rx, ry, rz); dummy.scale.set(...q); dummy.updateMatrix(); m.setMatrixAt(m.count, dummy.matrix);
         m.setColorAt(m.count, color.isColor ? color : tint.set(color)); m.count++;
       },
-      done() { m.visible = m.count > 0; if (m.count) m.computeBoundingSphere(); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+      done() { m.userData.pack.stale = true; m.visible = m.count > 0; if (m.count) m.computeBoundingSphere(); m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
     };
   }
 
@@ -399,7 +399,7 @@ const Kit = (() => {
     function hurt(title) { if (!trek || !Trek.hurt(G, say)) return false; S.play('over', { t: 0.35 }); finish(title || 'Out of lives', game.stats(G), `Reached stage ${trek.no(G.stage)}`); return true; }
 
     const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: !coarse || typeof Look === 'undefined', powerPreference: 'high-performance' });
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+    renderer.debug.checkShaderErrors = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
     const cam = new T.PerspectiveCamera(60, 1, 0.2, 2400), scene = game.scene, FX = game.fx, pos = V(), look = V(); let W = 1, H = 1, ratio = Live.embedded ? 1 : Math.min(devicePixelRatio || 1, SHARP), cut = true;
     function resize() { W = innerWidth || 1; H = innerHeight || 1; renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); cam.aspect = W / H; }
     addEventListener('resize', resize); resize();
@@ -424,7 +424,7 @@ const Kit = (() => {
     const letters = game.letters ? Letters(scene, { ...game.letters, say, tone: S.tone }) : null; api.letters = letters;
     function step(dt) { read(); I.buffer = Math.max(0, I.buffer - dt); G.shake = Math.max(0, G.shake - dt * 1.8); game.step(dt, api); if (trek && G.state === 'play') { const was = G.stage, r = Trek.step(trek, G, dt, say, S.tone); if (G.stage !== was && game.stage) game.stage(G, api); if (G.won > 0 && game.coast) game.coast(G, dt); if (r) finish(`You beat ${Arcade.GAMES[id].name}`, game.stats(G), G.from ? '' : 'Finished', true); } if (letters && G.state === 'play' && !(G.down > 0)) letters.step(G); }
     function render(dt) {
-      game.draw(dt, clock, api); if (--sort < 0) { sort = 90; twins(scene); } if (sort % 8 === 0) Forge.level(cam); if (gate) gate(G.d); if (trek && G.won > 0 && dt > 0) { const p = trek.o.place(G.d); Trek.confetti(FX, cam.position.x * 0.5 + p.x * 0.5, p.y, p.z + (p.near || 0), dt); } if (letters) letters.draw(clock); FX.update(dt, cam, H * ratio); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, W, H); renderer.setScissorTest(false); if (lens) lens.render(scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 18) / 30, 0, 1)); else renderer.render(scene, cam);
+      game.draw(dt, clock, api); if (--sort < 0) { sort = 90; twins(scene); } if (sort % 8 === 0) Forge.level(cam); if (gate) gate(G.d); if (trek && G.won > 0 && dt > 0) { const p = trek.o.place(G.d); Trek.confetti(FX, cam.position.x * 0.5 + p.x * 0.5, p.y, p.z + (p.near || 0), dt); } if (letters) letters.draw(clock); FX.update(dt, cam, H * ratio); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, W, H); renderer.setScissorTest(false); const back = Forge.only(cam, scene.userData.air && scene.userData.air.sunDir); if (lens) lens.render(scene, cam, clock, calm || G.state !== 'play' ? 0 : clamp((G.v - 18) / 30, 0, 1)); else renderer.render(scene, cam); back();
       if (rear) { // a rear-view mirror drawn into the frame that the page provides
         const show = (G.state === 'play' || G.state === 'pause') && game.rear(G, rear); glass.classList.toggle('on', show); if (!show) seen = 0;
         if (show) { const r = glass.getBoundingClientRect(), b = 4, x = r.left + b, y = H - r.bottom + b, w = r.width - 2 * b, h = r.height - 2 * b; if (lens) lens.inset(scene, rear, x, y, w, h, seen++ % (game.rearEvery || 1) === 0); else { renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true); renderer.render(scene, rear); renderer.setScissorTest(false); } }
